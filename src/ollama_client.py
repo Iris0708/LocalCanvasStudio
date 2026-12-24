@@ -1,3 +1,4 @@
+import json
 import re
 import requests
 
@@ -15,7 +16,6 @@ def check_ollama(base_url: str) -> dict:
 def pick_default_model(models: list[str], preferred: str = "") -> str:
     if preferred and preferred in models:
         return preferred
-    # 軽量な e4b が入っていれば優先、なければ gemma4 系
     for m in models:
         if "gemma4:e4b" in m.lower():
             return m
@@ -29,7 +29,6 @@ def pick_default_model(models: list[str], preferred: str = "") -> str:
 
 
 def parse_size_from_text(text: str, default_w: int, default_h: int) -> tuple[int, int]:
-    """テキスト内に 1280x720 や 16:9 などの指定があれば反映する"""
     m = re.search(r"(\d{3,4})\s*[x×X]\s*(\d{3,4})", text)
     if m:
         return int(m.group(1)), int(m.group(2))
@@ -52,6 +51,7 @@ def make_prompt(
     user_text: str,
     style_mode: str = "auto",
     memory_mode: str = "handoff",
+    on_progress=None,
 ) -> str:
     style_hint = {
         "auto": "",
@@ -71,7 +71,7 @@ def make_prompt(
     payload = {
         "model": model,
         "prompt": f"{system_prompt}\nRequest: {user_text}",
-        "stream": False,
+        "stream": True,
         "options": options,
     }
 
@@ -83,7 +83,33 @@ def make_prompt(
     else:
         payload["keep_alive"] = "5m"
 
-    res = requests.post(f"{base_url.rstrip('/')}/api/generate", json=payload, timeout=300)
-    res.raise_for_status()
-    eng = res.json().get("response", "").strip()
+    if on_progress:
+        on_progress(5, f"LLM ({model}) 読み込み・変換開始…")
+
+    chunks = []
+    # 接続確認は10秒、読み取り（推論待ち）はタイムアウトなし
+    with requests.post(
+        f"{base_url.rstrip('/')}/api/generate",
+        json=payload,
+        stream=True,
+        timeout=(10, None),
+    ) as res:
+        res.raise_for_status()
+        for line in res.iter_lines():
+            if not line:
+                continue
+            data = json.loads(line.decode("utf-8"))
+            piece = data.get("response", "")
+            if piece:
+                chunks.append(piece)
+                if on_progress:
+                    cur = "".join(chunks)
+                    pct = min(95, 10 + int(len(cur) * 0.6))
+                    on_progress(pct, f"プロンプト作成中… ({len(cur)}文字)")
+            if data.get("done"):
+                break
+
+    eng = "".join(chunks).strip()
+    if on_progress:
+        on_progress(100, "プロンプト変換完了")
     return f"{style_hint}{eng}".strip()
