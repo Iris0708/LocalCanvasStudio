@@ -3,6 +3,7 @@ import os
 import subprocess
 import threading
 import zipfile
+import py7zr
 import requests
 
 from config import DATA_DIR, MODELS_DIR, OLLAMA_MODELS_DIR
@@ -13,6 +14,8 @@ OLLAMA_EXE = os.path.join(OLLAMA_DIR, "ollama.exe")
 COMFY_DIR = os.path.join(ENGINES_DIR, "comfyui")
 
 OLLAMA_ZIP_URL = "https://github.com/ollama/ollama/releases/latest/download/ollama-windows-amd64.zip"
+COMFY_RELEASES_API = "https://api.github.com/repos/comfyanonymous/ComfyUI/releases/latest"
+COMFY_FALLBACK_URL = "https://github.com/comfyanonymous/ComfyUI/releases/latest/download/ComfyUI_windows_portable_nvidia.7z"
 
 _ollama_proc = None
 _comfy_proc = None
@@ -33,14 +36,26 @@ def is_ollama_installed() -> bool:
     return os.path.exists(OLLAMA_EXE)
 
 
+def _find_comfy_root() -> str:
+    """展開後にフォルダが1段ネストされていても本体パスを見つける"""
+    candidates = [
+        COMFY_DIR,
+        os.path.join(COMFY_DIR, "ComfyUI_windows_portable"),
+    ]
+    for path in candidates:
+        if os.path.exists(os.path.join(path, "ComfyUI", "main.py")):
+            return path
+    return COMFY_DIR
+
+
 def is_comfy_installed() -> bool:
-    return os.path.exists(os.path.join(COMFY_DIR, "ComfyUI", "main.py")) or os.path.exists(
-        os.path.join(COMFY_DIR, "run_nvidia_gpu.bat")
+    root = _find_comfy_root()
+    return os.path.exists(os.path.join(root, "ComfyUI", "main.py")) or os.path.exists(
+        os.path.join(root, "run_nvidia_gpu.bat")
     )
 
 
 def _creation_flags() -> int:
-    # 黒いコマンドプロンプト画面を出さずに裏起動するためのフラグ
     return subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
 
 
@@ -71,6 +86,19 @@ def start_ollama(ollama_url: str = "http://127.0.0.1:11435") -> bool:
         return False
 
 
+def _ensure_extra_model_paths() -> str:
+    cfg_path = os.path.join(DATA_DIR, "extra_model_paths.yaml")
+    models_posix = MODELS_DIR.replace("\\", "/")
+    content = (
+        "lcs:\n"
+        f"    base_path: {models_posix}\n"
+        "    checkpoints: .\n"
+    )
+    with open(cfg_path, "w", encoding="utf-8") as f:
+        f.write(content)
+    return cfg_path
+
+
 def start_comfy(comfy_url: str = "http://127.0.0.1:8189") -> bool:
     global _comfy_proc
     if not is_comfy_installed():
@@ -82,8 +110,9 @@ def start_comfy(comfy_url: str = "http://127.0.0.1:8189") -> bool:
     if ":" in comfy_url:
         port = comfy_url.rstrip("/").split(":")[-1]
 
-    python_exe = os.path.join(COMFY_DIR, "python_embeded", "python.exe")
-    main_py = os.path.join(COMFY_DIR, "ComfyUI", "main.py")
+    root = _find_comfy_root()
+    python_exe = os.path.join(root, "python_embeded", "python.exe")
+    main_py = os.path.join(root, "ComfyUI", "main.py")
     if not (os.path.exists(python_exe) and os.path.exists(main_py)):
         return False
 
@@ -101,7 +130,7 @@ def start_comfy(comfy_url: str = "http://127.0.0.1:8189") -> bool:
                 "--extra-model-paths-config",
                 _ensure_extra_model_paths(),
             ],
-            cwd=COMFY_DIR,
+            cwd=root,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
             creationflags=_creation_flags(),
@@ -109,19 +138,6 @@ def start_comfy(comfy_url: str = "http://127.0.0.1:8189") -> bool:
         return True
     except Exception:
         return False
-
-
-def _ensure_extra_model_paths() -> str:
-    cfg_path = os.path.join(DATA_DIR, "extra_model_paths.yaml")
-    models_posix = MODELS_DIR.replace("\\", "/")
-    content = (
-        "lcs:\n"
-        f"    base_path: {models_posix}\n"
-        "    checkpoints: .\n"
-    )
-    with open(cfg_path, "w", encoding="utf-8") as f:
-        f.write(content)
-    return cfg_path
 
 
 def stop_all() -> None:
@@ -173,6 +189,62 @@ def download_and_install_ollama(ollama_url: str) -> None:
             setup_state.update({"progress": 95, "message": "Ollamaを裏起動中…"})
             start_ollama(ollama_url)
             setup_state.update({"busy": False, "progress": 100, "message": "Ollamaの準備が完了しました"})
+        except Exception as e:
+            setup_state.update({"busy": False, "progress": 0, "message": f"エラー: {e}"})
+
+    threading.Thread(target=_worker, daemon=True).start()
+
+
+def _resolve_comfy_download_url() -> str:
+    try:
+        res = requests.get(COMFY_RELEASES_API, timeout=15)
+        res.raise_for_status()
+        for asset in res.json().get("assets", []):
+            name = asset.get("name", "").lower()
+            if "windows_portable_nvidia" in name and name.endswith(".7z"):
+                return asset.get("browser_download_url", COMFY_FALLBACK_URL)
+    except Exception:
+        pass
+    return COMFY_FALLBACK_URL
+
+
+def download_and_install_comfy(comfy_url: str) -> None:
+    if setup_state["busy"]:
+        return
+
+    def _worker() -> None:
+        setup_state.update({"busy": True, "task": "comfy_install", "progress": 0, "message": "ComfyUIの配布URLを確認中…"})
+        os.makedirs(COMFY_DIR, exist_ok=True)
+        archive_path = os.path.join(ENGINES_DIR, "comfyui_tmp.7z")
+        try:
+            url = _resolve_comfy_download_url()
+            setup_state["message"] = "ComfyUIをダウンロード中…（サイズが大きいため数分かかります）"
+            with requests.get(url, stream=True, timeout=120) as r:
+                r.raise_for_status()
+                total = int(r.headers.get("content-length", 0))
+                downloaded = 0
+                with open(archive_path, "wb") as f:
+                    for chunk in r.iter_content(chunk_size=1024 * 1024):
+                        if not chunk:
+                            continue
+                        f.write(chunk)
+                        downloaded += len(chunk)
+                        if total > 0:
+                            pct = int(downloaded * 75 / total)
+                            setup_state["progress"] = pct
+                            mb = downloaded // (1024 * 1024)
+                            total_mb = total // (1024 * 1024)
+                            setup_state["message"] = f"ComfyUIをダウンロード中… {mb}/{total_mb} MB ({pct}%)"
+
+            setup_state.update({"progress": 80, "message": "ComfyUIを展開中…（1〜2分ほどかかります）"})
+            with py7zr.SevenZipFile(archive_path, mode="r") as z:
+                z.extractall(path=COMFY_DIR)
+            if os.path.exists(archive_path):
+                os.remove(archive_path)
+
+            setup_state.update({"progress": 95, "message": "ComfyUIを裏起動中…"})
+            start_comfy(comfy_url)
+            setup_state.update({"busy": False, "progress": 100, "message": "ComfyUIの準備が完了しました（モデルフォルダに .safetensors を入れてください）"})
         except Exception as e:
             setup_state.update({"busy": False, "progress": 0, "message": f"エラー: {e}"})
 
