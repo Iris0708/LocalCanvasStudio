@@ -19,6 +19,14 @@ from engine_manager import (
     get_setup_state,
 )
 
+gen_state = {
+    "busy": False,
+    "llm_pct": 0,
+    "llm_msg": "待機中",
+    "img_pct": 0,
+    "img_msg": "待機中",
+}
+
 
 def resource_path(relative_path: str) -> str:
     base_path = getattr(
@@ -28,8 +36,6 @@ def resource_path(relative_path: str) -> str:
 
 
 class LCSApi:
-    """JavaScriptから呼び出すPythonブリッジAPI"""
-
     def get_config(self) -> dict:
         return load_config()
 
@@ -38,6 +44,9 @@ class LCSApi:
         cfg.update(new_cfg or {})
         save_config(cfg)
         return {"ok": True, "config": cfg}
+
+    def get_gen_state(self) -> dict:
+        return dict(gen_state)
 
     def get_status(self) -> dict:
         cfg = load_config()
@@ -103,17 +112,11 @@ class LCSApi:
         cfg = load_config()
         ollama_info = check_ollama(cfg["ollama_url"])
         if not ollama_info["ok"]:
-            return {
-                "ok": False,
-                "error": "Ollama（ポート 11435）に接続できません。上のランプからセットアップを実行してください。",
-            }
+            return {"ok": False, "error": "Ollama（ポート 11435）に接続できません。上のランプからセットアップを確認してください。"}
 
         comfy_info = check_comfy(cfg["comfy_url"])
         if not comfy_info["ok"]:
-            return {
-                "ok": False,
-                "error": "ComfyUI（ポート 8189）に接続できません。エンジンフォルダまたは接続設定を確認してください。",
-            }
+            return {"ok": False, "error": "ComfyUI（ポート 8189）に接続できません。エンジン再起動を試してください。"}
 
         llm = pick_default_model(ollama_info["models"], cfg.get("ollama_model", ""))
         if not llm:
@@ -125,10 +128,7 @@ class LCSApi:
             or (comfy_info["models"][0]["name"] if comfy_info["models"] else "")
         )
         if not ckpt:
-            return {
-                "ok": False,
-                "error": "画像生成モデル(.safetensors)がありません。「モデルフォルダ」に配置してください。",
-            }
+            return {"ok": False, "error": "画像生成モデル(.safetensors)がありません。「モデルフォルダ」に配置してください。"}
 
         w = int(width) if width else int(cfg.get("default_width", 1024))
         h = int(height) if height else int(cfg.get("default_height", 1024))
@@ -137,22 +137,44 @@ class LCSApi:
         style = style_mode or cfg.get("style_mode", "auto")
         memory_mode = cfg.get("memory_mode", "handoff")
 
-        eng_prompt = make_prompt(cfg["ollama_url"], llm, user_text, style, memory_mode)
-        result = generate_image(cfg["comfy_url"], ckpt, eng_prompt, w, h, OUTPUTS_DIR)
+        gen_state.update({
+            "busy": True,
+            "llm_pct": 0,
+            "llm_msg": "待機中…",
+            "img_pct": 0,
+            "img_msg": "LLMの変換待ち",
+        })
 
-        if memory_mode == "handoff":
-            free_memory(cfg["comfy_url"])
+        def on_llm(pct: int, msg: str) -> None:
+            gen_state["llm_pct"] = pct
+            gen_state["llm_msg"] = msg
 
-        result["english_prompt"] = eng_prompt
-        result["checkpoint"] = ckpt
-        result["memory_mode"] = memory_mode
-        return result
+        def on_img(pct: int, msg: str) -> None:
+            gen_state["img_pct"] = pct
+            gen_state["img_msg"] = msg
+
+        try:
+            eng_prompt = make_prompt(cfg["ollama_url"], llm, user_text, style, memory_mode, on_progress=on_llm)
+            gen_state["llm_pct"] = 100
+            gen_state["llm_msg"] = "完了"
+
+            result = generate_image(cfg["comfy_url"], ckpt, eng_prompt, w, h, OUTPUTS_DIR, on_progress=on_img)
+            if memory_mode == "handoff":
+                free_memory(cfg["comfy_url"])
+
+            result["english_prompt"] = eng_prompt
+            result["checkpoint"] = ckpt
+            result["memory_mode"] = memory_mode
+            return result
+        except Exception as e:
+            return {"ok": False, "error": str(e)}
+        finally:
+            gen_state["busy"] = False
 
 
 def main() -> None:
     ensure_dirs()
     cfg = load_config()
-    # LCS専用エンジンが導入済みなら裏で自動起動
     start_ollama(cfg["ollama_url"])
     start_comfy(cfg["comfy_url"])
 
