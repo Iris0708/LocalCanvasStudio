@@ -2,7 +2,11 @@ import json
 import os
 import sys
 
-APP_DIR = os.path.dirname(os.path.abspath(sys.executable if getattr(sys, "frozen", False) else os.path.join(__file__, "..")))
+APP_DIR = os.path.dirname(
+    os.path.abspath(
+        sys.executable if getattr(sys, "frozen", False) else os.path.join(__file__, "..")
+    )
+)
 DATA_DIR = os.path.join(APP_DIR, "lcs_data")
 MODELS_DIR = os.path.join(DATA_DIR, "models")
 OUTPUTS_DIR = os.path.join(DATA_DIR, "outputs")
@@ -16,6 +20,7 @@ DEFAULT_CONFIG = {
     "ollama_model": "",          # 空なら自動検出（Gemma4系を優先）
     "checkpoint": "",            # 空なら先頭モデルを自動選択
     "perf_mode": "auto",         # auto / low / normal / high
+    "memory_mode": "handoff",    # handoff（バトンタッチ）/ llm_cpu（LLMだけRAM）/ hybrid（自動オフロード）
     "show_english_prompt": False,
     "default_width": 1024,
     "default_height": 1024,
