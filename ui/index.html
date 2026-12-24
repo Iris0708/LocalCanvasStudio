@@ -217,7 +217,7 @@
         <div class="msg ai">
           ようこそ <b>LocalきゃんばすStudio (LCS)</b> へ。<br>
           日本語で「夕方の湖畔に止まる白いSUV」「16:9でアニメ調の夜景」のように話すだけで画像を作れます。<br>
-          <div class="meta">※上の「準備待ち / 準備OK」ランプからOllamaの導入やLLMのダウンロードができます。</div>
+          <div class="meta">※上の「準備待ち / 準備OK」ランプからOllama・ComfyUIの導入やLLMのダウンロードができます。</div>
         </div>
       </div>
 
@@ -276,9 +276,10 @@
       <h2>LCS 環境・セットアップ</h2>
       <div id="setupStatusDetail" style="font-size:13px; color:var(--muted); line-height:1.6;"></div>
       <div class="row" style="flex-wrap:wrap;">
-        <button class="btn btn-primary" id="installOllamaBtn">Ollamaを自動導入 (LCS専用)</button>
+        <button class="btn btn-primary" id="installOllamaBtn">Ollamaを自動導入</button>
+        <button class="btn btn-primary" id="installComfyBtn">ComfyUIを自動導入</button>
+        <button class="btn" id="openModelsInSetupBtn">モデルフォルダを開く</button>
         <button class="btn" id="restartEnginesBtn">エンジン再起動</button>
-        <button class="btn" id="openEnginesBtn">enginesフォルダを開く</button>
       </div>
       <hr style="border-color:var(--border);">
       <label>対話用LLMをダウンロード（ソフト内から取得）
@@ -407,7 +408,7 @@
 
       $("setupStatusDetail").innerHTML =
         `Ollama: ${st.ollama.ok ? "稼働中 (" + (st.selected_llm || "LLM未取得") + ")" : (st.ollama_installed ? "停止中" : "未導入")}<br>` +
-        `ComfyUI: ${st.comfy.ok ? "稼働中 (" + st.comfy.gpu + " / " + st.comfy.vram_gb + "GB)" : (st.comfy_installed ? "停止中" : "未導入（lcs_data/engines/comfyui へ配置）")}<br>` +
+        `ComfyUI: ${st.comfy.ok ? "稼働中 (" + st.comfy.gpu + " / " + st.comfy.vram_gb + "GB)" : (st.comfy_installed ? "停止中" : "未導入（「ComfyUIを自動導入」を押してください）")}<br>` +
         `取得済みLLM: ${(st.ollama.models || []).join(", ") || "なし"}`;
 
       if (st.setup) {
@@ -471,7 +472,7 @@
     $("reloadBtn").onclick = refreshStatus;
     $("modelsFolderBtn").onclick = () => window.pywebview.api.open_folder("models");
     $("outputsFolderBtn").onclick = () => window.pywebview.api.open_folder("outputs");
-    $("openEnginesBtn").onclick = () => window.pywebview.api.open_folder("engines");
+    $("openModelsInSetupBtn").onclick = () => window.pywebview.api.open_folder("models");
     $("sizeChipBtn").onclick = () => openModal("sizeModal");
     $("applySizeBtn").onclick = () => {
       setSize(parseInt($("sizeW").value || 1024, 10), parseInt($("sizeH").value || 1024, 10));
@@ -495,6 +496,7 @@
       refreshStatus();
     };
     $("installOllamaBtn").onclick = () => window.pywebview.api.start_ollama_install();
+    $("installComfyBtn").onclick = () => window.pywebview.api.start_comfy_install();
     $("restartEnginesBtn").onclick = async () => { await window.pywebview.api.restart_engines(); setTimeout(refreshStatus, 1500); };
     $("pullLlmBtn").onclick = () => window.pywebview.api.start_llm_pull($("llmPreset").value);
     $("pullCustomBtn").onclick = () => window.pywebview.api.start_llm_pull($("llmCustom").value);
