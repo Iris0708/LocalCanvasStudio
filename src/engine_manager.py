@@ -3,7 +3,6 @@ import os
 import subprocess
 import threading
 import zipfile
-import py7zr
 import requests
 
 from config import DATA_DIR, MODELS_DIR, OLLAMA_MODELS_DIR
@@ -12,10 +11,12 @@ ENGINES_DIR = os.path.join(DATA_DIR, "engines")
 OLLAMA_DIR = os.path.join(ENGINES_DIR, "ollama")
 OLLAMA_EXE = os.path.join(OLLAMA_DIR, "ollama.exe")
 COMFY_DIR = os.path.join(ENGINES_DIR, "comfyui")
+SEVENZR_EXE = os.path.join(ENGINES_DIR, "7zr.exe")
 
 OLLAMA_ZIP_URL = "https://github.com/ollama/ollama/releases/latest/download/ollama-windows-amd64.zip"
 COMFY_RELEASES_API = "https://api.github.com/repos/comfyanonymous/ComfyUI/releases/latest"
 COMFY_FALLBACK_URL = "https://github.com/comfyanonymous/ComfyUI/releases/latest/download/ComfyUI_windows_portable_nvidia.7z"
+SEVENZR_URL = "https://www.7-zip.org/a/7zr.exe"
 
 _ollama_proc = None
 _comfy_proc = None
@@ -156,6 +157,20 @@ def stop_all() -> None:
     _comfy_proc = None
 
 
+def _ensure_7zr() -> str:
+    """7-Zip公式の単体解凍ツール(7zr.exe)を準備する"""
+    if os.path.exists(SEVENZR_EXE):
+        return SEVENZR_EXE
+    os.makedirs(ENGINES_DIR, exist_ok=True)
+    with requests.get(SEVENZR_URL, stream=True, timeout=30) as r:
+        r.raise_for_status()
+        with open(SEVENZR_EXE, "wb") as f:
+            for chunk in r.iter_content(chunk_size=65536):
+                if chunk:
+                    f.write(chunk)
+    return SEVENZR_EXE
+
+
 def download_and_install_ollama(ollama_url: str) -> None:
     if setup_state["busy"]:
         return
@@ -236,9 +251,20 @@ def download_and_install_comfy(comfy_url: str) -> None:
                             total_mb = total // (1024 * 1024)
                             setup_state["message"] = f"ComfyUIをダウンロード中… {mb}/{total_mb} MB ({pct}%)"
 
-            setup_state.update({"progress": 80, "message": "ComfyUIを展開中…（1〜2分ほどかかります）"})
-            with py7zr.SevenZipFile(archive_path, mode="r") as z:
-                z.extractall(path=COMFY_DIR)
+            setup_state.update({"progress": 78, "message": "解凍ツール(7zr.exe)を準備中…"})
+            sevenzr = _ensure_7zr()
+
+            setup_state.update({"progress": 82, "message": "ComfyUIを展開中…（1〜2分ほどかかります）"})
+            proc = subprocess.run(
+                [sevenzr, "x", archive_path, f"-o{COMFY_DIR}", "-y"],
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                creationflags=_creation_flags(),
+            )
+            if proc.returncode != 0:
+                err_text = proc.stderr.decode("utf-8", errors="replace").strip()
+                raise RuntimeError(f"7z解凍に失敗しました (code {proc.returncode}): {err_text}")
+
             if os.path.exists(archive_path):
                 os.remove(archive_path)
 
