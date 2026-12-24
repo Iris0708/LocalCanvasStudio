@@ -74,6 +74,7 @@
     }
     .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--warn); }
     .dot.ok { background: var(--ok); }
+    .dot.err { background: var(--err); }
     select.top-select {
       background: var(--panel-2);
       border: 1px solid var(--border);
@@ -108,7 +109,6 @@
     .msg img { display: block; max-width: 100%; border-radius: 10px; margin-top: 8px; cursor: pointer; }
     .meta { margin-top: 6px; font-size: 11px; color: var(--muted); }
 
-    /* Gemini風の生成中インジケーター */
     .thinking-wrap {
       display: flex;
       align-items: center;
@@ -388,6 +388,8 @@
   <script>
     let currentW = 1024, currentH = 1024;
     let appConfig = {};
+    let appInitialized = false;
+    let isRefreshing = false;
 
     const $ = (id) => document.getElementById(id);
     const openModal = (id) => $(id).classList.add("open");
@@ -418,51 +420,64 @@
     }
 
     async function refreshStatus() {
-      if (!window.pywebview) return;
-      const st = await window.pywebview.api.get_status();
-      const ok = st.ollama.ok && st.comfy.ok;
-      $("statusDot").className = "dot" + (ok ? " ok" : "");
-      $("statusText").textContent = ok ? "準備OK" : "準備待ち";
+      if (!window.pywebview || !window.pywebview.api || isRefreshing) return;
+      isRefreshing = true;
+      try {
+        const st = await window.pywebview.api.get_status();
+        const ok = st.ollama.ok && st.comfy.ok;
+        $("statusDot").className = "dot" + (ok ? " ok" : "");
+        $("statusText").textContent = ok ? "準備OK" : "準備待ち";
 
-      const sel = $("ckptSelect");
-      const prev = sel.value;
-      sel.innerHTML = "";
-      if (st.comfy.models && st.comfy.models.length) {
-        st.comfy.models.forEach((m) => {
+        const sel = $("ckptSelect");
+        const prev = sel.value;
+        sel.innerHTML = "";
+        if (st.comfy.models && st.comfy.models.length) {
+          st.comfy.models.forEach((m) => {
+            const opt = document.createElement("option");
+            opt.value = m.name;
+            opt.textContent = `[${m.family}] ${m.name}`;
+            sel.appendChild(opt);
+          });
+          if (prev) sel.value = prev;
+        } else {
           const opt = document.createElement("option");
-          opt.value = m.name;
-          opt.textContent = `[${m.family}] ${m.name}`;
+          opt.value = "";
+          opt.textContent = "モデルなし（フォルダへ配置）";
           sel.appendChild(opt);
-        });
-        if (prev) sel.value = prev;
-      } else {
-        const opt = document.createElement("option");
-        opt.value = "";
-        opt.textContent = "モデルなし（フォルダへ配置）";
-        sel.appendChild(opt);
-      }
+        }
 
-      $("setupStatusDetail").innerHTML =
-        `Ollama: ${st.ollama.ok ? "稼働中 (" + (st.selected_llm || "LLM未取得") + ")" : (st.ollama_installed ? "停止中" : "未導入")}<br>` +
-        `ComfyUI: ${st.comfy.ok ? "稼働中 (" + st.comfy.gpu + " / " + st.comfy.vram_gb + "GB)" : (st.comfy_installed ? "停止中" : "未導入（「ComfyUIを自動導入」を押してください）")}<br>` +
-        `取得済みLLM: ${(st.ollama.models || []).join(", ") || "なし"}`;
+        $("setupStatusDetail").innerHTML =
+          `Ollama: ${st.ollama.ok ? "稼働中 (" + (st.selected_llm || "LLM未取得") + ")" : (st.ollama_installed ? "停止中" : "未導入")}<br>` +
+          `ComfyUI: ${st.comfy.ok ? "稼働中 (" + st.comfy.gpu + " / " + st.comfy.vram_gb + "GB)" : (st.comfy_installed ? "停止中" : "未導入（「ComfyUIを自動導入」を押してください）")}<br>` +
+          `取得済みLLM: ${(st.ollama.models || []).join(", ") || "なし"}`;
 
-      if (st.setup) {
-        $("setupBar").style.width = `${st.setup.progress || 0}%`;
-        $("setupMsg").textContent = st.setup.message || "待機中";
+        if (st.setup) {
+          $("setupBar").style.width = `${st.setup.progress || 0}%`;
+          $("setupMsg").textContent = st.setup.message || "待機中";
+        }
+      } catch (e) {
+        $("statusDot").className = "dot err";
+        $("statusText").textContent = "状態取得エラー";
+        $("setupStatusDetail").innerHTML = `エラー詳細: ${e}`;
+      } finally {
+        isRefreshing = false;
       }
     }
 
     async function loadCfg() {
-      if (!window.pywebview) return;
-      appConfig = await window.pywebview.api.get_config();
-      setSize(appConfig.default_width || 1024, appConfig.default_height || 1024);
-      $("styleSelect").value = appConfig.style_mode || "auto";
-      $("cfgMemoryMode").value = appConfig.memory_mode || "handoff";
-      $("cfgOllamaModel").value = appConfig.ollama_model || "";
-      $("cfgShowEng").checked = !!appConfig.show_english_prompt;
-      $("cfgOllamaUrl").value = appConfig.ollama_url || "http://127.0.0.1:11435";
-      $("cfgComfyUrl").value = appConfig.comfy_url || "http://127.0.0.1:8189";
+      if (!window.pywebview || !window.pywebview.api) return;
+      try {
+        appConfig = await window.pywebview.api.get_config();
+        setSize(appConfig.default_width || 1024, appConfig.default_height || 1024);
+        $("styleSelect").value = appConfig.style_mode || "auto";
+        $("cfgMemoryMode").value = appConfig.memory_mode || "handoff";
+        $("cfgOllamaModel").value = appConfig.ollama_model || "";
+        $("cfgShowEng").checked = !!appConfig.show_english_prompt;
+        $("cfgOllamaUrl").value = appConfig.ollama_url || "http://127.0.0.1:11435";
+        $("cfgComfyUrl").value = appConfig.comfy_url || "http://127.0.0.1:8189";
+      } catch (e) {
+        console.error("loadCfg failed:", e);
+      }
     }
 
     async function sendPrompt() {
@@ -472,7 +487,6 @@
       addMsg("user", text.replace(/</g, "&lt;"));
       $("sendBtn").disabled = true;
 
-      // チャット内にGemini風の進行ステータス吹き出しを追加
       const loadingBubble = addMsg(
         "ai",
         `<div class="thinking-wrap">
@@ -528,9 +542,9 @@
 
     $("statusBtn").onclick = () => { refreshStatus(); openModal("setupModal"); };
     $("reloadBtn").onclick = refreshStatus;
-    $("modelsFolderBtn").onclick = () => window.pywebview.api.open_folder("models");
-    $("outputsFolderBtn").onclick = () => window.pywebview.api.open_folder("outputs");
-    $("openModelsInSetupBtn").onclick = () => window.pywebview.api.open_folder("models");
+    $("modelsFolderBtn").onclick = () => window.pywebview && window.pywebview.api.open_folder("models");
+    $("outputsFolderBtn").onclick = () => window.pywebview && window.pywebview.api.open_folder("outputs");
+    $("openModelsInSetupBtn").onclick = () => window.pywebview && window.pywebview.api.open_folder("models");
     $("sizeChipBtn").onclick = () => openModal("sizeModal");
     $("applySizeBtn").onclick = () => {
       setSize(parseInt($("sizeW").value || 1024, 10), parseInt($("sizeH").value || 1024, 10));
@@ -553,6 +567,46 @@
       closeModal("settingsModal");
       refreshStatus();
     };
-    $("installOllamaBtn").onclick = () => window.pywebview.api.start_ollama_install();
-    $("installComfyBtn").onclick = () => window.pywebview.api.start_comfy_install();
-    $("restartEnginesBtn").onclick = async () => { await window.pywebview.ap
+    $("installOllamaBtn").onclick = () => window.pywebview && window.pywebview.api.start_ollama_install();
+    $("installComfyBtn").onclick = () => window.pywebview && window.pywebview.api.start_comfy_install();
+    $("restartEnginesBtn").onclick = async () => {
+      if (!window.pywebview) return;
+      await window.pywebview.api.restart_engines();
+      setTimeout(refreshStatus, 1500);
+    };
+    $("pullLlmBtn").onclick = () => window.pywebview && window.pywebview.api.start_llm_pull($("llmPreset").value);
+    $("pullCustomBtn").onclick = () => window.pywebview && window.pywebview.api.start_llm_pull($("llmCustom").value);
+    $("sendBtn").onclick = sendPrompt;
+    $("promptInput").addEventListener("keydown", (e) => {
+      if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); sendPrompt(); }
+    });
+
+    async function initApp() {
+      if (appInitialized) return;
+      if (!window.pywebview || !window.pywebview.api) return;
+      appInitialized = true;
+      await loadCfg();
+      await refreshStatus();
+      setInterval(refreshStatus, 3000);
+    }
+
+    window.addEventListener("pywebviewready", initApp);
+    window.addEventListener("DOMContentLoaded", () => {
+      let tries = 0;
+      const bootTimer = setInterval(() => {
+        tries += 1;
+        if (window.pywebview && window.pywebview.api) {
+          clearInterval(bootTimer);
+          initApp();
+        } else if (tries >= 20) {
+          clearInterval(bootTimer);
+          if (!appInitialized) {
+            $("statusDot").className = "dot err";
+            $("statusText").textContent = "接続失敗";
+          }
+        }
+      }, 500);
+    });
+  </script>
+</body>
+</html>
