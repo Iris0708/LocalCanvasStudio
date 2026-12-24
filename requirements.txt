@@ -1,3 +1,4 @@
 pywebview
 requests
 Pillow
+websocket-client
