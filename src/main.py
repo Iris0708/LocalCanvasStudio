@@ -14,6 +14,7 @@ from engine_manager import (
     start_comfy,
     stop_all,
     download_and_install_ollama,
+    download_and_install_comfy,
     pull_llm_model,
     get_setup_state,
 )
@@ -59,6 +60,11 @@ class LCSApi:
     def start_ollama_install(self) -> dict:
         cfg = load_config()
         download_and_install_ollama(cfg["ollama_url"])
+        return {"ok": True}
+
+    def start_comfy_install(self) -> dict:
+        cfg = load_config()
+        download_and_install_comfy(cfg["comfy_url"])
         return {"ok": True}
 
     def start_llm_pull(self, model_name: str) -> dict:
