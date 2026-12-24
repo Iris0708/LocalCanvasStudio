@@ -161,7 +161,7 @@ def main() -> None:
     file_url = f"file:///{html_path.replace(os.sep, '/')}"
 
     window = webview.create_window(
-        title="LocalきゃんばすStudio (LCS)",
+        title="Local Canvas Studio (LCS)",
         url=file_url,
         js_api=api,
         width=1280,
