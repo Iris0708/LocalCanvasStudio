@@ -1,3 +1,4 @@
 pywebview
 requests
 Pillow
+py7zr
