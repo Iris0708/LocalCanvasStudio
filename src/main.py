@@ -5,6 +5,18 @@ import webview
 from config import load_config, save_config, ensure_dirs, MODELS_DIR, OUTPUTS_DIR
 from ollama_client import check_ollama, pick_default_model, parse_size_from_text, make_prompt
 from comfy_client import check_comfy, generate_image, free_memory
+from engine_manager import (
+    ENGINES_DIR,
+    COMFY_DIR,
+    is_ollama_installed,
+    is_comfy_installed,
+    start_ollama,
+    start_comfy,
+    stop_all,
+    download_and_install_ollama,
+    pull_llm_model,
+    get_setup_state,
+)
 
 
 def resource_path(relative_path: str) -> str:
@@ -34,14 +46,42 @@ class LCSApi:
         return {
             "ollama": ollama,
             "comfy": comfy,
+            "ollama_installed": is_ollama_installed(),
+            "comfy_installed": is_comfy_installed(),
             "selected_llm": selected_llm,
             "models_dir": MODELS_DIR,
             "outputs_dir": OUTPUTS_DIR,
+            "engines_dir": ENGINES_DIR,
+            "comfy_dir": COMFY_DIR,
+            "setup": get_setup_state(),
         }
+
+    def start_ollama_install(self) -> dict:
+        cfg = load_config()
+        download_and_install_ollama(cfg["ollama_url"])
+        return {"ok": True}
+
+    def start_llm_pull(self, model_name: str) -> dict:
+        cfg = load_config()
+        if not model_name.strip():
+            return {"ok": False, "error": "モデル名を入力してください。"}
+        pull_llm_model(cfg["ollama_url"], model_name.strip())
+        return {"ok": True}
+
+    def restart_engines(self) -> dict:
+        cfg = load_config()
+        start_ollama(cfg["ollama_url"])
+        start_comfy(cfg["comfy_url"])
+        return {"ok": True}
 
     def open_folder(self, kind: str = "models") -> dict:
         ensure_dirs()
-        target = MODELS_DIR if kind == "models" else OUTPUTS_DIR
+        target = {
+            "models": MODELS_DIR,
+            "outputs": OUTPUTS_DIR,
+            "engines": ENGINES_DIR,
+        }.get(kind, MODELS_DIR)
+        os.makedirs(target, exist_ok=True)
         if sys.platform == "win32":
             os.startfile(target)
         return {"ok": True, "path": target}
@@ -59,19 +99,19 @@ class LCSApi:
         if not ollama_info["ok"]:
             return {
                 "ok": False,
-                "error": "Ollama（LCS専用ポート 11435）に接続できません。初回セットアップまたは接続設定を確認してください。",
+                "error": "Ollama（ポート 11435）に接続できません。上のランプからセットアップを実行してください。",
             }
 
         comfy_info = check_comfy(cfg["comfy_url"])
         if not comfy_info["ok"]:
             return {
                 "ok": False,
-                "error": "ComfyUI（LCS専用ポート 8189）に接続できません。初回セットアップまたは接続設定を確認してください。",
+                "error": "ComfyUI（ポート 8189）に接続できません。エンジンフォルダまたは接続設定を確認してください。",
             }
 
         llm = pick_default_model(ollama_info["models"], cfg.get("ollama_model", ""))
         if not llm:
-            return {"ok": False, "error": "Ollamaにモデルが見つかりません（例：gemma4）。"}
+            return {"ok": False, "error": "対話用LLMがありません。セットアップ画面からダウンロードしてください。"}
 
         ckpt = (
             checkpoint
@@ -81,7 +121,7 @@ class LCSApi:
         if not ckpt:
             return {
                 "ok": False,
-                "error": "画像生成モデル(.safetensors)が見つかりません。モデルフォルダに配置してください。",
+                "error": "画像生成モデル(.safetensors)がありません。「モデルフォルダ」に配置してください。",
             }
 
         w = int(width) if width else int(cfg.get("default_width", 1024))
@@ -105,19 +145,25 @@ class LCSApi:
 
 def main() -> None:
     ensure_dirs()
+    cfg = load_config()
+    # LCS専用エンジンが導入済みなら裏で自動起動
+    start_ollama(cfg["ollama_url"])
+    start_comfy(cfg["comfy_url"])
+
     api = LCSApi()
     html_path = resource_path(os.path.join("ui", "index.html"))
     file_url = f"file:///{html_path.replace(os.sep, '/')}"
 
-    webview.create_window(
+    window = webview.create_window(
         title="LocalきゃんばすStudio (LCS)",
         url=file_url,
         js_api=api,
         width=1280,
-        height=800,
+        height=820,
         min_size=(960, 640),
         background_color="#0f1115",
     )
+    window.events.closed += stop_all
     webview.start()
 
 
