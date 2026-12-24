@@ -1,0 +1,213 @@
+import json
+import os
+import subprocess
+import threading
+import zipfile
+import requests
+
+from config import DATA_DIR, MODELS_DIR, OLLAMA_MODELS_DIR
+
+ENGINES_DIR = os.path.join(DATA_DIR, "engines")
+OLLAMA_DIR = os.path.join(ENGINES_DIR, "ollama")
+OLLAMA_EXE = os.path.join(OLLAMA_DIR, "ollama.exe")
+COMFY_DIR = os.path.join(ENGINES_DIR, "comfyui")
+
+OLLAMA_ZIP_URL = "https://github.com/ollama/ollama/releases/latest/download/ollama-windows-amd64.zip"
+
+_ollama_proc = None
+_comfy_proc = None
+
+setup_state = {
+    "busy": False,
+    "task": "",
+    "progress": 0,
+    "message": "待機中",
+}
+
+
+def get_setup_state() -> dict:
+    return dict(setup_state)
+
+
+def is_ollama_installed() -> bool:
+    return os.path.exists(OLLAMA_EXE)
+
+
+def is_comfy_installed() -> bool:
+    return os.path.exists(os.path.join(COMFY_DIR, "ComfyUI", "main.py")) or os.path.exists(
+        os.path.join(COMFY_DIR, "run_nvidia_gpu.bat")
+    )
+
+
+def _creation_flags() -> int:
+    # 黒いコマンドプロンプト画面を出さずに裏起動するためのフラグ
+    return subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
+
+
+def start_ollama(ollama_url: str = "http://127.0.0.1:11435") -> bool:
+    global _ollama_proc
+    if not is_ollama_installed():
+        return False
+    if _ollama_proc and _ollama_proc.poll() is None:
+        return True
+
+    host_port = ollama_url.replace("http://", "").replace("https://", "").rstrip("/")
+    env = os.environ.copy()
+    env["OLLAMA_HOST"] = host_port
+    env["OLLAMA_MODELS"] = OLLAMA_MODELS_DIR
+    os.makedirs(OLLAMA_MODELS_DIR, exist_ok=True)
+
+    try:
+        _ollama_proc = subprocess.Popen(
+            [OLLAMA_EXE, "serve"],
+            env=env,
+            cwd=OLLAMA_DIR,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            creationflags=_creation_flags(),
+        )
+        return True
+    except Exception:
+        return False
+
+
+def start_comfy(comfy_url: str = "http://127.0.0.1:8189") -> bool:
+    global _comfy_proc
+    if not is_comfy_installed():
+        return False
+    if _comfy_proc and _comfy_proc.poll() is None:
+        return True
+
+    port = "8189"
+    if ":" in comfy_url:
+        port = comfy_url.rstrip("/").split(":")[-1]
+
+    python_exe = os.path.join(COMFY_DIR, "python_embeded", "python.exe")
+    main_py = os.path.join(COMFY_DIR, "ComfyUI", "main.py")
+    if not (os.path.exists(python_exe) and os.path.exists(main_py)):
+        return False
+
+    try:
+        _comfy_proc = subprocess.Popen(
+            [
+                python_exe,
+                "-s",
+                main_py,
+                "--windows-standalone-build",
+                "--listen",
+                "127.0.0.1",
+                "--port",
+                port,
+                "--extra-model-paths-config",
+                _ensure_extra_model_paths(),
+            ],
+            cwd=COMFY_DIR,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            creationflags=_creation_flags(),
+        )
+        return True
+    except Exception:
+        return False
+
+
+def _ensure_extra_model_paths() -> str:
+    cfg_path = os.path.join(DATA_DIR, "extra_model_paths.yaml")
+    models_posix = MODELS_DIR.replace("\\", "/")
+    content = (
+        "lcs:\n"
+        f"    base_path: {models_posix}\n"
+        "    checkpoints: .\n"
+    )
+    with open(cfg_path, "w", encoding="utf-8") as f:
+        f.write(content)
+    return cfg_path
+
+
+def stop_all() -> None:
+    global _ollama_proc, _comfy_proc
+    for proc in (_ollama_proc, _comfy_proc):
+        if proc and proc.poll() is None:
+            try:
+                proc.terminate()
+                proc.wait(timeout=3)
+            except Exception:
+                try:
+                    proc.kill()
+                except Exception:
+                    pass
+    _ollama_proc = None
+    _comfy_proc = None
+
+
+def download_and_install_ollama(ollama_url: str) -> None:
+    if setup_state["busy"]:
+        return
+
+    def _worker() -> None:
+        setup_state.update({"busy": True, "task": "ollama_install", "progress": 0, "message": "Ollamaをダウンロード中…"})
+        os.makedirs(OLLAMA_DIR, exist_ok=True)
+        zip_path = os.path.join(ENGINES_DIR, "ollama_tmp.zip")
+        try:
+            with requests.get(OLLAMA_ZIP_URL, stream=True, timeout=60) as r:
+                r.raise_for_status()
+                total = int(r.headers.get("content-length", 0))
+                downloaded = 0
+                with open(zip_path, "wb") as f:
+                    for chunk in r.iter_content(chunk_size=1024 * 1024):
+                        if not chunk:
+                            continue
+                        f.write(chunk)
+                        downloaded += len(chunk)
+                        if total > 0:
+                            pct = int(downloaded * 85 / total)
+                            setup_state["progress"] = pct
+                            setup_state["message"] = f"Ollamaをダウンロード中… ({pct}%)"
+
+            setup_state.update({"progress": 88, "message": "Ollamaを展開中…"})
+            with zipfile.ZipFile(zip_path, "r") as zf:
+                zf.extractall(OLLAMA_DIR)
+            if os.path.exists(zip_path):
+                os.remove(zip_path)
+
+            setup_state.update({"progress": 95, "message": "Ollamaを裏起動中…"})
+            start_ollama(ollama_url)
+            setup_state.update({"busy": False, "progress": 100, "message": "Ollamaの準備が完了しました"})
+        except Exception as e:
+            setup_state.update({"busy": False, "progress": 0, "message": f"エラー: {e}"})
+
+    threading.Thread(target=_worker, daemon=True).start()
+
+
+def pull_llm_model(ollama_url: str, model_name: str) -> None:
+    if setup_state["busy"] or not model_name.strip():
+        return
+
+    def _worker() -> None:
+        target = model_name.strip()
+        setup_state.update({"busy": True, "task": "llm_pull", "progress": 0, "message": f"{target} を取得中…"})
+        try:
+            with requests.post(
+                f"{ollama_url.rstrip('/')}/api/pull",
+                json={"name": target, "stream": True},
+                stream=True,
+                timeout=300,
+            ) as r:
+                r.raise_for_status()
+                for line in r.iter_lines():
+                    if not line:
+                        continue
+                    data = json.loads(line.decode("utf-8"))
+                    status = data.get("status", "")
+                    total = data.get("total", 0)
+                    completed = data.get("completed", 0)
+                    if total > 0:
+                        pct = int(completed * 100 / total)
+                        setup_state.update({"progress": pct, "message": f"{target} ダウンロード中… ({pct}%)"})
+                    else:
+                        setup_state["message"] = f"{target}: {status}"
+            setup_state.update({"busy": False, "progress": 100, "message": f"{target} の準備が完了しました"})
+        except Exception as e:
+            setup_state.update({"busy": False, "progress": 0, "message": f"エラー: {e}"})
+
+    threading.Thread(target=_worker, daemon=True).start()
