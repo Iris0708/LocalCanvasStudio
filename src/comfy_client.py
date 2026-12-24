@@ -1,8 +1,11 @@
 import base64
+import json
 import os
 import random
 import time
+import uuid
 import requests
+import websocket
 
 
 def check_comfy(base_url: str) -> dict:
@@ -41,7 +44,6 @@ def round_dim(value: int, step: int = 8) -> int:
 
 
 def free_memory(base_url: str) -> None:
-    """ComfyUIのVRAM・キャッシュを解放する"""
     try:
         requests.post(
             f"{base_url.rstrip('/')}/free",
@@ -85,41 +87,131 @@ def build_txt2img_workflow(checkpoint: str, prompt: str, width: int, height: int
     }
 
 
-def generate_image(base_url: str, checkpoint: str, prompt: str, width: int, height: int, outputs_dir: str) -> dict:
+def _extract_error_message(entry: dict) -> str:
+    status = entry.get("status", {})
+    for msg in status.get("messages", []):
+        if isinstance(msg, list) and len(msg) >= 2 and msg[0] == "execution_error":
+            detail = msg[1] or {}
+            node_type = detail.get("node_type", "")
+            err_msg = detail.get("exception_message", "")
+            return f"ComfyUI実行エラー ({node_type}): {err_msg}".strip()
+    return "ComfyUI側で実行エラーが発生しました。"
+
+
+def _to_ws_url(base_url: str, client_id: str) -> str:
+    url = base_url.rstrip("/")
+    if url.startswith("https://"):
+        url = "wss://" + url[len("https://"):]
+    elif url.startswith("http://"):
+        url = "ws://" + url[len("http://"):]
+    return f"{url}/ws?clientId={client_id}"
+
+
+def generate_image(
+    base_url: str,
+    checkpoint: str,
+    prompt: str,
+    width: int,
+    height: int,
+    outputs_dir: str,
+    on_progress=None,
+) -> dict:
     family = detect_family(checkpoint)
     step = 16 if family == "FLUX" else 8
     wf = build_txt2img_workflow(checkpoint, prompt, width, height, family)
+    client_id = str(uuid.uuid4())
 
-    res = requests.post(f"{base_url.rstrip('/')}/prompt", json={"prompt": wf}, timeout=15)
-    res.raise_for_status()
-    prompt_id = res.json()["prompt_id"]
+    if on_progress:
+        on_progress(5, "ComfyUIへ接続中…")
 
-    for _ in range(180):
-        hist_res = requests.get(f"{base_url.rstrip('/')}/history/{prompt_id}", timeout=5)
-        hist = hist_res.json()
-        if prompt_id in hist:
-            outputs = hist[prompt_id].get("outputs", {})
-            for node_out in outputs.values():
-                if "images" in node_out:
-                    info = node_out["images"][0]
-                    params = {
-                        "filename": info["filename"],
-                        "subfolder": info.get("subfolder", ""),
-                        "type": info.get("type", "output"),
-                    }
-                    img_bytes = requests.get(f"{base_url.rstrip('/')}/view", params=params, timeout=30).content
-                    os.makedirs(outputs_dir, exist_ok=True)
-                    save_path = os.path.join(outputs_dir, f"lcs_{int(time.time())}.png")
-                    with open(save_path, "wb") as f:
-                        f.write(img_bytes)
-                    b64 = base64.b64encode(img_bytes).decode("ascii")
-                    return {
-                        "ok": True,
-                        "image_data_url": f"data:image/png;base64,{b64}",
-                        "saved_path": save_path,
-                        "width": round_dim(width, step),
-                        "height": round_dim(height, step),
-                    }
-        time.sleep(1.0)
+    ws = websocket.create_connection(_to_ws_url(base_url, client_id), timeout=None)
+    try:
+        res = requests.post(
+            f"{base_url.rstrip('/')}/prompt",
+            json={"prompt": wf, "client_id": client_id},
+            timeout=15,
+        )
+        if res.status_code >= 400:
+            return {"ok": False, "error": f"ComfyUI送信エラー ({res.status_code}): {res.text}"}
 
-    return {"ok": False, "error": "画像生成がタイムアウトしました。"}
+        data = res.json()
+        if data.get("node_errors"):
+            return {"ok": False, "error": f"ワークフローエラー: {data['node_errors']}"}
+
+        prompt_id = data["prompt_id"]
+        node_labels = {
+            "4": "モデル読み込み中…",
+            "5": "キャンバス準備中…",
+            "6": "プロンプト解析中…",
+            "7": "ネガティブ解析中…",
+            "3": "画像生成中…",
+            "8": "画像を現像(VAE)中…",
+            "9": "画像を保存中…",
+        }
+
+        while True:
+            raw = ws.recv()
+            if not isinstance(raw, str):
+                continue
+            msg = json.loads(raw)
+            mtype = msg.get("type")
+            mdata = msg.get("data", {})
+
+            if mtype == "executing":
+                if mdata.get("prompt_id") == prompt_id:
+                    node = mdata.get("node")
+                    if node is None:
+                        break
+                    if on_progress:
+                        on_progress(10 if node == "4" else 15 if node != "8" else 92, node_labels.get(str(node), f"ノード {node} 実行中…"))
+
+            elif mtype == "progress":
+                if mdata.get("prompt_id") == prompt_id or not mdata.get("prompt_id"):
+                    val = int(mdata.get("value", 0))
+                    mx = max(1, int(mdata.get("max", 1)))
+                    pct = int(val * 100 / mx)
+                    if on_progress:
+                        on_progress(pct, f"ステップ {val} / {mx} ({pct}%)")
+
+            elif mtype == "execution_error":
+                if mdata.get("prompt_id") == prompt_id:
+                    node_type = mdata.get("node_type", "")
+                    err_msg = mdata.get("exception_message", "")
+                    return {"ok": False, "error": f"ComfyUI実行エラー ({node_type}): {err_msg}".strip()}
+    finally:
+        try:
+            ws.close()
+        except Exception:
+            pass
+
+    hist = requests.get(f"{base_url.rstrip('/')}/history/{prompt_id}", timeout=10).json()
+    entry = hist.get(prompt_id, {})
+    if entry.get("status", {}).get("status_str") == "error":
+        return {"ok": False, "error": _extract_error_message(entry)}
+
+    outputs = entry.get("outputs", {})
+    for node_out in outputs.values():
+        if "images" in node_out:
+            info = node_out["images"][0]
+            params = {
+                "filename": info["filename"],
+                "subfolder": info.get("subfolder", ""),
+                "type": info.get("type", "output"),
+            }
+            img_bytes = requests.get(f"{base_url.rstrip('/')}/view", params=params, timeout=30).content
+            os.makedirs(outputs_dir, exist_ok=True)
+            save_path = os.path.join(outputs_dir, f"lcs_{int(time.time())}.png")
+            with open(save_path, "wb") as f:
+                f.write(img_bytes)
+            b64 = base64.b64encode(img_bytes).decode("ascii")
+            if on_progress:
+                on_progress(100, "完了")
+            return {
+                "ok": True,
+                "image_data_url": f"data:image/png;base64,{b64}",
+                "saved_path": save_path,
+                "width": round_dim(width, step),
+                "height": round_dim(height, step),
+            }
+
+    return {"ok": False, "error": "ComfyUIから画像が返ってきませんでした。"}
