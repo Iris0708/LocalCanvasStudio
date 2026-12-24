@@ -15,7 +15,10 @@ def check_ollama(base_url: str) -> dict:
 def pick_default_model(models: list[str], preferred: str = "") -> str:
     if preferred and preferred in models:
         return preferred
-    # gemma4 系を最優先で自動選択
+    # 軽量な e4b が入っていれば優先、なければ gemma4 系
+    for m in models:
+        if "gemma4:e4b" in m.lower():
+            return m
     for m in models:
         if "gemma4" in m.lower() or "gemma-4" in m.lower():
             return m
@@ -57,28 +60,30 @@ def make_prompt(
     }.get(style_mode, "")
 
     system_prompt = (
-        "あなたは画像生成AIのプロンプト作成専門家です。"
-        "ユーザーの日本語の指示を、ComfyUI向けの簡潔で高品質な英語プロンプトに変換してください。"
-        "説明や挨拶は一切出力せず、英語のカンマ区切りプロンプトだけを返してください。"
+        "You are an expert prompt engineer for image generation. "
+        "Convert the user's Japanese request into a concise English comma-separated prompt. "
+        "Output ONLY the English tags/prompt with no explanations or greetings."
     )
+    options = {
+        "num_predict": 160,
+        "temperature": 0.4,
+    }
     payload = {
         "model": model,
-        "prompt": f"{system_prompt}\n指示: {user_text}",
+        "prompt": f"{system_prompt}\nRequest: {user_text}",
         "stream": False,
+        "options": options,
     }
 
     if memory_mode == "handoff":
-        # バトンタッチ方式：プロンプト生成直後にLLMをVRAMから解放
         payload["keep_alive"] = 0
     elif memory_mode == "llm_cpu":
-        # LLMだけ通常RAM（CPU実行）にしてVRAMを作画モデル専用にする
-        payload["options"] = {"num_gpu": 0}
+        options["num_gpu"] = 0
         payload["keep_alive"] = "10m"
     else:
-        # hybrid（自動オフロード任せ）
         payload["keep_alive"] = "5m"
 
-    res = requests.post(f"{base_url.rstrip('/')}/api/generate", json=payload, timeout=120)
+    res = requests.post(f"{base_url.rstrip('/')}/api/generate", json=payload, timeout=300)
     res.raise_for_status()
     eng = res.json().get("response", "").strip()
     return f"{style_hint}{eng}".strip()
