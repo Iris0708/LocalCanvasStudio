@@ -64,6 +64,30 @@
     .btn-primary { background: var(--accent); border-color: var(--accent); font-weight: 600; }
     .btn-primary:hover { background: var(--accent-hover); }
     .btn-warn { background: rgba(245, 158, 11, 0.18); border-color: rgba(245, 158, 11, 0.55); color: #fcd34d; font-weight: 600; }
+
+    /* 作画タグ（Gemini風のトグルチップ） */
+    .draw-toggle {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      color: var(--muted);
+      transition: all 0.15s ease;
+    }
+    .draw-toggle:hover { border-color: #4f8cff; color: var(--text); }
+    .draw-toggle.active {
+      background: rgba(79, 140, 255, 0.22);
+      border-color: var(--accent);
+      color: #bfd6ff;
+      box-shadow: 0 0 0 1px rgba(79, 140, 255, 0.35);
+    }
+
     .status-pill {
       display: inline-flex;
       align-items: center;
@@ -87,7 +111,6 @@
       max-width: 240px;
     }
 
-    /* モデル状態・警告バー */
     .model-bar {
       padding: 8px 16px;
       background: #141821;
@@ -127,13 +150,46 @@
       flex-direction: column;
       gap: 14px;
     }
-    .msg { max-width: 86%; padding: 11px 14px; border-radius: 12px; line-height: 1.55; font-size: 13.5px; }
+    .msg { max-width: 86%; padding: 11px 14px; border-radius: 12px; line-height: 1.6; font-size: 13.5px; }
     .msg.user { align-self: flex-end; background: #264886; }
     .msg.ai { align-self: flex-start; background: var(--panel); border: 1px solid var(--border); }
     .msg img { display: block; max-width: 100%; border-radius: 10px; margin-top: 8px; cursor: pointer; }
+    .msg-tag {
+      display: inline-block;
+      font-size: 10.5px;
+      padding: 1px 7px;
+      border-radius: 999px;
+      margin-bottom: 4px;
+      background: rgba(255, 255, 255, 0.16);
+      color: #dbeafe;
+    }
+    .chat-body { white-space: pre-wrap; word-break: break-word; }
     .meta { margin-top: 6px; font-size: 11px; color: var(--muted); }
 
-    /* 日本語エラー診断カード */
+    .prompt-detail {
+      margin-top: 6px;
+      font-size: 11.5px;
+      color: var(--muted);
+    }
+    .prompt-detail summary { cursor: pointer; user-select: none; }
+    .prompt-detail p {
+      margin-top: 5px;
+      padding: 7px 9px;
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      color: #cfd8ea;
+      line-height: 1.45;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+    .msg-actions {
+      margin-top: 8px;
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
     .diag-card {
       display: flex;
       flex-direction: column;
@@ -202,6 +258,8 @@
       gap: 8px;
     }
     .composer-tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .draw-only-tools { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; transition: opacity 0.15s; }
+    .draw-only-tools.dim { opacity: 0.45; }
     .lora-strength-wrap {
       display: inline-flex;
       align-items: center;
@@ -219,13 +277,19 @@
     .composer-input-row textarea {
       flex: 1;
       resize: none;
-      height: 44px;
+      height: 46px;
       background: var(--panel-2);
       border: 1px solid var(--border);
       border-radius: 10px;
       padding: 10px 12px;
       font-size: 13.5px;
+      transition: border-color 0.15s;
     }
+    .composer-input-row textarea.draw-mode {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 1px rgba(79, 140, 255, 0.25);
+    }
+
     .preview-col {
       padding: 14px;
       display: flex;
@@ -335,6 +399,7 @@
         <option value="">画像モデル読込中…</option>
       </select>
       <button class="btn btn-primary" id="addModelBtn">＋ モデル追加</button>
+      <button class="btn" id="newChatBtn">＋ 新しい会話</button>
       <button class="btn" id="reloadBtn">再読込</button>
       <button class="btn" id="modelsFolderBtn">モデルフォルダ</button>
       <button class="btn" id="lorasFolderBtn">LoRAフォルダ</button>
@@ -350,31 +415,41 @@
       <div class="timeline" id="timeline">
         <div class="msg ai">
           ようこそ <b>Local Canvas Studio (LCS)</b> へ。<br>
-          手元の <code>.safetensors</code> は右上の <b>「＋ モデル追加」</b>（または「モデルフォルダ」へ入れて「再読込」）で自動判別＆自動仕分けされます。<br>
-          <div class="meta">※足りないパーツ（CLIP / VAE）がある場合は自動で案内・ダウンロードできます。</div>
+          ・そのまま話しかけると <b>通常チャット（構図・衣装・雰囲気の相談）</b> ができます。<br>
+          ・絵を描きたいときは入力欄の上の <b>「🎨 画像を作成」</b> を ON にして送信してください（相談の続きから「これで描いて！」も通じます）。
+          <div class="meta">※思考の深さ（低 / 標準 / 高 / 無制限）も下のメニューからいつでも切り替えられます。</div>
         </div>
       </div>
 
       <div class="composer">
         <div class="composer-tools">
-          <button class="btn" id="sizeChipBtn">サイズ: <span id="sizeLabel">1024×1024</span></button>
-          <select class="top-select" id="styleSelect" style="max-width:130px;">
-            <option value="auto">画風: おまかせ</option>
-            <option value="photo">画風: 写真調</option>
-            <option value="anime">画風: アニメ調</option>
+          <button class="draw-toggle" id="drawToggleBtn" title="ONにすると画像生成モードになります">🎨 画像を作成</button>
+          <select class="top-select" id="thinkLevelSelect" style="max-width:155px;" title="LLMの思考モード・トークン上限">
+            <option value="low">思考: 低（高速）</option>
+            <option value="medium" selected>思考: 標準</option>
+            <option value="high">思考: 高（じっくり）</option>
+            <option value="unlimited">思考: 無制限</option>
           </select>
-          <select class="top-select" id="loraSelect" style="max-width:220px;" title="追加パーツ (LoRA)">
-            <option value="">LoRA: なし</option>
-          </select>
-          <div class="lora-strength-wrap disabled" id="loraStrengthWrap">
-            <span>強さ</span>
-            <input type="range" id="loraStrength" min="0" max="1.5" step="0.05" value="0.80" disabled>
-            <span id="loraStrengthVal">0.80</span>
+          <div class="draw-only-tools dim" id="drawOnlyTools">
+            <button class="btn" id="sizeChipBtn">サイズ: <span id="sizeLabel">1024×1024</span></button>
+            <select class="top-select" id="styleSelect" style="max-width:125px;">
+              <option value="auto">画風: おまかせ</option>
+              <option value="photo">画風: 写真調</option>
+              <option value="anime">画風: アニメ調</option>
+            </select>
+            <select class="top-select" id="loraSelect" style="max-width:210px;" title="追加パーツ (LoRA)">
+              <option value="">LoRA: なし</option>
+            </select>
+            <div class="lora-strength-wrap disabled" id="loraStrengthWrap">
+              <span>強さ</span>
+              <input type="range" id="loraStrength" min="0" max="1.5" step="0.05" value="0.80" disabled>
+              <span id="loraStrengthVal">0.80</span>
+            </div>
           </div>
           <span class="meta" id="genState"></span>
         </div>
         <div class="composer-input-row">
-          <textarea id="promptInput" placeholder="どんな画像を作る？（例：16:9で夕方の海辺の街並み）"></textarea>
+          <textarea id="promptInput" placeholder="構図や雰囲気の相談、雑談など何でもどうぞ（描くときは「🎨 画像を作成」をON）"></textarea>
           <button class="btn btn-primary" id="sendBtn" style="padding:0 18px;">送信</button>
         </div>
       </div>
@@ -550,9 +625,17 @@
       <div class="tab-pane active" id="tab1">
         <label>メモリ運用モード
           <select id="cfgMemoryMode">
-            <option value="handoff">バトンタッチ方式（おすすめ・毎回VRAM解放）</option>
+            <option value="handoff">バトンタッチ方式（おすすめ・作画時にVRAM解放）</option>
             <option value="llm_cpu">LLMだけ通常RAM（作画を高速連続生成）</option>
             <option value="hybrid">混合・自動オフロード任せ</option>
+          </select>
+        </label>
+        <label>デフォルトの思考モード
+          <select id="cfgThinkLevel">
+            <option value="low">低（高速・思考OFF / 最大512トークン）</option>
+            <option value="medium">標準（思考ON / 最大1536トークン）</option>
+            <option value="high">高（じっくり・思考ON / 最大4096トークン）</option>
+            <option value="unlimited">無制限（思考ON / トークン上限なし）</option>
           </select>
         </label>
         <label>対話用LLM（空なら軽量モデル優先で自動選択）
@@ -562,7 +645,7 @@
       <div class="tab-pane" id="tab2">
         <label style="flex-direction:row; align-items:center; gap:8px;">
           <input type="checkbox" id="cfgShowEng">
-          裏で作った英語プロンプトをチャットに表示する
+          裏で作った英語プロンプトを最初から開いて表示する
         </label>
         <div class="meta">どのフォルダに .safetensors を入れても「再読込」で自動判別＆仕分けされます。</div>
       </div>
@@ -583,6 +666,7 @@
 
   <script>
     let currentW = 1024, currentH = 1024;
+    let drawMode = false;
     let appConfig = {};
     let appInitialized = false;
     let isRefreshing = false;
@@ -599,6 +683,36 @@
     function switchTab(id) {
       document.querySelectorAll(".tab-pane").forEach((el) => el.classList.remove("active"));
       $(id).classList.add("active");
+    }
+
+    function setDrawMode(on) {
+      drawMode = !!on;
+      const btn = $("drawToggleBtn");
+      const tools = $("drawOnlyTools");
+      const input = $("promptInput");
+      const sendBtn = $("sendBtn");
+
+      if (drawMode) {
+        btn.className = "draw-toggle active";
+        btn.textContent = "🎨 画像を作成 ON";
+        tools.className = "draw-only-tools";
+        input.className = "draw-mode";
+        input.placeholder = "描きたい画像の指示（相談した内容なら「この案で描いて！」でもOK）";
+        sendBtn.textContent = "🎨 生成";
+      } else {
+        btn.className = "draw-toggle";
+        btn.textContent = "🎨 画像を作成";
+        tools.className = "draw-only-tools dim";
+        input.className = "";
+        input.placeholder = "構図や雰囲気の相談、雑談など何でもどうぞ（描くときは「🎨 画像を作成」をON）";
+        sendBtn.textContent = "送信";
+      }
+    }
+
+    function quickDrawFromChat() {
+      setDrawMode(true);
+      $("promptInput").value = "今相談した内容でイラストを描いて";
+      sendPrompt();
     }
 
     function setSize(w, h) {
@@ -649,7 +763,6 @@
       const loraName = $("loraSelect").value;
       const l = latestLoras.find((x) => x.name === loraName);
 
-      // 不足パーツがある場合
       if (m.missing_parts && m.missing_parts.length > 0) {
         const names = m.missing_parts.map((p) => p.label).join(" / ");
         bar.className = "model-bar show warn";
@@ -659,7 +772,6 @@
         return;
       }
 
-      // ComfyUI側がまだ認識していない場合（再起動が必要）
       if (m.recognized_by_comfy === false) {
         bar.className = "model-bar show warn";
         bar.innerHTML =
@@ -668,7 +780,6 @@
         return;
       }
 
-      // LoRAとの世代不一致警告
       if (l && m.family && l.family && !["UNKNOWN", "AUTO"].includes(m.family) && !["UNKNOWN", "AUTO"].includes(l.family) && m.family !== l.family) {
         bar.className = "model-bar show warn";
         bar.innerHTML =
@@ -708,7 +819,7 @@
       );
     }
 
-    async function runAutoSort(showReport) {
+    async function runAutoSort() {
       if (!window.pywebview || !window.pywebview.api) return;
       try {
         const r = await window.pywebview.api.auto_sort_models();
@@ -717,8 +828,6 @@
             (m) => `・<b>${esc(m.filename)}</b>（${esc(m.kind_ja)}）<br>　→ ${esc(m.from)} から <b>${esc(m.to)}</b> へ自動移動しました`
           ).join("<br>");
           addMsg("ai", `<b>📂 モデルを自動判別＆仕分けしました</b><br>${lines}<div class="meta">※新しいフォルダのモデルが認識されない場合は「エンジン再起動」を押してください。</div>`);
-        } else if (showReport) {
-          // 手動再読込で移動なしの場合は静かに一覧だけ更新
         }
       } catch (_) {}
     }
@@ -806,6 +915,8 @@
         appConfig = await window.pywebview.api.get_config();
         setSize(appConfig.default_width || 1024, appConfig.default_height || 1024);
         $("styleSelect").value = appConfig.style_mode || "auto";
+        $("thinkLevelSelect").value = appConfig.think_level || "medium";
+        $("cfgThinkLevel").value = appConfig.think_level || "medium";
         $("loraStrength").value = (appConfig.lora_strength ?? 0.8).toFixed(2);
         syncLoraStrengthUI();
         $("cfgMemoryMode").value = appConfig.memory_mode || "handoff";
@@ -822,23 +933,35 @@
       const text = $("promptInput").value.trim();
       if (!text) return;
       $("promptInput").value = "";
-      addMsg("user", esc(text));
       $("sendBtn").disabled = true;
 
-      const selectedModel = $("ckptSelect").value;
+      const thinkLevel = $("thinkLevelSelect").value;
+      const isDrawing = drawMode;
+
+      const userTag = isDrawing ? `<div class="msg-tag">🎨 画像を作成</div><br>` : "";
+      addMsg("user", `${userTag}${esc(text)}`);
+
       const bubble = addMsg(
         "ai",
-        `<div class="gauge-box">
-          <div class="gauge-item">
-            <div class="gauge-head"><span>① LLM 変換</span><span class="llm-msg">開始中…</span></div>
-            <div class="gauge-track"><div class="gauge-fill llm-fill"></div></div>
-          </div>
-          <div class="gauge-item">
-            <div class="gauge-head"><span>② 画像生成</span><span class="img-msg">待機中</span></div>
-            <div class="gauge-track"><div class="gauge-fill img-fill"></div></div>
-          </div>
-        </div>
-        <div class="meta elapsed-msg">経過: 0秒</div>`
+        isDrawing
+          ? `<div class="gauge-box">
+              <div class="gauge-item">
+                <div class="gauge-head"><span>① LLM 変換</span><span class="llm-msg">開始中…</span></div>
+                <div class="gauge-track"><div class="gauge-fill llm-fill"></div></div>
+              </div>
+              <div class="gauge-item">
+                <div class="gauge-head"><span>② 画像生成</span><span class="img-msg">待機中</span></div>
+                <div class="gauge-track"><div class="gauge-fill img-fill"></div></div>
+              </div>
+            </div>
+            <div class="meta elapsed-msg">経過: 0秒</div>`
+          : `<div class="gauge-box">
+              <div class="gauge-item">
+                <div class="gauge-head"><span>💬 LLM 応答中</span><span class="llm-msg">開始中…</span></div>
+                <div class="gauge-track"><div class="gauge-fill llm-fill"></div></div>
+              </div>
+            </div>
+            <div class="meta elapsed-msg">経過: 0秒</div>`
       );
 
       const startedAt = Date.now();
@@ -865,29 +988,56 @@
           }
           if (imgMsg) imgMsg.textContent = g.img_msg;
         } catch (_) {}
-      }, 500);
+      }, 450);
 
       try {
-        const selectedLora = $("loraSelect").value;
-        const loraVal = parseFloat($("loraStrength").value || "0.8");
-        const res = await window.pywebview.api.generate(
-          text,
-          currentW,
-          currentH,
-          selectedModel,
-          $("styleSelect").value,
-          selectedLora,
-          loraVal
-        );
-        if (!res.ok) {
-          bubble.innerHTML = renderDiagnosisHtml(res.diagnosis, res.error, selectedModel);
+        if (!isDrawing) {
+          // 通常チャット相談モード
+          const res = await window.pywebview.api.chat(text, thinkLevel);
+          if (!res.ok) {
+            bubble.innerHTML = `エラー: ${esc(res.error)}`;
+          } else {
+            const thinkHtml = res.thinking
+              ? `<details class="prompt-detail"><summary>💭 思考プロセスを見る</summary><p>${esc(res.thinking)}</p></details>`
+              : "";
+            bubble.innerHTML =
+              `${thinkHtml}` +
+              `<div class="chat-body">${esc(res.reply)}</div>` +
+              `<div class="msg-actions">` +
+                `<button class="btn" onclick="quickDrawFromChat()">🎨 この流れで画像を作る</button>` +
+              `</div>`;
+          }
         } else {
-          const loraInfo = res.lora ? ` / LoRA: ${res.lora} (${Number(res.lora_strength).toFixed(2)})` : "";
-          const engHtml = appConfig.show_english_prompt ? `<div class="meta">${esc(res.english_prompt)}</div>` : "";
-          bubble.innerHTML =
-            `生成しました（${res.width}×${res.height} / ${esc(res.checkpoint)}${esc(loraInfo)}）${engHtml}` +
-            `<img src="${res.image_data_url}" onclick="showPreview('${res.image_data_url}')">`;
-          showPreview(res.image_data_url);
+          // 作画モード
+          const selectedModel = $("ckptSelect").value;
+          const selectedLora = $("loraSelect").value;
+          const loraVal = parseFloat($("loraStrength").value || "0.8");
+          const res = await window.pywebview.api.generate(
+            text,
+            currentW,
+            currentH,
+            selectedModel,
+            $("styleSelect").value,
+            selectedLora,
+            loraVal,
+            thinkLevel
+          );
+          if (!res.ok) {
+            bubble.innerHTML = renderDiagnosisHtml(res.diagnosis, res.error, selectedModel);
+          } else {
+            const loraInfo = res.lora ? ` / LoRA: ${res.lora} (${Number(res.lora_strength).toFixed(2)})` : "";
+            const openAttr = appConfig.show_english_prompt ? " open" : "";
+            const thinkHtml = res.thinking
+              ? `<details class="prompt-detail"><summary>💭 思考プロセスを見る</summary><p>${esc(res.thinking)}</p></details>`
+              : "";
+            const engHtml = res.english_prompt
+              ? `<details class="prompt-detail"${openAttr}><summary>送信した英語プロンプトを見る</summary><p>${esc(res.english_prompt)}</p></details>`
+              : "";
+            bubble.innerHTML =
+              `生成しました（${res.width}×${res.height} / ${esc(res.checkpoint)}${esc(loraInfo)}）${thinkHtml}${engHtml}` +
+              `<img src="${res.image_data_url}" onclick="showPreview('${res.image_data_url}')">`;
+            showPreview(res.image_data_url);
+          }
         }
       } catch (e) {
         bubble.innerHTML = `通信エラー: ${esc(e)}`;
@@ -901,6 +1051,24 @@
     function showPreview(src) {
       $("previewBox").innerHTML = `<img src="${src}">`;
     }
+
+    $("drawToggleBtn").onclick = () => setDrawMode(!drawMode);
+    $("thinkLevelSelect").onchange = async () => {
+      const val = $("thinkLevelSelect").value;
+      $("cfgThinkLevel").value = val;
+      if (window.pywebview && window.pywebview.api) {
+        await window.pywebview.api.update_config({ think_level: val });
+        appConfig.think_level = val;
+      }
+    };
+
+    $("newChatBtn").onclick = async () => {
+      if (window.pywebview && window.pywebview.api) {
+        await window.pywebview.api.reset_chat();
+      }
+      $("timeline").innerHTML =
+        `<div class="msg ai">新しい会話を始めました。<br>構図や雰囲気の相談はそのまま送信、画像を作るときは <b>「🎨 画像を作成」</b> を ON にしてください。</div>`;
+    };
 
     $("addModelBtn").onclick = async () => {
       if (!window.pywebview) return;
@@ -926,7 +1094,7 @@
     $("ckptSelect").onchange = updateModelInfoBar;
     $("statusBtn").onclick = () => { refreshStatus(); openModal("setupModal"); };
     $("reloadBtn").onclick = async () => {
-      await runAutoSort(true);
+      await runAutoSort();
       lastCkptJson = "";
       lastLoraJson = "";
       await refreshStatus();
@@ -950,6 +1118,7 @@
     $("saveSettingsBtn").onclick = async () => {
       const next = {
         memory_mode: $("cfgMemoryMode").value,
+        think_level: $("cfgThinkLevel").value,
         ollama_model: $("cfgOllamaModel").value.trim(),
         show_english_prompt: $("cfgShowEng").checked,
         ollama_url: $("cfgOllamaUrl").value.trim(),
@@ -961,6 +1130,7 @@
       };
       await window.pywebview.api.update_config(next);
       appConfig = { ...appConfig, ...next };
+      $("thinkLevelSelect").value = next.think_level;
       closeModal("settingsModal");
       refreshStatus();
     };
@@ -982,8 +1152,9 @@
       if (appInitialized) return;
       if (!window.pywebview || !window.pywebview.api) return;
       appInitialized = true;
+      setDrawMode(false);
       await loadCfg();
-      await runAutoSort(false);
+      await runAutoSort();
       await refreshStatus();
       setInterval(refreshStatus, 3000);
     }
