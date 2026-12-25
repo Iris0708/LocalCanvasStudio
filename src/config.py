@@ -22,6 +22,7 @@ DEFAULT_CONFIG = {
     "ollama_url": "http://127.0.0.1:11435",
     "comfy_url": "http://127.0.0.1:8189",
     "ollama_model": "",          # 空なら自動検出（軽量モデル優先）
+    "think_level": "medium",     # low / medium / high / unlimited
     "checkpoint": "",            # 空なら先頭モデルを自動選択
     "lora": "",                  # 空ならLoRAなし
     "lora_strength": 0.8,        # LoRAの強さ (0.0〜1.5)
