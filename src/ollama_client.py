@@ -1,6 +1,9 @@
+import base64
+import io
 import json
 import re
 import requests
+from PIL import Image
 
 THINK_PROFILES = {
     "low": {"think": False, "num_predict": 512, "label": "低（高速）"},
@@ -23,6 +26,11 @@ def check_ollama(base_url: str) -> dict:
 def pick_default_model(models: list[str], preferred: str = "") -> str:
     if preferred and preferred in models:
         return preferred
+    # abliterated / uncensored が入っていれば優先
+    for m in models:
+        low = m.lower()
+        if "abliterated" in low or "uncensored" in low:
+            return m
     for m in models:
         if "gemma4:e4b" in m.lower():
             return m
@@ -52,26 +60,58 @@ def parse_size_from_text(text: str, default_w: int, default_h: int) -> tuple[int
     return default_w, default_h
 
 
+def _prepare_vision_b64(data_url: str, max_side: int = 1024) -> str:
+    """Ollama Vision API用に画像を軽量JPEGの純粋base64へ整形する"""
+    if not data_url:
+        return ""
+    raw_b64 = data_url.split(",", 1)[-1] if "," in data_url else data_url
+    try:
+        img = Image.open(io.BytesIO(base64.b64decode(raw_b64))).convert("RGB")
+        w, h = img.size
+        if max(w, h) > max_side:
+            scale = max_side / float(max(w, h))
+            img = img.resize((max(64, int(w * scale)), max(64, int(h * scale))), Image.LANCZOS)
+        buf = io.BytesIO()
+        img.save(buf, format="JPEG", quality=88)
+        return base64.b64encode(buf.getvalue()).decode("ascii")
+    except Exception:
+        return raw_b64
+
+
 def _extract_embedded_think(text: str) -> tuple[str, str]:
-    """本文内に <think>...</think> が混ざっている場合に分離する"""
     found = re.findall(r"<think>(.*?)</think>", text, flags=re.DOTALL | re.IGNORECASE)
     cleaned = re.sub(r"<think>.*?</think>", "", text, flags=re.DOTALL | re.IGNORECASE)
     return cleaned.strip(), "\n".join(x.strip() for x in found if x.strip())
 
 
-def _build_prompt_system(style_mode: str, model_family: str) -> str:
+def _build_prompt_system(style_mode: str, model_family: str, has_image: bool = False, has_mask: bool = False) -> str:
     style_desc = {
         "auto": "Choose the most fitting visual style for the request.",
         "photo": "Use a photorealistic photography style with natural lighting and realistic textures.",
         "anime": "Use a detailed Japanese anime illustration style with expressive lighting and rich background.",
     }.get(style_mode, "")
 
+    edit_guide = ""
+    if has_image and has_mask:
+        edit_guide = (
+            "The user attached an existing image and wants to INPAINT (edit a specific masked region). "
+            "Observe the attached image carefully. Describe the complete FINAL image keeping all unedited details "
+            "(character, pose, lighting, background, style) consistent while clearly incorporating the requested change. "
+        )
+    elif has_image:
+        edit_guide = (
+            "The user attached a reference/source image to transform or edit (img2img). "
+            "Observe the attached image carefully (subject, pose, hair, outfit, setting, colors) and describe "
+            "the FINAL desired image applying the user's requested modifications or style conversion. "
+        )
+
     if model_family in ("KREA2", "FLUX", "QWEN"):
         return (
             "You are an expert prompt writer for modern text-to-image models (FLUX / Krea 2). "
+            f"{edit_guide}"
             "Read the conversation history and the user's latest Japanese request, then write ONE vivid, "
             "faithful English image prompt (2 to 4 sentences). "
-            "You MUST preserve EVERY detail discussed or requested: subject, appearance, outfit, pose, "
+            "You MUST preserve EVERY detail requested: subject, appearance, outfit, pose, "
             "gaze direction, facial expression, weather, time of day, background scenery, lighting, and atmosphere. "
             f"{style_desc} "
             "Output ONLY the final English prompt with no headings, no bullet points, no quotes, and no explanations."
@@ -79,6 +119,7 @@ def _build_prompt_system(style_mode: str, model_family: str) -> str:
 
     return (
         "You are an expert prompt engineer for Stable Diffusion / SDXL / Illustrious. "
+        f"{edit_guide}"
         "Read the conversation history and the user's latest Japanese request, then output ONE rich, "
         "comma-separated English prompt. "
         "You MUST preserve EVERY requested element (subject, appearance, outfit, pose, gaze direction, "
@@ -89,7 +130,6 @@ def _build_prompt_system(style_mode: str, model_family: str) -> str:
 
 
 def _stream_ollama_chat(base_url: str, payload: dict, on_progress=None, phase_label: str = "応答作成中") -> tuple[str, str, int]:
-    """Ollama /api/chat をストリーミング実行し、(本文, 思考テキスト, HTTPステータス) を返す"""
     content_chunks = []
     think_chunks = []
 
@@ -99,8 +139,8 @@ def _stream_ollama_chat(base_url: str, payload: dict, on_progress=None, phase_la
         stream=True,
         timeout=(10, None),
     ) as res:
-        if res.status_code == 400:
-            return "", "", 400
+        if res.status_code in (400, 422, 500):
+            return "", "", res.status_code
         res.raise_for_status()
         for line in res.iter_lines():
             if not line:
@@ -161,13 +201,20 @@ def _build_chat_payload(
         options["num_gpu"] = 0
         payload["keep_alive"] = "10m"
     elif for_drawing and memory_mode == "handoff":
-        # 作画直前はVRAMを即解放してComfyUIへバトンタッチする
         payload["keep_alive"] = 0
     else:
-        # 通常チャット中は毎回ロードし直さないよう5分キープ
         payload["keep_alive"] = "5m"
 
     return payload
+
+
+def _strip_images_from_messages(messages: list[dict]) -> list[dict]:
+    out = []
+    for m in messages:
+        nm = dict(m)
+        nm.pop("images", None)
+        out.append(nm)
+    return out
 
 
 def chat_with_llm(
@@ -175,18 +222,19 @@ def chat_with_llm(
     model: str,
     user_text: str,
     history: list[dict] | None = None,
+    image_data_url: str = "",
     memory_mode: str = "handoff",
     think_level: str = "medium",
     on_progress=None,
 ) -> dict:
-    """イラスト相談・通常会話用のチャット応答を返す"""
+    """イラスト相談・画像へのアドバイス・通常会話"""
     profile = THINK_PROFILES.get(think_level, THINK_PROFILES["medium"])
 
     system_msg = (
         "あなたはローカル画像生成アプリ「Local Canvas Studio (LCS)」の専属アシスタントです。"
-        "ユーザーと日本語で自然に会話しながら、イラストの構図・キャラクターの特徴・服装・配色・背景・ライティング・雰囲気などを一緒に楽しく考えたり提案したりします。"
+        "ユーザーと日本語で自然に会話しながら、イラストの構図・キャラクターの特徴・服装・配色・背景・ライティング・修正案などを一緒に考えたり提案したりします。"
+        "画像が添付されている場合は、その画像の内容をよく観察してアドバイスや改変案を出してください。"
         "通常の雑談や質問にも親しみやすく丁寧に答えてください。"
-        "構図案を提案したときは、ユーザーが『🎨 画像を作成』をONにして『これで描いて』と言えばそのまま作画できる形でわかりやすくまとめてください。"
     )
 
     messages = [{"role": "system", "content": system_msg}]
@@ -195,32 +243,46 @@ def chat_with_llm(
         content = h.get("content", "")
         if role in ("user", "assistant") and content:
             messages.append({"role": role, "content": content})
-    messages.append({"role": "user", "content": user_text})
+
+    user_msg = {"role": "user", "content": user_text}
+    vision_b64 = _prepare_vision_b64(image_data_url) if image_data_url else ""
+    if vision_b64:
+        user_msg["images"] = [vision_b64]
+    messages.append(user_msg)
 
     if on_progress:
-        on_progress(5, f"LLM ({model} / {profile['label']}) で応答中…")
+        suffix = "・画像解析" if vision_b64 else ""
+        on_progress(5, f"LLM ({model} / {profile['label']}{suffix}) で応答中…")
 
     payload = _build_chat_payload(
         model, messages, profile["think"], profile["num_predict"], 0.7, memory_mode, for_drawing=False
     )
     text, thinking, status = _stream_ollama_chat(base_url, payload, on_progress=on_progress, phase_label="返答を作成中")
 
-    # think非対応モデル(400)や、思考だけでトークン消費して本文が空になった場合は思考OFFで再試行
-    if status == 400:
+    # エラー時フォールバック（think非対応 or Vision非対応モデルへの対応）
+    if status != 200:
         payload = _build_chat_payload(
             model, messages, None, profile["num_predict"], 0.7, memory_mode, for_drawing=False
         )
-        text, thinking, _ = _stream_ollama_chat(base_url, payload, on_progress=on_progress, phase_label="返答を作成中")
-    elif not text:
+        text, thinking, status = _stream_ollama_chat(base_url, payload, on_progress=on_progress, phase_label="返答を作成中")
+    if status != 200 and vision_b64:
         if on_progress:
-            on_progress(15, "トークン上限到達のため高速モードで再応答中…")
+            on_progress(15, "画像非対応LLMのためテキストのみで応答中…")
         payload = _build_chat_payload(
-            model, messages, False, 1024, 0.7, memory_mode, for_drawing=False
+            model, _strip_images_from_messages(messages), None, profile["num_predict"], 0.7, memory_mode, for_drawing=False
+        )
+        text, thinking, _ = _stream_ollama_chat(base_url, payload, on_progress=on_progress, phase_label="返答を作成中")
+
+    if not text:
+        if on_progress:
+            on_progress(20, "高速モードで再応答中…")
+        payload = _build_chat_payload(
+            model, _strip_images_from_messages(messages), False, 1024, 0.7, memory_mode, for_drawing=False
         )
         text, _, _ = _stream_ollama_chat(base_url, payload, on_progress=on_progress, phase_label="返答を作成中")
 
     if not text:
-        raise RuntimeError("LLMから返答を取得できませんでした。思考レベルを下げるか、エンジン再起動をお試しください。")
+        raise RuntimeError("LLMから返答を取得できませんでした。思考レベルを変更するか、エンジン再起動をお試しください。")
 
     if on_progress:
         on_progress(100, "完了")
@@ -236,9 +298,11 @@ def make_prompt(
     model_family: str = "AUTO",
     think_level: str = "medium",
     history: list[dict] | None = None,
+    image_data_url: str = "",
+    has_mask: bool = False,
     on_progress=None,
 ) -> dict:
-    """会話履歴＋最新指示をもとに画像生成用の英語プロンプトを作成する"""
+    """会話履歴＋添付画像＋最新指示をもとに画像生成用の英語プロンプトを作成する"""
     profile = THINK_PROFILES.get(think_level, THINK_PROFILES["medium"])
     style_prefix = {
         "auto": "",
@@ -246,41 +310,57 @@ def make_prompt(
         "anime": "anime illustration, ",
     }.get(style_mode, "")
 
-    messages = [{"role": "system", "content": _build_prompt_system(style_mode, model_family)}]
+    vision_b64 = _prepare_vision_b64(image_data_url) if image_data_url else ""
+    messages = [
+        {
+            "role": "system",
+            "content": _build_prompt_system(style_mode, model_family, has_image=bool(vision_b64), has_mask=has_mask),
+        }
+    ]
     for h in (history or [])[-8:]:
         role = h.get("role")
         content = h.get("content", "")
         if role in ("user", "assistant") and content:
             messages.append({"role": role, "content": content})
-    messages.append(
-        {
-            "role": "user",
-            "content": (
-                f"Generate the English image prompt for this request (taking our prior discussion into account if relevant):\n"
-                f"{user_text}"
-            ),
-        }
+
+    req_prefix = (
+        "Write the final English image prompt describing the edited image based on the attached image and this request:\n"
+        if vision_b64
+        else "Generate the English image prompt for this request (taking our prior discussion into account if relevant):\n"
     )
+    user_msg = {"role": "user", "content": f"{req_prefix}{user_text}"}
+    if vision_b64:
+        user_msg["images"] = [vision_b64]
+    messages.append(user_msg)
 
     if on_progress:
-        on_progress(5, f"LLM ({model} / {profile['label']}) 変換開始…")
+        suffix = "・画像解析" if vision_b64 else ""
+        on_progress(5, f"LLM ({model} / {profile['label']}{suffix}) 変換開始…")
 
     payload = _build_chat_payload(
         model, messages, profile["think"], profile["num_predict"], 0.4, memory_mode, for_drawing=True
     )
     eng, thinking, status = _stream_ollama_chat(base_url, payload, on_progress=on_progress, phase_label="プロンプト作成中")
 
-    if status == 400:
+    if status != 200:
         payload = _build_chat_payload(
             model, messages, None, profile["num_predict"], 0.4, memory_mode, for_drawing=True
         )
+        eng, thinking, status = _stream_ollama_chat(base_url, payload, on_progress=on_progress, phase_label="プロンプト作成中")
+
+    if status != 200 and vision_b64:
+        if on_progress:
+            on_progress(15, "画像非対応LLMのためテキストのみで変換中…")
+        payload = _build_chat_payload(
+            model, _strip_images_from_messages(messages), None, profile["num_predict"], 0.4, memory_mode, for_drawing=True
+        )
         eng, thinking, _ = _stream_ollama_chat(base_url, payload, on_progress=on_progress, phase_label="プロンプト作成中")
-    elif not eng:
-        # 思考だけでトークン上限を使い切った場合、思考OFFで確実に英語プロンプトを取り直す
+
+    if not eng:
         if on_progress:
             on_progress(20, "思考上限到達のため高速変換へ切替中…")
         payload = _build_chat_payload(
-            model, messages, False, 512, 0.4, memory_mode, for_drawing=True
+            model, _strip_images_from_messages(messages), False, 512, 0.4, memory_mode, for_drawing=True
         )
         eng, _, _ = _stream_ollama_chat(base_url, payload, on_progress=on_progress, phase_label="プロンプト作成中")
 
