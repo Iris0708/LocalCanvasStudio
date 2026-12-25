@@ -51,6 +51,14 @@
       background: rgba(79, 140, 255, 0.18);
       color: #9ec0ff;
     }
+    .badge-ok {
+      font-size: 10.5px;
+      padding: 1px 7px;
+      border-radius: 999px;
+      background: rgba(34, 197, 94, 0.18);
+      color: #86efac;
+      border: 1px solid rgba(34, 197, 94, 0.35);
+    }
     .btn {
       background: var(--panel-2);
       border: 1px solid var(--border);
@@ -64,6 +72,9 @@
     .btn-primary { background: var(--accent); border-color: var(--accent); font-weight: 600; }
     .btn-primary:hover { background: var(--accent-hover); }
     .btn-warn { background: rgba(245, 158, 11, 0.18); border-color: rgba(245, 158, 11, 0.55); color: #fcd34d; font-weight: 600; }
+    .btn-danger { background: rgba(239, 68, 68, 0.14); border-color: rgba(239, 68, 68, 0.45); color: #fca5a5; }
+    .btn-danger:hover { background: rgba(239, 68, 68, 0.25); }
+    .btn-danger.armed { background: var(--err); border-color: var(--err); color: #fff; font-weight: 700; }
     .btn-active { background: rgba(79, 140, 255, 0.25); border-color: var(--accent); color: #bfd6ff; }
 
     .draw-toggle {
@@ -167,11 +178,7 @@
     .chat-body { white-space: pre-wrap; word-break: break-word; }
     .meta { margin-top: 6px; font-size: 11px; color: var(--muted); }
 
-    .prompt-detail {
-      margin-top: 6px;
-      font-size: 11.5px;
-      color: var(--muted);
-    }
+    .prompt-detail { margin-top: 6px; font-size: 11.5px; color: var(--muted); }
     .prompt-detail summary { cursor: pointer; user-select: none; }
     .prompt-detail p {
       margin-top: 5px;
@@ -184,19 +191,9 @@
       white-space: pre-wrap;
       word-break: break-word;
     }
-    .msg-actions {
-      margin-top: 8px;
-      display: flex;
-      gap: 6px;
-      flex-wrap: wrap;
-    }
+    .msg-actions { margin-top: 8px; display: flex; gap: 6px; flex-wrap: wrap; }
 
-    .diag-card {
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-      font-size: 12.8px;
-    }
+    .diag-card { display: flex; flex-direction: column; gap: 8px; font-size: 12.8px; }
     .diag-title { font-weight: 700; color: #fca5a5; font-size: 13.5px; }
     .diag-row {
       background: var(--panel-2);
@@ -339,7 +336,7 @@
     }
     .modal-bg.open { display: grid; }
     .modal {
-      width: min(560px, 100%);
+      width: min(580px, 100%);
       background: var(--panel);
       border: 1px solid var(--border);
       border-radius: 14px;
@@ -368,7 +365,35 @@
     .progress-wrap { height: 8px; background: var(--panel-2); border-radius: 999px; overflow: hidden; }
     .progress-bar { height: 100%; width: 0%; background: var(--accent); transition: width 0.25s; }
 
-    /* インペイントキャンバス */
+    /* 取得済みLLM一覧 */
+    .llm-list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      max-height: 180px;
+      overflow-y: auto;
+    }
+    .llm-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 7px 10px;
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      font-size: 12.5px;
+    }
+    .llm-row-info {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+      min-width: 0;
+      word-break: break-all;
+    }
+    .llm-size { font-size: 11px; color: var(--muted); }
+
     .inpaint-stage {
       position: relative;
       display: flex;
@@ -453,12 +478,11 @@
           ・そのまま話しかけると <b>通常チャット（構図相談・添付画像のアドバイス）</b> ができます。<br>
           ・描きたいときは <b>「🎨 画像を作成」</b> を ON にして送信してください。<br>
           ・<b>「📎 画像添付」</b>（または <code>Ctrl+V</code> 貼り付け）や、生成画像の下の <b>「✏️ 全体を修正」「🖌️ 部分だけ直す」</b> から画像改変・部分修正ができます。
-          <div class="meta">※表現規制が緩いLLM（abliterated版）は左上のランプ画面からワンクリックで取得できます。</div>
+          <div class="meta">※LLMの追加・削除は左上の「準備OK」ランプから、切り替えは入力欄の上のプルダウンから行えます。</div>
         </div>
       </div>
 
       <div class="composer">
-        <!-- 添付画像＆修正コントロールバー -->
         <div class="attach-bar" id="attachBar">
           <img id="attachThumb" src="" alt="添付画像" />
           <div style="display:flex; flex-direction:column; gap:3px;">
@@ -481,7 +505,10 @@
         <div class="composer-tools">
           <button class="draw-toggle" id="drawToggleBtn" title="ONにすると画像生成モードになります">🎨 画像を作成</button>
           <button class="btn" id="attachImgBtn" title="手元の写真やイラストを添付（Ctrl+V貼り付けも可）">📎 画像添付</button>
-          <select class="top-select" id="thinkLevelSelect" style="max-width:150px;" title="LLMの思考モード・トークン上限">
+          <select class="top-select" id="llmQuickSelect" style="max-width:210px;" title="使用する対話用LLM">
+            <option value="">LLM: 自動選択</option>
+          </select>
+          <select class="top-select" id="thinkLevelSelect" style="max-width:145px;" title="LLMの思考モード・トークン上限">
             <option value="low">思考: 低（高速）</option>
             <option value="medium" selected>思考: 標準</option>
             <option value="high">思考: 高（じっくり）</option>
@@ -489,12 +516,12 @@
           </select>
           <div class="draw-only-tools dim" id="drawOnlyTools">
             <button class="btn" id="sizeChipBtn">サイズ: <span id="sizeLabel">1024×1024</span></button>
-            <select class="top-select" id="styleSelect" style="max-width:120px;">
+            <select class="top-select" id="styleSelect" style="max-width:118px;">
               <option value="auto">画風: おまかせ</option>
               <option value="photo">画風: 写真調</option>
               <option value="anime">画風: アニメ調</option>
             </select>
-            <select class="top-select" id="loraSelect" style="max-width:200px;" title="追加パーツ (LoRA)">
+            <select class="top-select" id="loraSelect" style="max-width:190px;" title="追加パーツ (LoRA)">
               <option value="">LoRA: なし</option>
             </select>
             <div class="lora-strength-wrap disabled" id="loraStrengthWrap">
@@ -652,7 +679,7 @@
   <!-- セットアップモーダル -->
   <div class="modal-bg" id="setupModal">
     <div class="modal">
-      <h2>LCS 環境・セットアップ / ダウンロード進捗</h2>
+      <h2>LCS 環境・セットアップ / LLM管理</h2>
       <div id="setupStatusDetail" style="font-size:13px; color:var(--muted); line-height:1.6;"></div>
       <div class="row" style="flex-wrap:wrap;">
         <button class="btn btn-primary" id="installOllamaBtn">Ollamaを自動導入</button>
@@ -665,9 +692,9 @@
       <label>対話用LLMをダウンロード（ソフト内から取得）
         <div class="row">
           <select id="llmPreset" style="flex:1;">
-            <option value="huihui_ai/gemma-4-abliterated:e4b" selected>gemma-4-abliterated:e4b（規制解除・軽量・画像認識あり）</option>
-            <option value="huihui_ai/gemma-4-abliterated:12b">gemma-4-abliterated:12b（規制解除・高表現・画像認識あり）</option>
-            <option value="huihui_ai/qwen3.5-abliterated:9b">qwen3.5-abliterated:9b（規制解除・日本語強・画像認識あり）</option>
+            <option value="huihui_ai/gemma-4-abliterated:12b" selected>gemma-4-abliterated:12b（規制解除・約7.6GB・おすすめ）</option>
+            <option value="huihui_ai/gemma-4-abliterated:e4b">gemma-4-abliterated:e4b（規制解除・約9.6GB・高速）</option>
+            <option value="huihui_ai/qwen3.5-abliterated:9b">qwen3.5-abliterated:9b（規制解除・約6.6GB・日本語強）</option>
             <option value="gemma4:e4b">gemma4:e4b（公式標準・軽量・画像認識あり）</option>
             <option value="gemma4:12b">gemma4:12b（公式標準・12〜16GB向け）</option>
           </select>
@@ -682,6 +709,18 @@
       </label>
       <div class="progress-wrap"><div class="progress-bar" id="setupBar"></div></div>
       <div class="meta" id="setupMsg">待機中</div>
+
+      <hr style="border-color:var(--border);">
+      <div style="display:flex; flex-direction:column; gap:6px;">
+        <div class="row" style="justify-content:space-between;">
+          <strong style="font-size:12.5px;">取得済み LLM 一覧（不要なモデルの削除）</strong>
+          <span class="meta" style="margin:0;">※削除ボタンは2回押しで実行</span>
+        </div>
+        <div class="llm-list" id="installedLlmList">
+          <div class="meta">読み込み中…</div>
+        </div>
+      </div>
+
       <div class="row" style="justify-content:flex-end;">
         <button class="btn" onclick="closeModal('setupModal')">閉じる</button>
       </div>
@@ -749,17 +788,18 @@
     let isRefreshing = false;
     let lastCkptJson = "";
     let lastLoraJson = "";
+    let lastLlmUiKey = "";
     let latestModels = [];
     let latestLoras = [];
     let latestOllamaModels = [];
+    let latestOllamaDetails = [];
+    let currentSelectedLlm = "";
 
-    // 生成・添付画像ストア（DOMに巨大Base64を埋め込まないためインデックス参照）
     const imageStore = [];
     let attachedImageUrl = "";
     let attachedImageName = "";
     let attachedMaskUrl = "";
 
-    // インペイント描画用状態
     let paintTool = "brush";
     let isDrawingMask = false;
     let lastPt = null;
@@ -885,7 +925,6 @@
         bgCtx.drawImage(img, 0, 0, w, h);
         mCtx.clearRect(0, 0, w, h);
 
-        // 既存マスクがあれば赤で復元表示
         if (attachedMaskUrl) {
           const mImg = new Image();
           mImg.onload = () => {
@@ -1063,7 +1102,7 @@
       if (!window.pywebview) return;
       addMsg("ai", "裏側のエンジンを再起動しています…（数秒お待ちください）");
       await window.pywebview.api.restart_engines();
-      setTimeout(() => { lastCkptJson = ""; lastLoraJson = ""; refreshStatus(); }, 2500);
+      setTimeout(() => { lastCkptJson = ""; lastLoraJson = ""; lastLlmUiKey = ""; refreshStatus(); }, 2500);
     }
 
     function renderDiagnosisHtml(diag, fallbackError, modelName) {
@@ -1094,11 +1133,84 @@
         opt.textContent = m;
         sel.appendChild(opt);
       });
-      if (currentVal && latestOllamaModels.includes(currentVal)) {
-        sel.value = currentVal;
-      } else {
-        sel.value = "";
+      sel.value = (currentVal && latestOllamaModels.includes(currentVal)) ? currentVal : "";
+    }
+
+    function renderLlmControls(details, selectedLlm, configuredLlm) {
+      const uiKey = JSON.stringify({ details, selectedLlm, configuredLlm });
+      if (uiKey === lastLlmUiKey) return;
+      lastLlmUiKey = uiKey;
+
+      // 1. メイン画面のクイック切替プルダウン
+      const qSel = $("llmQuickSelect");
+      qSel.innerHTML = "";
+      const autoOpt = document.createElement("option");
+      autoOpt.value = "";
+      autoOpt.textContent = selectedLlm ? `LLM: 自動 (${selectedLlm})` : "LLM: 未取得";
+      qSel.appendChild(autoOpt);
+      (details || []).forEach((d) => {
+        const opt = document.createElement("option");
+        opt.value = d.name;
+        opt.textContent = `LLM: ${d.name}`;
+        qSel.appendChild(opt);
+      });
+      qSel.value = (configuredLlm && (details || []).some((d) => d.name === configuredLlm)) ? configuredLlm : "";
+
+      // 2. セットアップ画面の「取得済み LLM 一覧（削除ボタンつき）」
+      const listEl = $("installedLlmList");
+      listEl.innerHTML = "";
+      if (!details || details.length === 0) {
+        listEl.innerHTML = `<div class="meta">まだLLMがダウンロードされていません。上のメニューから取得してください。</div>`;
+        return;
       }
+
+      details.forEach((d) => {
+        const row = document.createElement("div");
+        row.className = "llm-row";
+
+        const info = document.createElement("div");
+        info.className = "llm-row-info";
+        const activeBadge = d.name === selectedLlm ? `<span class="badge-ok">使用中</span>` : "";
+        info.innerHTML = `<b>${esc(d.name)}</b> <span class="llm-size">(${d.size_gb} GB)</span> ${activeBadge}`;
+
+        const delBtn = document.createElement("button");
+        delBtn.className = "btn btn-danger";
+        delBtn.textContent = "削除";
+        let resetTimer = null;
+        delBtn.onclick = async () => {
+          if (delBtn.dataset.armed !== "1") {
+            delBtn.dataset.armed = "1";
+            delBtn.className = "btn btn-danger armed";
+            delBtn.textContent = "本当に削除？";
+            resetTimer = setTimeout(() => {
+              delBtn.dataset.armed = "0";
+              delBtn.className = "btn btn-danger";
+              delBtn.textContent = "削除";
+            }, 4000);
+            return;
+          }
+          clearTimeout(resetTimer);
+          delBtn.disabled = true;
+          delBtn.textContent = "削除中…";
+          const res = await window.pywebview.api.delete_llm(d.name);
+          if (!res.ok) {
+            $("setupMsg").textContent = `削除エラー: ${res.error}`;
+            delBtn.disabled = false;
+            delBtn.dataset.armed = "0";
+            delBtn.className = "btn btn-danger";
+            delBtn.textContent = "削除";
+          } else {
+            $("setupMsg").textContent = `${d.name} を削除しました（${d.size_gb} GB 解放）`;
+            if (appConfig.ollama_model === d.name) appConfig.ollama_model = "";
+            lastLlmUiKey = "";
+            await refreshStatus();
+          }
+        };
+
+        row.appendChild(info);
+        row.appendChild(delBtn);
+        listEl.appendChild(row);
+      });
     }
 
     async function runAutoSort() {
@@ -1126,6 +1238,10 @@
           $("histCount").textContent = st.history_count;
         }
         latestOllamaModels = st.ollama.models || [];
+        latestOllamaDetails = st.ollama.model_details || [];
+        currentSelectedLlm = st.selected_llm || "";
+        appConfig.ollama_model = st.configured_llm ?? appConfig.ollama_model ?? "";
+        renderLlmControls(latestOllamaDetails, currentSelectedLlm, appConfig.ollama_model);
 
         const models = st.comfy.models || [];
         latestModels = models;
@@ -1179,12 +1295,13 @@
         $("setupStatusDetail").innerHTML =
           `Ollama: ${st.ollama.ok ? "稼働中 (使用中: " + esc(st.selected_llm || "LLM未取得") + ")" : (st.ollama_installed ? "停止中" : "未導入")}<br>` +
           `ComfyUI: ${st.comfy.ok ? "稼働中 (" + esc(st.comfy.gpu) + " / " + st.comfy.vram_gb + "GB)" : (st.comfy_installed ? "停止中" : "未導入（「ComfyUIを自動導入」を押してください）")}<br>` +
-          `取得済みLLM: ${esc(latestOllamaModels.join(", ") || "なし")}<br>` +
-          `本体モデル: ${models.length}件 / LoRA: ${loras.length}件`;
+          `本体モデル: ${models.length}件 / LoRA: ${loras.length}件 / 取得済みLLM: ${latestOllamaModels.length}件`;
 
         if (st.setup) {
           $("setupBar").style.width = `${st.setup.progress || 0}%`;
-          $("setupMsg").textContent = st.setup.message || "待機中";
+          if (st.setup.busy || st.setup.progress > 0) {
+            $("setupMsg").textContent = st.setup.message || "待機中";
+          }
         }
       } catch (e) {
         $("statusDot").className = "dot err";
@@ -1344,7 +1461,6 @@
                 `<button class="btn" onclick="startEditFromStore(${idx}, true)">🖌️ 部分だけ直す</button>` +
               `</div>`;
             showPreviewByIndex(idx);
-            // 生成成功後はマスクだけ解除して続けて微調整しやすくする（元画像は残すか解除か選べるよう一旦解除）
             clearAttachment();
           }
         }
@@ -1373,7 +1489,6 @@
     $("openInpaintBtn").onclick = openInpaintEditor;
     $("denoiseSlider").oninput = () => { $("denoiseVal").textContent = parseFloat($("denoiseSlider").value).toFixed(2); };
 
-    // Ctrl+V でクリップボード画像をそのまま添付
     window.addEventListener("paste", (e) => {
       const items = (e.clipboardData && e.clipboardData.items) || [];
       for (const item of items) {
@@ -1389,7 +1504,6 @@
       }
     });
 
-    // インペイントキャンバスのポインター操作
     const mCanvas = $("inpaintMaskCanvas");
     mCanvas.addEventListener("pointerdown", (e) => {
       e.preventDefault();
@@ -1439,6 +1553,16 @@
       closeModal("inpaintModal");
     };
 
+    $("llmQuickSelect").onchange = async () => {
+      const val = $("llmQuickSelect").value;
+      appConfig.ollama_model = val;
+      if (window.pywebview && window.pywebview.api) {
+        await window.pywebview.api.update_config({ ollama_model: val });
+        lastLlmUiKey = "";
+        await refreshStatus();
+      }
+    };
+
     $("thinkLevelSelect").onchange = async () => {
       const val = $("thinkLevelSelect").value;
       $("cfgThinkLevel").value = val;
@@ -1480,11 +1604,12 @@
     };
 
     $("ckptSelect").onchange = updateModelInfoBar;
-    $("statusBtn").onclick = () => { refreshStatus(); openModal("setupModal"); };
+    $("statusBtn").onclick = () => { lastLlmUiKey = ""; refreshStatus(); openModal("setupModal"); };
     $("reloadBtn").onclick = async () => {
       await runAutoSort();
       lastCkptJson = "";
       lastLoraJson = "";
+      lastLlmUiKey = "";
       await refreshStatus();
     };
     $("modelsFolderBtn").onclick = () => window.pywebview && window.pywebview.api.open_folder("models");
@@ -1519,6 +1644,7 @@
       await window.pywebview.api.update_config(next);
       appConfig = { ...appConfig, ...next };
       $("thinkLevelSelect").value = next.think_level;
+      lastLlmUiKey = "";
       closeModal("settingsModal");
       refreshStatus();
     };
@@ -1527,7 +1653,7 @@
     $("restartEnginesBtn").onclick = async () => {
       if (!window.pywebview) return;
       await window.pywebview.api.restart_engines();
-      setTimeout(() => { lastCkptJson = ""; lastLoraJson = ""; refreshStatus(); }, 2500);
+      setTimeout(() => { lastCkptJson = ""; lastLoraJson = ""; lastLlmUiKey = ""; refreshStatus(); }, 2500);
     };
     $("pullLlmBtn").onclick = () => window.pywebview && window.pywebview.api.start_llm_pull($("llmPreset").value);
     $("pullCustomBtn").onclick = () => window.pywebview && window.pywebview.api.start_llm_pull($("llmCustom").value);
