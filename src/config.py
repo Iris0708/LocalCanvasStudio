@@ -9,6 +9,7 @@ APP_DIR = os.path.dirname(
 )
 DATA_DIR = os.path.join(APP_DIR, "lcs_data")
 MODELS_DIR = os.path.join(DATA_DIR, "models")
+LORAS_DIR = os.path.join(DATA_DIR, "loras")
 OUTPUTS_DIR = os.path.join(DATA_DIR, "outputs")
 WORKFLOWS_DIR = os.path.join(DATA_DIR, "workflows")
 OLLAMA_MODELS_DIR = os.path.join(DATA_DIR, "ollama_models")
@@ -17,10 +18,12 @@ CONFIG_PATH = os.path.join(DATA_DIR, "config.json")
 DEFAULT_CONFIG = {
     "ollama_url": "http://127.0.0.1:11435",
     "comfy_url": "http://127.0.0.1:8189",
-    "ollama_model": "",          # 空なら自動検出（Gemma4系を優先）
+    "ollama_model": "",          # 空なら自動検出（軽量モデル優先）
     "checkpoint": "",            # 空なら先頭モデルを自動選択
+    "lora": "",                  # 空ならLoRAなし
+    "lora_strength": 0.8,        # LoRAの強さ (0.0〜1.5)
     "perf_mode": "auto",         # auto / low / normal / high
-    "memory_mode": "handoff",    # handoff（バトンタッチ）/ llm_cpu（LLMだけRAM）/ hybrid（自動オフロード）
+    "memory_mode": "handoff",    # handoff / llm_cpu / hybrid
     "show_english_prompt": False,
     "default_width": 1024,
     "default_height": 1024,
@@ -29,7 +32,7 @@ DEFAULT_CONFIG = {
 
 
 def ensure_dirs() -> None:
-    for d in (DATA_DIR, MODELS_DIR, OUTPUTS_DIR, WORKFLOWS_DIR, OLLAMA_MODELS_DIR):
+    for d in (DATA_DIR, MODELS_DIR, LORAS_DIR, OUTPUTS_DIR, WORKFLOWS_DIR, OLLAMA_MODELS_DIR):
         os.makedirs(d, exist_ok=True)
 
 
