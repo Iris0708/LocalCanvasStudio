@@ -1,3 +1,5 @@
+import base64
+import mimetypes
 import os
 import sys
 import webview
@@ -38,6 +40,8 @@ from engine_manager import (
     get_setup_state,
 )
 
+MAX_HISTORY = 20
+
 gen_state = {
     "busy": False,
     "llm_pct": 0,
@@ -72,11 +76,38 @@ class LCSApi:
 
     def reset_chat(self) -> dict:
         chat_history.clear()
-        return {"ok": True}
+        return {"ok": True, "history_count": 0}
 
     def auto_sort_models(self) -> dict:
         moved = auto_sort_all()
         return {"ok": True, "moved": moved}
+
+    def pick_image_file(self) -> dict:
+        """手元の画像ファイルを選択して Data URL として返す"""
+        if not _main_window:
+            return {"ok": False, "error": "ウィンドウが準備できていません。"}
+        try:
+            dlg_type = getattr(getattr(webview, "FileDialog", None), "OPEN", getattr(webview, "OPEN_DIALOG", 10))
+            selected = _main_window.create_file_dialog(
+                dlg_type,
+                allow_multiple=False,
+                file_types=("Image files (*.png;*.jpg;*.jpeg;*.webp;*.bmp)", "All files (*.*)"),
+            )
+            if not selected:
+                return {"ok": True, "cancelled": True}
+            path = selected[0]
+            mime, _ = mimetypes.guess_type(path)
+            mime = mime or "image/png"
+            with open(path, "rb") as f:
+                b64 = base64.b64encode(f.read()).decode("ascii")
+            return {
+                "ok": True,
+                "cancelled": False,
+                "filename": os.path.basename(path),
+                "data_url": f"data:{mime};base64,{b64}",
+            }
+        except Exception as e:
+            return {"ok": False, "error": str(e)}
 
     def add_model_files(self) -> dict:
         if not _main_window:
@@ -118,6 +149,8 @@ class LCSApi:
             "ollama_installed": is_ollama_installed(),
             "comfy_installed": is_comfy_installed(),
             "selected_llm": selected_llm,
+            "history_count": len(chat_history),
+            "history_max": MAX_HISTORY,
             "models_dir": MODELS_DIR,
             "loras_dir": LORAS_DIR,
             "outputs_dir": OUTPUTS_DIR,
@@ -164,8 +197,8 @@ class LCSApi:
             os.startfile(target)
         return {"ok": True, "path": target}
 
-    def chat(self, user_text: str, think_level: str = "") -> dict:
-        """通常チャット・構図相談（画像生成は行わない）"""
+    def chat(self, user_text: str, think_level: str = "", image_data_url: str = "") -> dict:
+        """通常チャット・構図相談（画像添付にも対応・履歴には画像本体を残さず軽量化）"""
         cfg = load_config()
         ollama_info = check_ollama(cfg["ollama_url"])
         if not ollama_info["ok"]:
@@ -196,14 +229,16 @@ class LCSApi:
                 llm,
                 user_text,
                 history=chat_history,
+                image_data_url=image_data_url,
                 memory_mode=memory_mode,
                 think_level=t_level,
                 on_progress=on_llm,
             )
-            chat_history.append({"role": "user", "content": user_text})
+            prefix = "[画像添付あり] " if image_data_url else ""
+            chat_history.append({"role": "user", "content": f"{prefix}{user_text}"})
             chat_history.append({"role": "assistant", "content": res["text"]})
-            if len(chat_history) > 20:
-                del chat_history[:-20]
+            if len(chat_history) > MAX_HISTORY:
+                del chat_history[:-MAX_HISTORY]
 
             return {
                 "ok": True,
@@ -211,6 +246,7 @@ class LCSApi:
                 "thinking": res.get("thinking", ""),
                 "llm": llm,
                 "think_level": t_level,
+                "history_count": len(chat_history),
             }
         except Exception as e:
             return {"ok": False, "error": str(e)}
@@ -227,8 +263,11 @@ class LCSApi:
         lora: str = "",
         lora_strength: float = 0.8,
         think_level: str = "",
+        init_image_data_url: str = "",
+        mask_data_url: str = "",
+        denoise: float = 0.65,
     ) -> dict:
-        """作画モード（会話履歴も踏まえてプロンプト作成→画像生成）"""
+        """作画モード（新規生成 / 画像ベース改変 img2img / 部分修正インペイント）"""
         cfg = load_config()
         ollama_info = check_ollama(cfg["ollama_url"])
         if not ollama_info["ok"]:
@@ -259,6 +298,7 @@ class LCSApi:
         t_level = think_level or cfg.get("think_level", "medium")
         use_lora = (lora or "").strip()
         use_strength = float(lora_strength) if lora_strength is not None else 0.8
+        use_denoise = float(denoise) if denoise is not None else 0.65
 
         gen_state.update({
             "busy": True,
@@ -295,6 +335,8 @@ class LCSApi:
                 model_family=model_family,
                 think_level=t_level,
                 history=chat_history,
+                image_data_url=init_image_data_url,
+                has_mask=bool(mask_data_url),
                 on_progress=on_llm,
             )
             eng_prompt = prompt_res["prompt"]
@@ -311,16 +353,20 @@ class LCSApi:
                 lora=use_lora,
                 lora_strength=use_strength,
                 vram_gb=comfy_info.get("vram_gb", 0.0),
+                init_image_data_url=init_image_data_url,
+                mask_data_url=mask_data_url,
+                denoise=use_denoise,
                 on_progress=on_img,
             )
             if memory_mode == "handoff":
                 free_memory(cfg["comfy_url"])
 
             if result.get("ok"):
-                chat_history.append({"role": "user", "content": f"[作画指示] {user_text}"})
+                tag = "[部分修正]" if mask_data_url else ("[画像改変]" if init_image_data_url else "[作画指示]")
+                chat_history.append({"role": "user", "content": f"{tag} {user_text}"})
                 chat_history.append({"role": "assistant", "content": f"[画像を生成しました] 使用した英語プロンプト: {eng_prompt}"})
-                if len(chat_history) > 20:
-                    del chat_history[:-20]
+                if len(chat_history) > MAX_HISTORY:
+                    del chat_history[:-MAX_HISTORY]
 
             result["english_prompt"] = eng_prompt
             result["thinking"] = prompt_res.get("thinking", "")
@@ -329,6 +375,7 @@ class LCSApi:
             result["lora_strength"] = use_strength
             result["memory_mode"] = memory_mode
             result["think_level"] = t_level
+            result["history_count"] = len(chat_history)
             return result
         except Exception as e:
             return {"ok": False, "error": str(e)}
