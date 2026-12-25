@@ -30,6 +30,7 @@
       overflow: hidden;
     }
     button, select, input, textarea { font-family: inherit; color: var(--text); }
+    button { user-select: none; -webkit-user-select: none; }
     header {
       min-height: 56px;
       padding: 8px 16px;
@@ -69,6 +70,16 @@
       white-space: nowrap;
     }
     .btn:hover { border-color: #46516a; }
+    .btn-xs {
+      padding: 3px 8px;
+      font-size: 11px;
+      border-radius: 6px;
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      color: #dbeafe;
+      cursor: pointer;
+    }
+    .btn-xs:hover { background: rgba(255, 255, 255, 0.16); }
     .btn-primary { background: var(--accent); border-color: var(--accent); font-weight: 600; }
     .btn-primary:hover { background: var(--accent-hover); }
     .btn-warn { background: rgba(245, 158, 11, 0.18); border-color: rgba(245, 158, 11, 0.55); color: #fcd34d; font-weight: 600; }
@@ -160,8 +171,18 @@
       display: flex;
       flex-direction: column;
       gap: 14px;
+      user-select: text;
+      -webkit-user-select: text;
     }
-    .msg { max-width: 86%; padding: 11px 14px; border-radius: 12px; line-height: 1.6; font-size: 13.5px; }
+    .msg {
+      max-width: 86%;
+      padding: 11px 14px;
+      border-radius: 12px;
+      line-height: 1.6;
+      font-size: 13.5px;
+      user-select: text;
+      -webkit-user-select: text;
+    }
     .msg.user { align-self: flex-end; background: #264886; }
     .msg.ai { align-self: flex-start; background: var(--panel); border: 1px solid var(--border); }
     .msg img { display: block; max-width: 100%; border-radius: 10px; margin-top: 8px; cursor: pointer; }
@@ -174,8 +195,15 @@
       margin-bottom: 4px;
       background: rgba(255, 255, 255, 0.16);
       color: #dbeafe;
+      user-select: none;
     }
-    .chat-body { white-space: pre-wrap; word-break: break-word; }
+    .chat-body {
+      white-space: pre-wrap;
+      word-break: break-word;
+      user-select: text;
+      -webkit-user-select: text;
+      cursor: text;
+    }
     .meta { margin-top: 6px; font-size: 11px; color: var(--muted); }
 
     .prompt-detail { margin-top: 6px; font-size: 11.5px; color: var(--muted); }
@@ -190,10 +218,14 @@
       line-height: 1.45;
       white-space: pre-wrap;
       word-break: break-word;
+      user-select: text;
+      -webkit-user-select: text;
+      cursor: text;
     }
-    .msg-actions { margin-top: 8px; display: flex; gap: 6px; flex-wrap: wrap; }
+    .msg-actions { margin-top: 8px; display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+    .msg.user .msg-actions { justify-content: flex-end; margin-top: 6px; }
 
-    .diag-card { display: flex; flex-direction: column; gap: 8px; font-size: 12.8px; }
+    .diag-card { display: flex; flex-direction: column; gap: 8px; font-size: 12.8px; user-select: text; -webkit-user-select: text; }
     .diag-title { font-weight: 700; color: #fca5a5; font-size: 13.5px; }
     .diag-row {
       background: var(--panel-2);
@@ -201,10 +233,12 @@
       border-radius: 8px;
       padding: 8px 10px;
       white-space: pre-wrap;
+      user-select: text;
+      -webkit-user-select: text;
     }
     .diag-label { font-size: 11px; font-weight: 700; color: #9ec0ff; margin-bottom: 3px; display: block; }
     .diag-raw { font-size: 11px; color: var(--muted); margin-top: 4px; }
-    .diag-raw summary { cursor: pointer; }
+    .diag-raw summary { cursor: pointer; user-select: none; }
     .diag-raw pre {
       margin-top: 6px;
       padding: 8px;
@@ -214,6 +248,8 @@
       word-break: break-all;
       font-family: Consolas, monospace;
       font-size: 11px;
+      user-select: text;
+      -webkit-user-select: text;
     }
 
     .gauge-box { min-width: 300px; display: flex; flex-direction: column; gap: 10px; }
@@ -365,14 +401,7 @@
     .progress-wrap { height: 8px; background: var(--panel-2); border-radius: 999px; overflow: hidden; }
     .progress-bar { height: 100%; width: 0%; background: var(--accent); transition: width 0.25s; }
 
-    /* 取得済みLLM一覧 */
-    .llm-list {
-      display: flex;
-      flex-direction: column;
-      gap: 6px;
-      max-height: 180px;
-      overflow-y: auto;
-    }
+    .llm-list { display: flex; flex-direction: column; gap: 6px; max-height: 180px; overflow-y: auto; }
     .llm-row {
       display: flex;
       align-items: center;
@@ -384,14 +413,7 @@
       border-radius: 8px;
       font-size: 12.5px;
     }
-    .llm-row-info {
-      display: flex;
-      align-items: center;
-      gap: 6px;
-      flex-wrap: wrap;
-      min-width: 0;
-      word-break: break-all;
-    }
+    .llm-row-info { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; min-width: 0; word-break: break-all; }
     .llm-size { font-size: 11px; color: var(--muted); }
 
     .inpaint-stage {
@@ -477,8 +499,8 @@
           ようこそ <b>Local Canvas Studio (LCS)</b> へ。<br>
           ・そのまま話しかけると <b>通常チャット（構図相談・添付画像のアドバイス）</b> ができます。<br>
           ・描きたいときは <b>「🎨 画像を作成」</b> を ON にして送信してください。<br>
-          ・<b>「📎 画像添付」</b>（または <code>Ctrl+V</code> 貼り付け）や、生成画像の下の <b>「✏️ 全体を修正」「🖌️ 部分だけ直す」</b> から画像改変・部分修正ができます。
-          <div class="meta">※LLMの追加・削除は左上の「準備OK」ランプから、切り替えは入力欄の上のプルダウンから行えます。</div>
+          ・<b>SD1.5 / SDXL / Illustrious / Pony / Anima / Krea 2 / FLUX / Z-Image / Qwen-Image / Lumina 2 / SD3.5</b> の自動仕分け＆不足パーツ自動取得に対応しています。
+          <div class="meta">※チャットの文字は自分側・LLM側どちらもドラッグ選択＋Ctrl+C、または「📋 コピー」ボタンでコピーできます。</div>
         </div>
       </div>
 
@@ -607,42 +629,37 @@
     <div class="modal wide">
       <h2>モデル・用語ガイド（Civitai などで迷ったとき用）</h2>
 
-      <h3>1. Checkpoint / 分離型本体 / LoRA の違い</h3>
+      <h3>1. 自動対応しているモデル系統と特徴</h3>
       <table class="guide-table">
         <thead>
           <tr>
             <th>種類</th>
-            <th>役割（例え）</th>
-            <th>サイズ目安</th>
-            <th>ポイント（LCSでは自動仕分け対応）</th>
+            <th>対象モデル系統</th>
+            <th>ポイント（LCSが自動仕分け＆自動配線）</th>
           </tr>
         </thead>
         <tbody>
           <tr>
-            <td><b>Checkpoint</b><br>（全部入り本体）</td>
-            <td><b>絵を描く「本体・絵師」</b></td>
-            <td><b>2 GB 〜 6.5 GB</b></td>
-            <td>SD1.5 / SDXL / Illustrious / Pony 系など。頭脳やVAEも内蔵なのでそのまま動く。</td>
+            <td><b>全部入り本体</b><br>(Checkpoint)</td>
+            <td><b>SDXL / Illustrious / Pony / NoobAI / SD 1.5</b></td>
+            <td>2〜6.5 GB。頭脳(CLIP)と現像(VAE)が内蔵なので追加DL不要でそのまま動く。</td>
           </tr>
           <tr>
-            <td><b>Diffusion Model</b><br>（パーツ分離型本体）</td>
-            <td><b>最新モデルの「本体のみ」</b></td>
-            <td><b>6 GB 〜 20 GB</b></td>
-            <td>FLUX や Krea 2 など。頭脳（Text Encoder）と現像（VAE）が別売り。LCSが不足分を自動ダウンロード可能。</td>
+            <td><b>パーツ分離型本体</b><br>(Diffusion Model)</td>
+            <td><b>Anima / Krea 2 / FLUX / Z-Image / Qwen-Image / Lumina 2 / SD 3.5</b></td>
+            <td>頭脳(Text Encoder)や現像(VAE)が別売り。不足パーツはLCSが検知してワンクリックで自動DL＆配線します。</td>
           </tr>
           <tr>
-            <td><b>LoRA</b><br>（ローラ）</td>
-            <td><b>画風・キャラ・服を足す「DLC」</b></td>
-            <td><b>20 MB 〜 300 MB</b></td>
-            <td>単体では動かず、同じ世代の本体と組み合わせて使う。強さは 0.6〜1.0 が目安。</td>
+            <td><b>LoRA</b><br>（追加パーツ）</td>
+            <td>画風・キャラ・衣装の追加（20〜300 MB）</td>
+            <td>単体では動かず、必ず<b>同じ世代の本体</b>と組み合わせて使う（強さは 0.6〜1.0 が目安）。</td>
           </tr>
         </tbody>
       </table>
 
       <div class="guide-note">
-        <b>⚠️ 互換性（Base Model）に注意：</b><br>
-        Checkpoint には <b>SD1.5 / SDXL (Illustrious・Pony含む) / FLUX / Krea 2</b> などの世代があります。<br>
-        <b>Illustrious 用の LoRA は SDXL / Illustrious 系の本体と組み合わせる</b>必要があります。
+        <b>⚠️ 世代（Base Model）の一致に注意：</b><br>
+        Anima 用 LoRA は Anima 系本体と、Illustrious / Pony 用 LoRA は SDXL 系本体と組み合わせます。世代が違う場合は画面上部に警告が出ます。
       </div>
 
       <h3>2. 画像修正の使い分け</h3>
@@ -663,7 +680,7 @@
           <tr>
             <td><b>🖌️ 部分修正 (インペイント)</b></td>
             <td>髪色・表情・服装・小物だけピンポイントで描き直し</td>
-            <td>しっかり描き直す: <b>0.70〜0.88</b></td>
+            <td>しっかり描き直す: <b>0.75〜0.92</b></td>
           </tr>
         </tbody>
       </table>
@@ -692,9 +709,9 @@
       <label>対話用LLMをダウンロード（ソフト内から取得）
         <div class="row">
           <select id="llmPreset" style="flex:1;">
-            <option value="huihui_ai/gemma-4-abliterated:12b" selected>gemma-4-abliterated:12b（規制解除・約7.6GB・おすすめ）</option>
+            <option value="huihui_ai/qwen3.5-abliterated:9b" selected>qwen3.5-abliterated:9b（規制解除・約6.6GB・画像認識＆通りやすい）</option>
+            <option value="huihui_ai/gemma-4-abliterated:12b">gemma-4-abliterated:12b（規制解除・約7.6GB・高表現）</option>
             <option value="huihui_ai/gemma-4-abliterated:e4b">gemma-4-abliterated:e4b（規制解除・約9.6GB・高速）</option>
-            <option value="huihui_ai/qwen3.5-abliterated:9b">qwen3.5-abliterated:9b（規制解除・約6.6GB・日本語強）</option>
             <option value="gemma4:e4b">gemma4:e4b（公式標準・軽量・画像認識あり）</option>
             <option value="gemma4:12b">gemma4:12b（公式標準・12〜16GB向け）</option>
           </select>
@@ -703,7 +720,7 @@
       </label>
       <label>または任意のモデル名を入力して取得
         <div class="row">
-          <input type="text" id="llmCustom" placeholder="例: huihui_ai/gemma-4-abliterated:12b" style="flex:1;">
+          <input type="text" id="llmCustom" placeholder="例: huihui_ai/qwen3.5-abliterated:9b" style="flex:1;">
           <button class="btn" id="pullCustomBtn">取得</button>
         </div>
       </label>
@@ -796,6 +813,7 @@
     let currentSelectedLlm = "";
 
     const imageStore = [];
+    const textStore = [];
     let attachedImageUrl = "";
     let attachedImageName = "";
     let attachedMaskUrl = "";
@@ -809,6 +827,38 @@
     const openModal = (id) => $(id).classList.add("open");
     const closeModal = (id) => $(id).classList.remove("open");
     const esc = (s) => String(s || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+
+    function saveCopyText(str) {
+      return textStore.push(String(str || "")) - 1;
+    }
+
+    async function copyFromStore(idx, btnEl) {
+      const text = textStore[idx] ?? "";
+      let ok = false;
+      try {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          await navigator.clipboard.writeText(text);
+          ok = true;
+        }
+      } catch (_) {}
+      if (!ok) {
+        const ta = document.createElement("textarea");
+        ta.value = text;
+        ta.style.position = "fixed";
+        ta.style.opacity = "0";
+        document.body.appendChild(ta);
+        ta.focus();
+        ta.select();
+        try { ok = document.execCommand("copy"); } catch (_) {}
+        document.body.removeChild(ta);
+      }
+      if (btnEl) {
+        const orig = btnEl.dataset.origLabel || btnEl.textContent;
+        btnEl.dataset.origLabel = orig;
+        btnEl.textContent = ok ? "✓ コピー済み" : "コピー失敗";
+        setTimeout(() => { btnEl.textContent = orig; }, 1400);
+      }
+    }
 
     function switchTab(id) {
       document.querySelectorAll(".tab-pane").forEach((el) => el.classList.remove("active"));
@@ -878,7 +928,7 @@
       $("maskBadge").style.display = attachedMaskUrl ? "inline-block" : "none";
       $("clearMaskBtn").style.display = attachedMaskUrl ? "inline-block" : "none";
       $("attachHint").textContent = attachedMaskUrl
-        ? "赤く塗った範囲だけ描き直します（推奨の強さ: 0.70〜0.88）"
+        ? "赤く塗った範囲だけ描き直します（推奨の強さ: 0.75〜0.92）"
         : "作画ONで画像改変、作画OFFで画像についての相談ができます";
       $("denoiseVal").textContent = parseFloat($("denoiseSlider").value).toFixed(2);
       setDrawMode(drawMode);
@@ -888,7 +938,7 @@
       const url = imageStore[idx];
       if (!url) return;
       setDrawMode(true);
-      $("denoiseSlider").value = withInpaint ? "0.78" : "0.55";
+      $("denoiseSlider").value = withInpaint ? "0.80" : "0.55";
       setAttachedImage(url, `生成画像 #${idx + 1}`, withInpaint);
       $("promptInput").focus();
     }
@@ -898,7 +948,6 @@
       if (url) $("previewBox").innerHTML = `<img src="${url}">`;
     }
 
-    // ===== インペイント（ブラシ部分塗り）エディタ =====
     function openInpaintEditor() {
       if (!attachedImageUrl) return;
       const bgCanvas = $("inpaintBgCanvas");
@@ -1141,7 +1190,6 @@
       if (uiKey === lastLlmUiKey) return;
       lastLlmUiKey = uiKey;
 
-      // 1. メイン画面のクイック切替プルダウン
       const qSel = $("llmQuickSelect");
       qSel.innerHTML = "";
       const autoOpt = document.createElement("option");
@@ -1156,7 +1204,6 @@
       });
       qSel.value = (configuredLlm && (details || []).some((d) => d.name === configuredLlm)) ? configuredLlm : "";
 
-      // 2. セットアップ画面の「取得済み LLM 一覧（削除ボタンつき）」
       const listEl = $("installedLlmList");
       listEl.innerHTML = "";
       if (!details || details.length === 0) {
@@ -1219,7 +1266,7 @@
         const r = await window.pywebview.api.auto_sort_models();
         if (r.ok && r.moved && r.moved.length > 0) {
           const lines = r.moved.map(
-            (m) => `・<b>${esc(m.filename)}</b>（${esc(m.kind_ja)}）<br>　→ ${esc(m.from)} から <b>${esc(m.to)}</b> へ自動移動しました`
+            (m) => `・<b>${esc(m.filename)}</b>（${esc(m.kind_ja)}）<br> → ${esc(m.from)} から <b>${esc(m.to)}</b> へ自動移動しました`
           ).join("<br>");
           addMsg("ai", `<b>📂 モデルを自動判別＆仕分けしました</b><br>${lines}<div class="meta">※新しいフォルダのモデルが認識されない場合は「エンジン再起動」を押してください。</div>`);
         }
@@ -1352,9 +1399,14 @@
       } else if (sendImgUrl) {
         tagLabel = "💬 画像付き相談";
       }
-      const userTag = tagLabel ? `<div class="msg-tag">${esc(tagLabel)}</div><br>` : "";
+      const userTag = tagLabel ? `<div class="msg-tag">${esc(tagLabel)}</div>` : "";
       const userThumb = sendImgUrl ? `<img class="user-thumb" src="${sendImgUrl}">` : "";
-      addMsg("user", `${userTag}${esc(text)}${userThumb}`);
+      const userCopyIdx = saveCopyText(text);
+      addMsg(
+        "user",
+        `${userTag}<div class="chat-body">${esc(text)}</div>${userThumb}` +
+        `<div class="msg-actions"><button class="btn-xs" onclick="copyFromStore(${userCopyIdx}, this)">📋 コピー</button></div>`
+      );
 
       const bubble = addMsg(
         "ai",
@@ -1412,6 +1464,7 @@
             bubble.innerHTML = `エラー: ${esc(res.error)}`;
           } else {
             if (typeof res.history_count === "number") $("histCount").textContent = res.history_count;
+            const replyCopyIdx = saveCopyText(res.reply);
             const thinkHtml = res.thinking
               ? `<details class="prompt-detail"><summary>💭 思考プロセスを見る</summary><p>${esc(res.thinking)}</p></details>`
               : "";
@@ -1419,6 +1472,7 @@
               `${thinkHtml}` +
               `<div class="chat-body">${esc(res.reply)}</div>` +
               `<div class="msg-actions">` +
+                `<button class="btn" onclick="copyFromStore(${replyCopyIdx}, this)">📋 コピー</button>` +
                 `<button class="btn" onclick="quickDrawFromChat()">🎨 この流れで画像を作る</button>` +
               `</div>`;
           }
@@ -1450,15 +1504,20 @@
             const thinkHtml = res.thinking
               ? `<details class="prompt-detail"><summary>💭 思考プロセスを見る</summary><p>${esc(res.thinking)}</p></details>`
               : "";
-            const engHtml = res.english_prompt
-              ? `<details class="prompt-detail"${openAttr}><summary>送信した英語プロンプトを見る</summary><p>${esc(res.english_prompt)}</p></details>`
-              : "";
+            let engHtml = "";
+            let promptCopyBtn = "";
+            if (res.english_prompt) {
+              const pCopyIdx = saveCopyText(res.english_prompt);
+              engHtml = `<details class="prompt-detail"${openAttr}><summary>送信した英語プロンプトを見る</summary><p>${esc(res.english_prompt)}</p></details>`;
+              promptCopyBtn = `<button class="btn" onclick="copyFromStore(${pCopyIdx}, this)">📋 プロンプトをコピー</button>`;
+            }
             bubble.innerHTML =
               `${modeTag}しました（${res.width}×${res.height} / ${esc(res.checkpoint)}${esc(loraInfo)}）${thinkHtml}${engHtml}` +
               `<img src="${res.image_data_url}" onclick="showPreviewByIndex(${idx})">` +
               `<div class="msg-actions">` +
                 `<button class="btn" onclick="startEditFromStore(${idx}, false)">✏️ この画像を全体修正</button>` +
                 `<button class="btn" onclick="startEditFromStore(${idx}, true)">🖌️ 部分だけ直す</button>` +
+                `${promptCopyBtn}` +
               `</div>`;
             showPreviewByIndex(idx);
             clearAttachment();
@@ -1545,8 +1604,8 @@
     };
     $("applyMaskBtn").onclick = () => {
       attachedMaskUrl = exportBinaryMaskDataUrl();
-      if (attachedMaskUrl && parseFloat($("denoiseSlider").value) < 0.65) {
-        $("denoiseSlider").value = "0.78";
+      if (attachedMaskUrl && parseFloat($("denoiseSlider").value) < 0.70) {
+        $("denoiseSlider").value = "0.80";
       }
       setDrawMode(true);
       syncAttachUI();
@@ -1592,9 +1651,9 @@
       if (res.imported && res.imported.length > 0) {
         const lines = res.imported.map((item) => {
           const need = (item.missing_parts && item.missing_parts.length)
-            ? `<br>　⚠️ 不足パーツ: ${esc(item.missing_parts.map((p) => p.label).join(" / "))}`
+            ? `<br> ⚠️ 不足パーツ: ${esc(item.missing_parts.map((p) => p.label).join(" / "))}`
             : "";
-          return `・<b>${esc(item.filename)}</b><br>　正体: ${esc(item.kind_ja)}（${esc(item.family_ja)}）<br>　配置先: ${esc(item.to)}<br>　説明: ${esc(item.description)}${need}`;
+          return `・<b>${esc(item.filename)}</b><br> 正体: ${esc(item.kind_ja)}（${esc(item.family_ja)}）<br> 配置先: ${esc(item.to)}<br> 説明: ${esc(item.description)}${need}`;
         }).join("<br><br>");
         addMsg("ai", `<b>✅ ファイルを解析して自動配置しました</b><br><br>${lines}`);
         lastCkptJson = "";
