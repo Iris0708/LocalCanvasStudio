@@ -1,4 +1,5 @@
 import base64
+import io
 import json
 import os
 import random
@@ -6,6 +7,7 @@ import time
 import uuid
 import requests
 import websocket
+from PIL import Image, ImageFilter
 
 from model_inspector import (
     scan_local_models,
@@ -56,7 +58,6 @@ def check_comfy(base_url: str) -> dict:
         models = []
         seen = set()
 
-        # 1. 全部入りCheckpoint
         for name in sorted(set(comfy_ckpts) | set(local["checkpoints"].keys())):
             if name in seen:
                 continue
@@ -83,7 +84,6 @@ def check_comfy(base_url: str) -> dict:
                 "recognized_by_comfy": name in comfy_ckpts,
             })
 
-        # 2. パーツ分離型 Diffusion Model (FLUX / Krea 2 等)
         for name in sorted(set(comfy_diffs) | set(local["diffusion_models"].keys())):
             if name in seen:
                 continue
@@ -110,7 +110,6 @@ def check_comfy(base_url: str) -> dict:
                 "recognized_by_comfy": name in comfy_diffs,
             })
 
-        # 3. LoRA一覧（世代情報付き）
         loras = []
         for lname in sorted(set(comfy_loras) | set(local["loras"].keys())):
             linfo = local["loras"].get(lname) or {"family": "UNKNOWN", "family_ja": "世代不明", "size_mb": 0}
@@ -161,7 +160,61 @@ def free_memory(base_url: str) -> None:
         pass
 
 
-def build_txt2img_workflow(
+def _decode_data_url(data_url: str) -> bytes:
+    raw = data_url.split(",", 1)[-1] if "," in data_url else data_url
+    return base64.b64decode(raw)
+
+
+def _prepare_and_upload_edit_image(
+    base_url: str,
+    init_image_data_url: str,
+    mask_data_url: str,
+    step: int,
+    max_side: int = 1280,
+) -> tuple[str, Image.Image, Image.Image | None, int, int]:
+    """
+    元画像（＋あればマスク）をモデルの倍数サイズに整えて ComfyUI へアップロードする。
+    マスクありの場合は、変更したい箇所を alpha=0（透明）に埋め込んだ RGBA PNG を送ることで
+    ComfyUI の LoadImage ノードから直接 MASK 出力を得られる。
+    """
+    orig = Image.open(io.BytesIO(_decode_data_url(init_image_data_url))).convert("RGB")
+    ow, oh = orig.size
+    scale = min(1.0, max_side / float(max(ow, oh)))
+    if max(ow, oh) < 512:
+        scale = 768.0 / float(max(ow, oh))
+    tw = round_dim(int(round(ow * scale)), step)
+    th = round_dim(int(round(oh * scale)), step)
+    resized_rgb = orig.resize((tw, th), Image.LANCZOS)
+
+    mask_gray = None
+    if mask_data_url:
+        # マスク画像（白=変更したい箇所, 黒=残したい箇所）
+        m_img = Image.open(io.BytesIO(_decode_data_url(mask_data_url))).convert("L")
+        mask_gray = m_img.resize((tw, th), Image.LANCZOS).filter(ImageFilter.GaussianBlur(radius=6))
+        # ComfyUI LoadImage の仕様: alpha=0 が mask=1.0（描き直す場所）
+        alpha_band = mask_gray.point(lambda p: 255 - p)
+        r, g, b = resized_rgb.split()
+        upload_img = Image.merge("RGBA", (r, g, b, alpha_band))
+    else:
+        upload_img = resized_rgb
+
+    buf = io.BytesIO()
+    upload_img.save(buf, format="PNG")
+    png_bytes = buf.getvalue()
+
+    fname = f"lcs_edit_{int(time.time())}_{random.randint(1000, 9999)}.png"
+    res = requests.post(
+        f"{base_url.rstrip('/')}/upload/image",
+        files={"image": (fname, png_bytes, "image/png")},
+        data={"overwrite": "true", "type": "input"},
+        timeout=20,
+    )
+    res.raise_for_status()
+    uploaded_name = res.json().get("name", fname)
+    return uploaded_name, resized_rgb, mask_gray, tw, th
+
+
+def build_workflow(
     base_url: str,
     model_name: str,
     source: str,
@@ -171,15 +224,19 @@ def build_txt2img_workflow(
     family: str,
     lora: str = "",
     lora_strength: float = 0.8,
+    uploaded_image_name: str = "",
+    has_mask: bool = False,
+    denoise: float = 1.0,
 ) -> tuple[dict | None, str]:
-    """モデルの種類・世代に合わせてComfyUIワークフローを自動構築する"""
+    """モデルの種類・通常生成 / img2img / インペイントに合わせて ComfyUI ワークフローを構築する"""
     step = 16 if family in ("FLUX", "KREA2", "QWEN") else 8
     w = round_dim(width, step)
     h = round_dim(height, step)
     seed = random.randint(1, 2**32 - 1)
     low = model_name.lower()
+    actual_denoise = max(0.05, min(1.0, float(denoise))) if uploaded_image_name else 1.0
 
-    # A. パーツ分離型: Krea 2
+    # 1. モデル・CLIP・VAE の読み込みノードを系統別に構築
     if source == "diffusion_model" and family == "KREA2":
         parts = resolve_installed_parts("KREA2")
         clip_file = parts.get("qwen3vl_4b_fp8_scaled.safetensors", "")
@@ -193,51 +250,27 @@ def build_txt2img_workflow(
         elif "qwen_image" in avail_types:
             clip_type = "qwen_image"
         elif avail_types:
-            return None, f"ComfyUIのCLIPLoaderが krea2 に対応していません（利用可能: {', '.join(avail_types[:8])}）。ComfyUIの更新が必要です。"
+            return None, f"ComfyUIのCLIPLoaderが krea2 に対応していません（利用可能: {', '.join(avail_types[:8])}）。"
         else:
             clip_type = "krea2"
 
         steps = 8 if "turbo" in low else 28
-        model_ref = ["4", 0]
+        cfg = 1.0
+        scheduler = "simple"
         wf = {
             "4": {"class_type": "UNETLoader", "inputs": {"unet_name": model_name, "weight_dtype": "default"}},
             "11": {"class_type": "CLIPLoader", "inputs": {"clip_name": clip_file, "type": clip_type}},
             "12": {"class_type": "VAELoader", "inputs": {"vae_name": vae_file}},
-            "5": {"class_type": "EmptySD3LatentImage", "inputs": {"width": w, "height": h, "batch_size": 1}},
-            "6": {"class_type": "CLIPTextEncode", "inputs": {"text": prompt, "clip": ["11", 0]}},
-            "7": {"class_type": "ConditioningZeroOut", "inputs": {"conditioning": ["6", 0]}},
-            "8": {"class_type": "VAEDecode", "inputs": {"samples": ["3", 0], "vae": ["12", 0]}},
-            "9": {"class_type": "SaveImage", "inputs": {"filename_prefix": "LCS", "images": ["8", 0]}},
         }
-        if lora:
-            wf["10"] = {
-                "class_type": "LoraLoaderModelOnly",
-                "inputs": {
-                    "lora_name": lora,
-                    "strength_model": max(0.0, min(2.0, float(lora_strength))),
-                    "model": ["4", 0],
-                },
-            }
-            model_ref = ["10", 0]
-        wf["3"] = {
-            "class_type": "KSampler",
-            "inputs": {
-                "seed": seed,
-                "steps": steps,
-                "cfg": 1.0,
-                "sampler_name": "euler",
-                "scheduler": "simple",
-                "denoise": 1.0,
-                "model": model_ref,
-                "positive": ["6", 0],
-                "negative": ["7", 0],
-                "latent_image": ["5", 0],
-            },
-        }
-        return wf, ""
+        model_ref = ["4", 0]
+        clip_ref = ["11", 0]
+        vae_ref = ["12", 0]
+        use_sd3_latent = True
+        use_zero_neg = True
+        use_flux_guidance = False
+        lora_model_only = True
 
-    # B. パーツ分離型: FLUX
-    if source == "diffusion_model" and family == "FLUX":
+    elif source == "diffusion_model" and family == "FLUX":
         parts = resolve_installed_parts("FLUX")
         t5_file = parts.get("t5xxl_fp8_e4m3fn.safetensors", "")
         clip_l = parts.get("clip_l.safetensors", "")
@@ -246,7 +279,8 @@ def build_txt2img_workflow(
             return None, "FLUX 用の頭脳パーツ（T5 / CLIP-L）またはVAE（ae.safetensors）が見つかりません。"
 
         steps = 4 if "schnell" in low else 20
-        model_ref = ["4", 0]
+        cfg = 1.0
+        scheduler = "simple"
         wf = {
             "4": {"class_type": "UNETLoader", "inputs": {"unet_name": model_name, "weight_dtype": "default"}},
             "11": {
@@ -254,77 +288,90 @@ def build_txt2img_workflow(
                 "inputs": {"clip_name1": t5_file, "clip_name2": clip_l, "type": "flux"},
             },
             "12": {"class_type": "VAELoader", "inputs": {"vae_name": vae_file}},
-            "5": {"class_type": "EmptySD3LatentImage", "inputs": {"width": w, "height": h, "batch_size": 1}},
-            "6": {"class_type": "CLIPTextEncode", "inputs": {"text": prompt, "clip": ["11", 0]}},
-            "13": {"class_type": "FluxGuidance", "inputs": {"conditioning": ["6", 0], "guidance": 3.5}},
-            "7": {"class_type": "ConditioningZeroOut", "inputs": {"conditioning": ["6", 0]}},
-            "8": {"class_type": "VAEDecode", "inputs": {"samples": ["3", 0], "vae": ["12", 0]}},
-            "9": {"class_type": "SaveImage", "inputs": {"filename_prefix": "LCS", "images": ["8", 0]}},
         }
-        if lora:
+        model_ref = ["4", 0]
+        clip_ref = ["11", 0]
+        vae_ref = ["12", 0]
+        use_sd3_latent = True
+        use_zero_neg = True
+        use_flux_guidance = "schnell" not in low
+        lora_model_only = True
+
+    elif source == "diffusion_model":
+        return None, f"このパーツ分離型モデル（{family}）の自動配線はまだ未対応です。"
+
+    else:
+        steps = 20 if family == "FLUX" else 24
+        cfg = 1.0 if family == "FLUX" else 7.0
+        scheduler = "simple" if family == "FLUX" else "normal"
+        wf = {
+            "4": {"class_type": "CheckpointLoaderSimple", "inputs": {"ckpt_name": model_name}},
+        }
+        model_ref = ["4", 0]
+        clip_ref = ["4", 1]
+        vae_ref = ["4", 2]
+        use_sd3_latent = family == "FLUX"
+        use_zero_neg = False
+        use_flux_guidance = False
+        lora_model_only = False
+
+    # 2. LoRA の接続
+    if lora:
+        strength = max(0.0, min(2.0, float(lora_strength)))
+        if lora_model_only:
             wf["10"] = {
                 "class_type": "LoraLoaderModelOnly",
+                "inputs": {"lora_name": lora, "strength_model": strength, "model": model_ref},
+            }
+            model_ref = ["10", 0]
+        else:
+            wf["10"] = {
+                "class_type": "LoraLoader",
                 "inputs": {
                     "lora_name": lora,
-                    "strength_model": max(0.0, min(2.0, float(lora_strength))),
-                    "model": ["4", 0],
+                    "strength_model": strength,
+                    "strength_clip": strength,
+                    "model": model_ref,
+                    "clip": clip_ref,
                 },
             }
             model_ref = ["10", 0]
-        wf["3"] = {
-            "class_type": "KSampler",
-            "inputs": {
-                "seed": seed,
-                "steps": steps,
-                "cfg": 1.0,
-                "sampler_name": "euler",
-                "scheduler": "simple",
-                "denoise": 1.0,
-                "model": model_ref,
-                "positive": ["13", 0] if "schnell" not in low else ["6", 0],
-                "negative": ["7", 0],
-                "latent_image": ["5", 0],
-            },
-        }
-        return wf, ""
+            clip_ref = ["10", 1]
 
-    # C. 未対応のパーツ分離型
-    if source == "diffusion_model":
-        return None, f"このパーツ分離型モデル（{family}）の自動配線はまだ未対応です。CLIP・VAEが内蔵された通常Checkpoint（SDXL / Illustrious等）または FLUX / Krea 2 をご使用ください。"
-
-    # D. 全部入り Checkpoint (SD1.5 / SDXL / Illustrious / Pony / FLUX全部入り)
-    steps = 20 if family == "FLUX" else 24
-    cfg = 1.0 if family == "FLUX" else 7.0
-    model_ref = ["4", 0]
-    clip_ref = ["4", 1]
-
-    wf = {
-        "4": {"class_type": "CheckpointLoaderSimple", "inputs": {"ckpt_name": model_name}},
-        "5": {
-            "class_type": "EmptySD3LatentImage" if family == "FLUX" else "EmptyLatentImage",
-            "inputs": {"width": w, "height": h, "batch_size": 1},
-        },
-        "8": {"class_type": "VAEDecode", "inputs": {"samples": ["3", 0], "vae": ["4", 2]}},
-        "9": {"class_type": "SaveImage", "inputs": {"filename_prefix": "LCS", "images": ["8", 0]}},
-    }
-
-    if lora:
-        strength = max(0.0, min(2.0, float(lora_strength)))
-        wf["10"] = {
-            "class_type": "LoraLoader",
-            "inputs": {
-                "lora_name": lora,
-                "strength_model": strength,
-                "strength_clip": strength,
-                "model": ["4", 0],
-                "clip": ["4", 1],
-            },
-        }
-        model_ref = ["10", 0]
-        clip_ref = ["10", 1]
-
+    # 3. プロンプトのエンコード
     wf["6"] = {"class_type": "CLIPTextEncode", "inputs": {"text": prompt, "clip": clip_ref}}
-    wf["7"] = {"class_type": "CLIPTextEncode", "inputs": {"text": "low quality, blurry, watermark, text", "clip": clip_ref}}
+    pos_ref = ["6", 0]
+    if use_flux_guidance:
+        wf["13"] = {"class_type": "FluxGuidance", "inputs": {"conditioning": ["6", 0], "guidance": 3.5}}
+        pos_ref = ["13", 0]
+
+    if use_zero_neg:
+        wf["7"] = {"class_type": "ConditioningZeroOut", "inputs": {"conditioning": ["6", 0]}}
+    else:
+        wf["7"] = {
+            "class_type": "CLIPTextEncode",
+            "inputs": {"text": "low quality, blurry, watermark, text, deformed", "clip": clip_ref},
+        }
+
+    # 4. Latent 入力（新規生成 vs img2img vs インペイント）
+    if uploaded_image_name:
+        wf["20"] = {"class_type": "LoadImage", "inputs": {"image": uploaded_image_name}}
+        wf["21"] = {"class_type": "VAEEncode", "inputs": {"pixels": ["20", 0], "vae": vae_ref}}
+        latent_ref = ["21", 0]
+        if has_mask:
+            wf["22"] = {
+                "class_type": "SetLatentNoiseMask",
+                "inputs": {"samples": ["21", 0], "mask": ["20", 1]},
+            }
+            latent_ref = ["22", 0]
+    else:
+        wf["5"] = {
+            "class_type": "EmptySD3LatentImage" if use_sd3_latent else "EmptyLatentImage",
+            "inputs": {"width": w, "height": h, "batch_size": 1},
+        }
+        latent_ref = ["5", 0]
+
+    # 5. KSampler → VAEDecode → SaveImage
     wf["3"] = {
         "class_type": "KSampler",
         "inputs": {
@@ -332,14 +379,16 @@ def build_txt2img_workflow(
             "steps": steps,
             "cfg": cfg,
             "sampler_name": "euler",
-            "scheduler": "simple" if family == "FLUX" else "normal",
-            "denoise": 1.0,
+            "scheduler": scheduler,
+            "denoise": actual_denoise,
             "model": model_ref,
-            "positive": ["6", 0],
+            "positive": pos_ref,
             "negative": ["7", 0],
-            "latent_image": ["5", 0],
+            "latent_image": latent_ref,
         },
     }
+    wf["8"] = {"class_type": "VAEDecode", "inputs": {"samples": ["3", 0], "vae": vae_ref}}
+    wf["9"] = {"class_type": "SaveImage", "inputs": {"filename_prefix": "LCS", "images": ["8", 0]}}
     return wf, ""
 
 
@@ -371,6 +420,9 @@ def generate_image(
     lora: str = "",
     lora_strength: float = 0.8,
     vram_gb: float = 0.0,
+    init_image_data_url: str = "",
+    mask_data_url: str = "",
+    denoise: float = 0.65,
     on_progress=None,
 ) -> dict:
     local = scan_local_models()
@@ -379,14 +431,13 @@ def generate_image(
 
     source = "diffusion_model" if model_name in local["diffusion_models"] else "checkpoint"
     family = model_info.get("family", detect_family(model_name)) if model_info else detect_family(model_name)
+    step = 16 if family in ("FLUX", "KREA2", "QWEN") else 8
 
-    # 事前チェック1：不足パーツ確認
     missing = get_missing_parts(model_info) if model_info else []
     if missing:
         diag = diagnose_error("missing required parts", model_info, lora_info, vram_gb)
         return {"ok": False, "error": diag["cause"], "diagnosis": diag}
 
-    # 事前チェック2：LoRA世代の互換性確認
     compat_warn = check_lora_compatibility(model_info, lora_info)
     if compat_warn:
         diag = {
@@ -399,18 +450,40 @@ def generate_image(
         }
         return {"ok": False, "error": compat_warn, "diagnosis": diag}
 
-    wf, wf_err = build_txt2img_workflow(
-        base_url, model_name, source, prompt, width, height, family, lora=lora, lora_strength=lora_strength
+    uploaded_name = ""
+    base_rgb_img = None
+    mask_gray_img = None
+    out_w = round_dim(width, step)
+    out_h = round_dim(height, step)
+
+    if init_image_data_url:
+        if on_progress:
+            on_progress(4, "元画像（・マスク）をComfyUIへ送信中…")
+        uploaded_name, base_rgb_img, mask_gray_img, out_w, out_h = _prepare_and_upload_edit_image(
+            base_url, init_image_data_url, mask_data_url, step=step
+        )
+
+    wf, wf_err = build_workflow(
+        base_url,
+        model_name,
+        source,
+        prompt,
+        out_w,
+        out_h,
+        family,
+        lora=lora,
+        lora_strength=lora_strength,
+        uploaded_image_name=uploaded_name,
+        has_mask=bool(mask_gray_img),
+        denoise=denoise,
     )
     if not wf:
         diag = diagnose_error(wf_err, model_info, lora_info, vram_gb)
         return {"ok": False, "error": wf_err, "diagnosis": diag}
 
-    step = 16 if family in ("FLUX", "KREA2", "QWEN") else 8
     client_id = str(uuid.uuid4())
-
     if on_progress:
-        on_progress(5, "ComfyUIへ接続中…")
+        on_progress(6, "ComfyUIへ接続中…")
 
     ws = websocket.create_connection(_to_ws_url(base_url, client_id), timeout=None)
     try:
@@ -436,6 +509,9 @@ def generate_image(
             "11": "頭脳パーツ(CLIP/Text Encoder)読み込み中…",
             "12": "現像パーツ(VAE)読み込み中…",
             "10": "LoRA適用中…",
+            "20": "元画像を読み込み中…",
+            "21": "元画像を解析(VAE Encode)中…",
+            "22": "部分修正マスクを適用中…",
             "5": "キャンバス準備中…",
             "6": "プロンプト解析中…",
             "7": "ネガティブ解析中…",
@@ -498,6 +574,20 @@ def generate_image(
                 "type": info.get("type", "output"),
             }
             img_bytes = requests.get(f"{base_url.rstrip('/')}/view", params=params, timeout=30).content
+
+            # インペイント時は、マスク外を元画像そのままに保つ仕上げ合成を行い劣化をゼロにする
+            if base_rgb_img is not None and mask_gray_img is not None:
+                try:
+                    gen_img = Image.open(io.BytesIO(img_bytes)).convert("RGB")
+                    if gen_img.size != base_rgb_img.size:
+                        gen_img = gen_img.resize(base_rgb_img.size, Image.LANCZOS)
+                    blended = Image.composite(gen_img, base_rgb_img, mask_gray_img)
+                    out_buf = io.BytesIO()
+                    blended.save(out_buf, format="PNG")
+                    img_bytes = out_buf.getvalue()
+                except Exception:
+                    pass
+
             os.makedirs(outputs_dir, exist_ok=True)
             save_path = os.path.join(outputs_dir, f"lcs_{int(time.time())}.png")
             with open(save_path, "wb") as f:
@@ -509,8 +599,9 @@ def generate_image(
                 "ok": True,
                 "image_data_url": f"data:image/png;base64,{b64}",
                 "saved_path": save_path,
-                "width": round_dim(width, step),
-                "height": round_dim(height, step),
+                "width": out_w,
+                "height": out_h,
+                "edit_mode": "inpaint" if mask_gray_img is not None else ("img2img" if base_rgb_img is not None else "txt2img"),
             }
 
     diag = diagnose_error("ComfyUI returned no images", model_info, lora_info, vram_gb)
