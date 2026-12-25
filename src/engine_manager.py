@@ -2,10 +2,12 @@ import json
 import os
 import subprocess
 import threading
+import time
 import zipfile
 import requests
 
-from config import DATA_DIR, OLLAMA_MODELS_DIR
+from config import DATA_DIR, OLLAMA_MODELS_DIR, ensure_dirs
+from model_inspector import FOLDER_MAP
 
 ENGINES_DIR = os.path.join(DATA_DIR, "engines")
 OLLAMA_DIR = os.path.join(ENGINES_DIR, "ollama")
@@ -38,7 +40,6 @@ def is_ollama_installed() -> bool:
 
 
 def _find_comfy_root() -> str:
-    """展開後にフォルダが1段ネストされていても本体パスを見つける"""
     candidates = [
         COMFY_DIR,
         os.path.join(COMFY_DIR, "ComfyUI_windows_portable"),
@@ -98,13 +99,19 @@ def start_ollama(ollama_url: str = "http://127.0.0.1:11435") -> bool:
 
 
 def _ensure_extra_model_paths() -> str:
+    ensure_dirs()
     cfg_path = os.path.join(DATA_DIR, "extra_model_paths.yaml")
     data_posix = DATA_DIR.replace("\\", "/")
     content = (
         "lcs:\n"
         f"    base_path: {data_posix}\n"
         "    checkpoints: models\n"
+        "    diffusion_models: diffusion_models\n"
+        "    unet: diffusion_models\n"
         "    loras: loras\n"
+        "    text_encoders: text_encoders\n"
+        "    clip: text_encoders\n"
+        "    vae: vae\n"
     )
     with open(cfg_path, "w", encoding="utf-8") as f:
         f.write(content)
@@ -187,8 +194,15 @@ def stop_all() -> None:
     _comfy_proc = None
 
 
+def restart_all(ollama_url: str, comfy_url: str) -> None:
+    """確実に停止してから最新パス設定で起動し直す"""
+    stop_all()
+    time.sleep(1.0)
+    start_ollama(ollama_url)
+    start_comfy(comfy_url)
+
+
 def _ensure_7zr() -> str:
-    """7-Zip公式の単体解凍ツール(7zr.exe)を準備する"""
     if os.path.exists(SEVENZR_EXE):
         return SEVENZR_EXE
     os.makedirs(ENGINES_DIR, exist_ok=True)
@@ -300,9 +314,59 @@ def download_and_install_comfy(comfy_url: str) -> None:
 
             setup_state.update({"progress": 95, "message": "ComfyUIを裏起動中…"})
             start_comfy(comfy_url)
-            setup_state.update({"busy": False, "progress": 100, "message": "ComfyUIの準備が完了しました（モデルフォルダにCheckpointを入れてください）"})
+            setup_state.update({"busy": False, "progress": 100, "message": "ComfyUIの準備が完了しました"})
         except Exception as e:
             setup_state.update({"busy": False, "progress": 0, "message": f"エラー: {e}"})
+
+    threading.Thread(target=_worker, daemon=True).start()
+
+
+def download_parts(parts: list[dict], comfy_url: str = "") -> None:
+    """不足している CLIP / Text Encoder / VAE パーツを自動で順番にダウンロードする"""
+    if setup_state["busy"] or not parts:
+        return
+
+    def _worker() -> None:
+        setup_state.update({"busy": True, "task": "parts_download", "progress": 0, "message": "不足パーツのダウンロードを開始します…"})
+        total_files = len(parts)
+        try:
+            for idx, part in enumerate(parts):
+                folder_path = FOLDER_MAP.get(part["folder"])
+                if not folder_path:
+                    continue
+                os.makedirs(folder_path, exist_ok=True)
+                dst_path = os.path.join(folder_path, part["filename"])
+                tmp_path = dst_path + ".downloading"
+
+                label = part.get("label", part["filename"])
+                setup_state["message"] = f"({idx + 1}/{total_files}) {label} を取得中…"
+
+                with requests.get(part["url"], stream=True, timeout=(20, 120)) as r:
+                    r.raise_for_status()
+                    total = int(r.headers.get("content-length", 0))
+                    downloaded = 0
+                    with open(tmp_path, "wb") as f:
+                        for chunk in r.iter_content(chunk_size=1024 * 1024):
+                            if not chunk:
+                                continue
+                            f.write(chunk)
+                            downloaded += len(chunk)
+                            if total > 0:
+                                file_pct = downloaded / total
+                                overall_pct = int(((idx + file_pct) / total_files) * 95)
+                                mb = downloaded // (1024 * 1024)
+                                total_mb = total // (1024 * 1024)
+                                setup_state["progress"] = overall_pct
+                                setup_state["message"] = (
+                                    f"({idx + 1}/{total_files}) {part['filename']} 取得中… "
+                                    f"{mb}/{total_mb} MB ({int(file_pct * 100)}%)"
+                                )
+
+                os.replace(tmp_path, dst_path)
+
+            setup_state.update({"busy": False, "progress": 100, "message": "不足パーツのダウンロードが完了しました！そのまま生成できます。"})
+        except Exception as e:
+            setup_state.update({"busy": False, "progress": 0, "message": f"パーツ取得エラー: {e}"})
 
     threading.Thread(target=_worker, daemon=True).start()
 
