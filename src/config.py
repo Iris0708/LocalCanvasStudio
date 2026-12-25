@@ -9,7 +9,10 @@ APP_DIR = os.path.dirname(
 )
 DATA_DIR = os.path.join(APP_DIR, "lcs_data")
 MODELS_DIR = os.path.join(DATA_DIR, "models")
+DIFFUSION_MODELS_DIR = os.path.join(DATA_DIR, "diffusion_models")
 LORAS_DIR = os.path.join(DATA_DIR, "loras")
+TEXT_ENCODERS_DIR = os.path.join(DATA_DIR, "text_encoders")
+VAE_DIR = os.path.join(DATA_DIR, "vae")
 OUTPUTS_DIR = os.path.join(DATA_DIR, "outputs")
 WORKFLOWS_DIR = os.path.join(DATA_DIR, "workflows")
 OLLAMA_MODELS_DIR = os.path.join(DATA_DIR, "ollama_models")
@@ -32,7 +35,17 @@ DEFAULT_CONFIG = {
 
 
 def ensure_dirs() -> None:
-    for d in (DATA_DIR, MODELS_DIR, LORAS_DIR, OUTPUTS_DIR, WORKFLOWS_DIR, OLLAMA_MODELS_DIR):
+    for d in (
+        DATA_DIR,
+        MODELS_DIR,
+        DIFFUSION_MODELS_DIR,
+        LORAS_DIR,
+        TEXT_ENCODERS_DIR,
+        VAE_DIR,
+        OUTPUTS_DIR,
+        WORKFLOWS_DIR,
+        OLLAMA_MODELS_DIR,
+    ):
         os.makedirs(d, exist_ok=True)
 
 
