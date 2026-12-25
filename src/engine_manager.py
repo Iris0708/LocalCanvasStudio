@@ -5,7 +5,7 @@ import threading
 import zipfile
 import requests
 
-from config import DATA_DIR, MODELS_DIR, OLLAMA_MODELS_DIR
+from config import DATA_DIR, OLLAMA_MODELS_DIR
 
 ENGINES_DIR = os.path.join(DATA_DIR, "engines")
 OLLAMA_DIR = os.path.join(ENGINES_DIR, "ollama")
@@ -99,11 +99,12 @@ def start_ollama(ollama_url: str = "http://127.0.0.1:11435") -> bool:
 
 def _ensure_extra_model_paths() -> str:
     cfg_path = os.path.join(DATA_DIR, "extra_model_paths.yaml")
-    models_posix = MODELS_DIR.replace("\\", "/")
+    data_posix = DATA_DIR.replace("\\", "/")
     content = (
         "lcs:\n"
-        f"    base_path: {models_posix}\n"
-        "    checkpoints: .\n"
+        f"    base_path: {data_posix}\n"
+        "    checkpoints: models\n"
+        "    loras: loras\n"
     )
     with open(cfg_path, "w", encoding="utf-8") as f:
         f.write(content)
@@ -299,7 +300,7 @@ def download_and_install_comfy(comfy_url: str) -> None:
 
             setup_state.update({"progress": 95, "message": "ComfyUIを裏起動中…"})
             start_comfy(comfy_url)
-            setup_state.update({"busy": False, "progress": 100, "message": "ComfyUIの準備が完了しました（モデルフォルダに .safetensors を入れてください）"})
+            setup_state.update({"busy": False, "progress": 100, "message": "ComfyUIの準備が完了しました（モデルフォルダにCheckpointを入れてください）"})
         except Exception as e:
             setup_state.update({"busy": False, "progress": 0, "message": f"エラー: {e}"})
 
