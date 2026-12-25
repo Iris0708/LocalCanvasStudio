@@ -60,11 +60,21 @@ def _creation_flags() -> int:
     return subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
 
 
+def _is_port_alive(url: str) -> bool:
+    try:
+        requests.get(url, timeout=1.5)
+        return True
+    except Exception:
+        return False
+
+
 def start_ollama(ollama_url: str = "http://127.0.0.1:11435") -> bool:
     global _ollama_proc
     if not is_ollama_installed():
         return False
     if _ollama_proc and _ollama_proc.poll() is None:
+        return True
+    if _is_port_alive(f"{ollama_url.rstrip('/')}/api/tags"):
         return True
 
     host_port = ollama_url.replace("http://", "").replace("https://", "").rstrip("/")
@@ -106,6 +116,8 @@ def start_comfy(comfy_url: str = "http://127.0.0.1:8189") -> bool:
         return False
     if _comfy_proc and _comfy_proc.poll() is None:
         return True
+    if _is_port_alive(f"{comfy_url.rstrip('/')}/system_stats"):
+        return True
 
     port = "8189"
     if ":" in comfy_url:
@@ -123,7 +135,7 @@ def start_comfy(comfy_url: str = "http://127.0.0.1:8189") -> bool:
                 python_exe,
                 "-s",
                 main_py,
-                "--windows-standalone-build",
+                "--disable-auto-launch",
                 "--listen",
                 "127.0.0.1",
                 "--port",
@@ -141,18 +153,35 @@ def start_comfy(comfy_url: str = "http://127.0.0.1:8189") -> bool:
         return False
 
 
+def _kill_process_tree(proc) -> None:
+    if not proc or proc.poll() is not None:
+        return
+    if os.name == "nt":
+        try:
+            subprocess.run(
+                ["taskkill", "/F", "/T", "/PID", str(proc.pid)],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                creationflags=_creation_flags(),
+                timeout=5,
+            )
+            return
+        except Exception:
+            pass
+    try:
+        proc.terminate()
+        proc.wait(timeout=3)
+    except Exception:
+        try:
+            proc.kill()
+        except Exception:
+            pass
+
+
 def stop_all() -> None:
     global _ollama_proc, _comfy_proc
-    for proc in (_ollama_proc, _comfy_proc):
-        if proc and proc.poll() is None:
-            try:
-                proc.terminate()
-                proc.wait(timeout=3)
-            except Exception:
-                try:
-                    proc.kill()
-                except Exception:
-                    pass
+    _kill_process_tree(_ollama_proc)
+    _kill_process_tree(_comfy_proc)
     _ollama_proc = None
     _comfy_proc = None
 
