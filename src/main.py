@@ -2,9 +2,20 @@ import os
 import sys
 import webview
 
-from config import load_config, save_config, ensure_dirs, MODELS_DIR, LORAS_DIR, OUTPUTS_DIR
+from config import (
+    load_config,
+    save_config,
+    ensure_dirs,
+    MODELS_DIR,
+    DIFFUSION_MODELS_DIR,
+    LORAS_DIR,
+    TEXT_ENCODERS_DIR,
+    VAE_DIR,
+    OUTPUTS_DIR,
+)
 from ollama_client import check_ollama, pick_default_model, parse_size_from_text, make_prompt
 from comfy_client import check_comfy, generate_image, free_memory
+from model_inspector import auto_sort_all, import_and_sort_files, scan_local_models, get_missing_parts
 from engine_manager import (
     ENGINES_DIR,
     COMFY_DIR,
@@ -13,8 +24,10 @@ from engine_manager import (
     start_ollama,
     start_comfy,
     stop_all,
+    restart_all,
     download_and_install_ollama,
     download_and_install_comfy,
+    download_parts,
     pull_llm_model,
     get_setup_state,
 )
@@ -26,6 +39,8 @@ gen_state = {
     "img_pct": 0,
     "img_msg": "待機中",
 }
+
+_main_window = None
 
 
 def resource_path(relative_path: str) -> str:
@@ -47,6 +62,39 @@ class LCSApi:
 
     def get_gen_state(self) -> dict:
         return dict(gen_state)
+
+    def auto_sort_models(self) -> dict:
+        moved = auto_sort_all()
+        return {"ok": True, "moved": moved}
+
+    def add_model_files(self) -> dict:
+        if not _main_window:
+            return {"ok": False, "error": "ウィンドウが準備できていません。"}
+        try:
+            dlg_type = getattr(getattr(webview, "FileDialog", None), "OPEN", getattr(webview, "OPEN_DIALOG", 10))
+            selected = _main_window.create_file_dialog(
+                dlg_type,
+                allow_multiple=True,
+                file_types=("Model files (*.safetensors)", "All files (*.*)"),
+            )
+            if not selected:
+                return {"ok": True, "imported": []}
+            imported = import_and_sort_files(list(selected))
+            return {"ok": True, "imported": imported}
+        except Exception as e:
+            return {"ok": False, "error": str(e)}
+
+    def download_missing_parts_for_model(self, model_name: str) -> dict:
+        cfg = load_config()
+        local = scan_local_models()
+        info = local["diffusion_models"].get(model_name) or local["checkpoints"].get(model_name)
+        if not info:
+            return {"ok": False, "error": "対象モデルが見つかりませんでした。"}
+        missing = get_missing_parts(info)
+        if not missing:
+            return {"ok": True, "message": "必要なパーツはすべて揃っています。"}
+        download_parts(missing, cfg["comfy_url"])
+        return {"ok": True, "count": len(missing)}
 
     def get_status(self) -> dict:
         cfg = load_config()
@@ -86,15 +134,17 @@ class LCSApi:
 
     def restart_engines(self) -> dict:
         cfg = load_config()
-        start_ollama(cfg["ollama_url"])
-        start_comfy(cfg["comfy_url"])
+        restart_all(cfg["ollama_url"], cfg["comfy_url"])
         return {"ok": True}
 
     def open_folder(self, kind: str = "models") -> dict:
         ensure_dirs()
         target = {
             "models": MODELS_DIR,
+            "diffusion_models": DIFFUSION_MODELS_DIR,
             "loras": LORAS_DIR,
+            "text_encoders": TEXT_ENCODERS_DIR,
+            "vae": VAE_DIR,
             "outputs": OUTPUTS_DIR,
             "engines": ENGINES_DIR,
         }.get(kind, MODELS_DIR)
@@ -132,7 +182,7 @@ class LCSApi:
             or (comfy_info["models"][0]["name"] if comfy_info["models"] else "")
         )
         if not ckpt:
-            return {"ok": False, "error": "本体モデル(Checkpoint)がありません。「モデルフォルダ」に2〜6.5GBの.safetensorsを配置してください。"}
+            return {"ok": False, "error": "本体モデルがありません。「＋ モデル追加」または「モデルフォルダ」に .safetensors を入れてください。"}
 
         w = int(width) if width else int(cfg.get("default_width", 1024))
         h = int(height) if height else int(cfg.get("default_height", 1024))
@@ -160,6 +210,15 @@ class LCSApi:
             gen_state["img_msg"] = msg
 
         try:
+            # 事前チェックだけ先に通すため、不足パーツやLoRA不一致ならLLMを回す前に止める
+            local = scan_local_models()
+            model_info = local["checkpoints"].get(ckpt) or local["diffusion_models"].get(ckpt)
+            if model_info and get_missing_parts(model_info):
+                return generate_image(
+                    cfg["comfy_url"], ckpt, "", w, h, OUTPUTS_DIR,
+                    lora=use_lora, lora_strength=use_strength, vram_gb=comfy_info.get("vram_gb", 0.0),
+                )
+
             eng_prompt = make_prompt(cfg["ollama_url"], llm, user_text, style, memory_mode, on_progress=on_llm)
             gen_state["llm_pct"] = 100
             gen_state["llm_msg"] = "完了"
@@ -173,6 +232,7 @@ class LCSApi:
                 OUTPUTS_DIR,
                 lora=use_lora,
                 lora_strength=use_strength,
+                vram_gb=comfy_info.get("vram_gb", 0.0),
                 on_progress=on_img,
             )
             if memory_mode == "handoff":
@@ -191,7 +251,9 @@ class LCSApi:
 
 
 def main() -> None:
+    global _main_window
     ensure_dirs()
+    auto_sort_all()
     cfg = load_config()
     start_ollama(cfg["ollama_url"])
     start_comfy(cfg["comfy_url"])
@@ -200,7 +262,7 @@ def main() -> None:
     html_path = resource_path(os.path.join("ui", "index.html"))
     file_url = f"file:///{html_path.replace(os.sep, '/')}"
 
-    window = webview.create_window(
+    _main_window = webview.create_window(
         title="Local Canvas Studio (LCS)",
         url=file_url,
         js_api=api,
@@ -209,7 +271,7 @@ def main() -> None:
         min_size=(960, 640),
         background_color="#0f1115",
     )
-    window.events.closed += stop_all
+    _main_window.events.closed += stop_all
     webview.start()
 
 
