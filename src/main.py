@@ -413,6 +413,7 @@ def main() -> None:
         height=820,
         min_size=(960, 640),
         background_color="#0f1115",
+        text_select=True,
     )
     _main_window.events.closed += stop_all
     webview.start()
