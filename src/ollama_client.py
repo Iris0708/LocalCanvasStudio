@@ -17,16 +17,41 @@ def check_ollama(base_url: str) -> dict:
     try:
         res = requests.get(f"{base_url.rstrip('/')}/api/tags", timeout=3)
         res.raise_for_status()
-        models = [m["name"] for m in res.json().get("models", [])]
-        return {"ok": True, "models": models}
+        raw_models = res.json().get("models", [])
+        models = [m["name"] for m in raw_models]
+        model_details = [
+            {
+                "name": m["name"],
+                "size_gb": round(float(m.get("size", 0)) / (1024 ** 3), 2),
+            }
+            for m in raw_models
+        ]
+        return {"ok": True, "models": models, "model_details": model_details}
     except Exception as e:
-        return {"ok": False, "models": [], "error": str(e)}
+        return {"ok": False, "models": [], "model_details": [], "error": str(e)}
+
+
+def delete_model(base_url: str, model_name: str) -> dict:
+    """Ollama から指定モデルを削除してストレージを解放する"""
+    target = (model_name or "").strip()
+    if not target:
+        return {"ok": False, "error": "削除するモデル名が指定されていません。"}
+    try:
+        res = requests.delete(
+            f"{base_url.rstrip('/')}/api/delete",
+            json={"model": target, "name": target},
+            timeout=30,
+        )
+        if res.status_code >= 400:
+            return {"ok": False, "error": f"削除に失敗しました ({res.status_code}): {res.text}"}
+        return {"ok": True, "deleted": target}
+    except Exception as e:
+        return {"ok": False, "error": str(e)}
 
 
 def pick_default_model(models: list[str], preferred: str = "") -> str:
     if preferred and preferred in models:
         return preferred
-    # abliterated / uncensored が入っていれば優先
     for m in models:
         low = m.lower()
         if "abliterated" in low or "uncensored" in low:
@@ -61,7 +86,6 @@ def parse_size_from_text(text: str, default_w: int, default_h: int) -> tuple[int
 
 
 def _prepare_vision_b64(data_url: str, max_side: int = 1024) -> str:
-    """Ollama Vision API用に画像を軽量JPEGの純粋base64へ整形する"""
     if not data_url:
         return ""
     raw_b64 = data_url.split(",", 1)[-1] if "," in data_url else data_url
@@ -227,7 +251,6 @@ def chat_with_llm(
     think_level: str = "medium",
     on_progress=None,
 ) -> dict:
-    """イラスト相談・画像へのアドバイス・通常会話"""
     profile = THINK_PROFILES.get(think_level, THINK_PROFILES["medium"])
 
     system_msg = (
@@ -259,7 +282,6 @@ def chat_with_llm(
     )
     text, thinking, status = _stream_ollama_chat(base_url, payload, on_progress=on_progress, phase_label="返答を作成中")
 
-    # エラー時フォールバック（think非対応 or Vision非対応モデルへの対応）
     if status != 200:
         payload = _build_chat_payload(
             model, messages, None, profile["num_predict"], 0.7, memory_mode, for_drawing=False
@@ -302,7 +324,6 @@ def make_prompt(
     has_mask: bool = False,
     on_progress=None,
 ) -> dict:
-    """会話履歴＋添付画像＋最新指示をもとに画像生成用の英語プロンプトを作成する"""
     profile = THINK_PROFILES.get(think_level, THINK_PROFILES["medium"])
     style_prefix = {
         "auto": "",
