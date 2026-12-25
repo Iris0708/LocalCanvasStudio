@@ -63,6 +63,7 @@
     .btn:hover { border-color: #46516a; }
     .btn-primary { background: var(--accent); border-color: var(--accent); font-weight: 600; }
     .btn-primary:hover { background: var(--accent-hover); }
+    .btn-warn { background: rgba(245, 158, 11, 0.18); border-color: rgba(245, 158, 11, 0.55); color: #fcd34d; font-weight: 600; }
     .status-pill {
       display: inline-flex;
       align-items: center;
@@ -83,8 +84,29 @@
       border-radius: 8px;
       padding: 6px 8px;
       font-size: 12px;
-      max-width: 220px;
+      max-width: 240px;
     }
+
+    /* モデル状態・警告バー */
+    .model-bar {
+      padding: 8px 16px;
+      background: #141821;
+      border-bottom: 1px solid var(--border);
+      font-size: 12px;
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .model-bar.show { display: flex; }
+    .model-bar.warn {
+      background: rgba(245, 158, 11, 0.12);
+      border-bottom-color: rgba(245, 158, 11, 0.4);
+      color: #fde68a;
+    }
+    .model-bar.info { color: var(--muted); }
+
     .main {
       flex: 1;
       display: grid;
@@ -105,11 +127,44 @@
       flex-direction: column;
       gap: 14px;
     }
-    .msg { max-width: 82%; padding: 11px 14px; border-radius: 12px; line-height: 1.55; font-size: 13.5px; }
+    .msg { max-width: 86%; padding: 11px 14px; border-radius: 12px; line-height: 1.55; font-size: 13.5px; }
     .msg.user { align-self: flex-end; background: #264886; }
     .msg.ai { align-self: flex-start; background: var(--panel); border: 1px solid var(--border); }
     .msg img { display: block; max-width: 100%; border-radius: 10px; margin-top: 8px; cursor: pointer; }
     .meta { margin-top: 6px; font-size: 11px; color: var(--muted); }
+
+    /* 日本語エラー診断カード */
+    .diag-card {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      font-size: 12.8px;
+    }
+    .diag-title { font-weight: 700; color: #fca5a5; font-size: 13.5px; }
+    .diag-row {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 10px;
+      white-space: pre-wrap;
+    }
+    .diag-label { font-size: 11px; font-weight: 700; color: #9ec0ff; margin-bottom: 3px; display: block; }
+    .diag-raw {
+      font-size: 11px;
+      color: var(--muted);
+      margin-top: 4px;
+    }
+    .diag-raw summary { cursor: pointer; }
+    .diag-raw pre {
+      margin-top: 6px;
+      padding: 8px;
+      background: #0d1016;
+      border-radius: 6px;
+      white-space: pre-wrap;
+      word-break: break-all;
+      font-family: Consolas, monospace;
+      font-size: 11px;
+    }
 
     .gauge-box {
       min-width: 300px;
@@ -158,10 +213,7 @@
       border-radius: 8px;
       padding: 4px 8px;
     }
-    .lora-strength-wrap input[type="range"] {
-      width: 82px;
-      accent-color: var(--accent);
-    }
+    .lora-strength-wrap input[type="range"] { width: 82px; accent-color: var(--accent); }
     .lora-strength-wrap.disabled { opacity: 0.45; }
     .composer-input-row { display: flex; gap: 8px; }
     .composer-input-row textarea {
@@ -279,9 +331,10 @@
       </button>
     </div>
     <div class="row" style="flex-wrap:wrap;">
-      <select class="top-select" id="ckptSelect" title="本体モデル (Checkpoint)">
+      <select class="top-select" id="ckptSelect" title="本体モデル">
         <option value="">画像モデル読込中…</option>
       </select>
+      <button class="btn btn-primary" id="addModelBtn">＋ モデル追加</button>
       <button class="btn" id="reloadBtn">再読込</button>
       <button class="btn" id="modelsFolderBtn">モデルフォルダ</button>
       <button class="btn" id="lorasFolderBtn">LoRAフォルダ</button>
@@ -290,13 +343,15 @@
     </div>
   </header>
 
+  <div class="model-bar" id="modelBar"></div>
+
   <div class="main">
     <section class="chat-col">
       <div class="timeline" id="timeline">
         <div class="msg ai">
           ようこそ <b>Local Canvas Studio (LCS)</b> へ。<br>
-          日本語で「夕方の湖畔に止まる白いSUV」「16:9でアニメ調の夜景」のように話すだけで画像を作れます。<br>
-          <div class="meta">※モデルやLoRAの違いがわからないときは右上の「❓ ガイド」からいつでも確認できます。</div>
+          手元の <code>.safetensors</code> は右上の <b>「＋ モデル追加」</b>（または「モデルフォルダ」へ入れて「再読込」）で自動判別＆自動仕分けされます。<br>
+          <div class="meta">※足りないパーツ（CLIP / VAE）がある場合は自動で案内・ダウンロードできます。</div>
         </div>
       </div>
 
@@ -308,7 +363,7 @@
             <option value="photo">画風: 写真調</option>
             <option value="anime">画風: アニメ調</option>
           </select>
-          <select class="top-select" id="loraSelect" style="max-width:200px;" title="追加パーツ (LoRA)">
+          <select class="top-select" id="loraSelect" style="max-width:220px;" title="追加パーツ (LoRA)">
             <option value="">LoRA: なし</option>
           </select>
           <div class="lora-strength-wrap disabled" id="loraStrengthWrap">
@@ -362,52 +417,63 @@
     <div class="modal wide">
       <h2>モデル・用語ガイド（Civitai などで迷ったとき用）</h2>
 
-      <h3>1. Checkpoint と LoRA の違い（まずこれだけ覚えればOK）</h3>
+      <h3>1. Checkpoint / 分離型本体 / LoRA の違い</h3>
       <table class="guide-table">
         <thead>
           <tr>
             <th>種類</th>
             <th>役割（例え）</th>
             <th>サイズ目安</th>
-            <th>入れる場所・ポイント</th>
+            <th>ポイント（LCSでは自動仕分け対応）</th>
           </tr>
         </thead>
         <tbody>
           <tr>
-            <td><b>Checkpoint</b><br>（チェックポイント）</td>
+            <td><b>Checkpoint</b><br>（全部入り本体）</td>
             <td><b>絵を描く「本体・絵師」</b></td>
             <td><b>2 GB 〜 6.5 GB</b></td>
-            <td><b>「モデルフォルダ」</b>へ。これがないと1枚も描けない。写真調・アニメ調のベースが決まる。</td>
+            <td>SD1.5 / SDXL / Illustrious / Pony 系など。頭脳やVAEも内蔵なのでそのまま動く。</td>
+          </tr>
+          <tr>
+            <td><b>Diffusion Model</b><br>（パーツ分離型本体）</td>
+            <td><b>最新モデルの「本体のみ」</b></td>
+            <td><b>6 GB 〜 20 GB</b></td>
+            <td>FLUX や Krea 2 など。頭脳（Text Encoder）と現像（VAE）が別売り。LCSが不足分を自動ダウンロード可能。</td>
           </tr>
           <tr>
             <td><b>LoRA</b><br>（ローラ）</td>
             <td><b>画風・キャラ・服を足す「DLC」</b></td>
             <td><b>20 MB 〜 300 MB</b></td>
-            <td><b>「LoRAフォルダ」</b>へ。単体では動かず、必ず本体（Checkpoint）と組み合わせて使う。強さは 0.6〜1.0 が目安。</td>
+            <td>単体では動かず、同じ世代の本体と組み合わせて使う。強さは 0.6〜1.0 が目安。</td>
           </tr>
         </tbody>
       </table>
 
       <div class="guide-note">
         <b>⚠️ 互換性（Base Model）に注意：</b><br>
-        Checkpoint には <b>SD1.5 / SDXL / Illustrious / Pony / FLUX</b> などの世代（規格）があります。<br>
-        PS5のソフトがSwitchで動かないのと同じで、<b>Illustrious 用の LoRA は Illustrious 系の Checkpoint と組み合わせる</b>必要があります（Civitai ページ右側の <b>Base Model</b> を確認）。
+        Checkpoint には <b>SD1.5 / SDXL (Illustrious・Pony含む) / FLUX / Krea 2</b> などの世代があります。<br>
+        PS5のソフトがSwitchで動かないのと同じで、<b>Illustrious 用の LoRA は SDXL / Illustrious 系の本体と組み合わせる</b>必要があります。
       </div>
 
-      <h3>2. Civitai で見かけるその他のファイル一覧</h3>
+      <h3>2. その他のファイル一覧</h3>
       <table class="guide-table">
         <thead>
           <tr>
             <th>名前</th>
             <th>役割</th>
-            <th>最初に必要？</th>
+            <th>最初に自分で必要？</th>
           </tr>
         </thead>
         <tbody>
           <tr>
             <td><b>VAE</b></td>
             <td>色味や鮮やかさを仕上げる「現像フィルター」。</td>
-            <td>ほぼ不要（最近のCheckpointに内蔵済み）</td>
+            <td>通常不要（分離型はLCSが自動取得）</td>
+          </tr>
+          <tr>
+            <td><b>CLIP / Text Encoder</b></td>
+            <td>文章（プロンプト）を理解する頭脳パーツ。</td>
+            <td>通常不要（分離型はLCSが自動取得）</td>
           </tr>
           <tr>
             <td><b>ControlNet</b></td>
@@ -415,7 +481,7 @@
             <td>不要（上級向け）</td>
           </tr>
           <tr>
-            <td><b>Embedding</b><br>(Textual Inversion)</td>
+            <td><b>Embedding</b></td>
             <td>品質改善などの長い呪文を1語にまとめた軽量ファイル（数KB〜数MB）。</td>
             <td>不要</td>
           </tr>
@@ -423,11 +489,6 @@
             <td><b>Upscaler</b></td>
             <td>完成した画像を綺麗に2倍・4倍へ拡大する仕上げモデル。</td>
             <td>不要</td>
-          </tr>
-          <tr>
-            <td><b>CLIP / Text Encoder</b></td>
-            <td>文章（プロンプト）を理解する頭脳パーツ。FLUX等の別売り型で使用。</td>
-            <td>不要（通常Checkpointは全部入り）</td>
           </tr>
         </tbody>
       </table>
@@ -443,7 +504,7 @@
   <!-- セットアップモーダル -->
   <div class="modal-bg" id="setupModal">
     <div class="modal">
-      <h2>LCS 環境・セットアップ</h2>
+      <h2>LCS 環境・セットアップ / ダウンロード進捗</h2>
       <div id="setupStatusDetail" style="font-size:13px; color:var(--muted); line-height:1.6;"></div>
       <div class="row" style="flex-wrap:wrap;">
         <button class="btn btn-primary" id="installOllamaBtn">Ollamaを自動導入</button>
@@ -503,7 +564,7 @@
           <input type="checkbox" id="cfgShowEng">
           裏で作った英語プロンプトをチャットに表示する
         </label>
-        <div class="meta">本体モデル(Checkpoint)は「モデルフォルダ」、追加パーツ(LoRA)は「LoRAフォルダ」に入れるだけで一覧に反映されます。</div>
+        <div class="meta">どのフォルダに .safetensors を入れても「再読込」で自動判別＆仕分けされます。</div>
       </div>
       <div class="tab-pane" id="tab3">
         <label>Ollama の宛先（通常は変更不要・LCS専用）
@@ -527,10 +588,13 @@
     let isRefreshing = false;
     let lastCkptJson = "";
     let lastLoraJson = "";
+    let latestModels = [];
+    let latestLoras = [];
 
     const $ = (id) => document.getElementById(id);
     const openModal = (id) => $(id).classList.add("open");
     const closeModal = (id) => $(id).classList.remove("open");
+    const esc = (s) => String(s || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
     function switchTab(id) {
       document.querySelectorAll(".tab-pane").forEach((el) => el.classList.remove("active"));
@@ -552,6 +616,7 @@
       $("loraStrength").disabled = !hasLora;
       $("loraStrengthWrap").className = "lora-strength-wrap" + (hasLora ? "" : " disabled");
       $("loraStrengthVal").textContent = parseFloat($("loraStrength").value).toFixed(2);
+      updateModelInfoBar();
     }
 
     function addMsg(role, html) {
@@ -563,6 +628,101 @@
       return div;
     }
 
+    async function downloadMissingForCurrent(modelName) {
+      const target = modelName || $("ckptSelect").value;
+      if (!target || !window.pywebview) return;
+      openModal("setupModal");
+      await window.pywebview.api.download_missing_parts_for_model(target);
+      refreshStatus();
+    }
+
+    function updateModelInfoBar() {
+      const bar = $("modelBar");
+      const selName = $("ckptSelect").value;
+      const m = latestModels.find((x) => x.name === selName);
+      if (!m) {
+        bar.className = "model-bar";
+        bar.innerHTML = "";
+        return;
+      }
+
+      const loraName = $("loraSelect").value;
+      const l = latestLoras.find((x) => x.name === loraName);
+
+      // 不足パーツがある場合
+      if (m.missing_parts && m.missing_parts.length > 0) {
+        const names = m.missing_parts.map((p) => p.label).join(" / ");
+        bar.className = "model-bar show warn";
+        bar.innerHTML =
+          `<span>⚠️ <b>${esc(m.kind_ja)}</b> — 動かすのに不足パーツがあります：${esc(names)}</span>` +
+          `<button class="btn btn-warn" onclick="downloadMissingForCurrent('${esc(m.name)}')">不足パーツを自動ダウンロード</button>`;
+        return;
+      }
+
+      // ComfyUI側がまだ認識していない場合（再起動が必要）
+      if (m.recognized_by_comfy === false) {
+        bar.className = "model-bar show warn";
+        bar.innerHTML =
+          `<span>⚠️ 新しいフォルダに仕分けされたモデルです。ComfyUIに認識させるため再起動してください。</span>` +
+          `<button class="btn btn-warn" onclick="restartFromBar()">エンジン再起動</button>`;
+        return;
+      }
+
+      // LoRAとの世代不一致警告
+      if (l && m.family && l.family && !["UNKNOWN", "AUTO"].includes(m.family) && !["UNKNOWN", "AUTO"].includes(l.family) && m.family !== l.family) {
+        bar.className = "model-bar show warn";
+        bar.innerHTML =
+          `<span>⚠️ 世代不一致：本体は <b>${esc(m.family_ja || m.family)}</b> ですが、選んだ LoRA は <b>${esc(l.family_ja || l.family)}</b> 向けです。</span>` +
+          `<button class="btn" onclick="$('loraSelect').value=''; syncLoraStrengthUI();">LoRAを「なし」に戻す</button>`;
+        return;
+      }
+
+      bar.className = "model-bar show info";
+      bar.innerHTML = `<span>選択中：<b>${esc(m.kind_ja)}</b>（${esc(m.family_ja || m.family)} / ${m.size_mb || "?"} MB）— ${esc(m.description)}</span>`;
+    }
+
+    async function restartFromBar() {
+      if (!window.pywebview) return;
+      addMsg("ai", "裏側のエンジンを再起動しています…（数秒お待ちください）");
+      await window.pywebview.api.restart_engines();
+      setTimeout(() => { lastCkptJson = ""; lastLoraJson = ""; refreshStatus(); }, 2500);
+    }
+
+    function renderDiagnosisHtml(diag, fallbackError, modelName) {
+      if (!diag) {
+        return `エラー: ${esc(fallbackError)}`;
+      }
+      const hasMissing = diag.missing_parts && diag.missing_parts.length > 0;
+      const dlBtn = hasMissing
+        ? `<div class="row" style="margin-top:4px;"><button class="btn btn-primary" onclick="downloadMissingForCurrent('${esc(modelName)}')">不足パーツを自動ダウンロード</button></div>`
+        : "";
+      return (
+        `<div class="diag-card">` +
+          `<div class="diag-title">⚠️ 生成できませんでした（日本語診断）</div>` +
+          `<div class="diag-row"><span class="diag-label">① いま選択中のファイル（正体）</span>${esc(diag.what)}</div>` +
+          `<div class="diag-row"><span class="diag-label">② なぜエラーなのか（原因）</span>${esc(diag.cause)}</div>` +
+          `<div class="diag-row"><span class="diag-label">③ 何が足りないのか</span>${esc(diag.missing)}</div>` +
+          `<div class="diag-row"><span class="diag-label">④ どう対策すればいいか</span>${esc(diag.action)}${dlBtn}</div>` +
+          `<details class="diag-raw"><summary>技術エラー原文を見る</summary><pre>${esc(diag.raw || fallbackError)}</pre></details>` +
+        `</div>`
+      );
+    }
+
+    async function runAutoSort(showReport) {
+      if (!window.pywebview || !window.pywebview.api) return;
+      try {
+        const r = await window.pywebview.api.auto_sort_models();
+        if (r.ok && r.moved && r.moved.length > 0) {
+          const lines = r.moved.map(
+            (m) => `・<b>${esc(m.filename)}</b>（${esc(m.kind_ja)}）<br>　→ ${esc(m.from)} から <b>${esc(m.to)}</b> へ自動移動しました`
+          ).join("<br>");
+          addMsg("ai", `<b>📂 モデルを自動判別＆仕分けしました</b><br>${lines}<div class="meta">※新しいフォルダのモデルが認識されない場合は「エンジン再起動」を押してください。</div>`);
+        } else if (showReport) {
+          // 手動再読込で移動なしの場合は静かに一覧だけ更新
+        }
+      } catch (_) {}
+    }
+
     async function refreshStatus() {
       if (!window.pywebview || !window.pywebview.api || isRefreshing) return;
       isRefreshing = true;
@@ -572,8 +732,8 @@
         $("statusDot").className = "dot" + (ok ? " ok" : "");
         $("statusText").textContent = ok ? "準備OK" : "準備待ち";
 
-        // 本体モデル一覧（変更があるときだけ書き換えて選択中メニューを壊さない）
         const models = st.comfy.models || [];
+        latestModels = models;
         const ckptJson = JSON.stringify(models);
         if (ckptJson !== lastCkptJson) {
           lastCkptJson = ckptJson;
@@ -584,20 +744,21 @@
             models.forEach((m) => {
               const opt = document.createElement("option");
               opt.value = m.name;
-              opt.textContent = `[${m.family}] ${m.name}`;
+              const warnMark = (m.missing_parts && m.missing_parts.length) ? " ⚠️不足あり" : "";
+              opt.textContent = `[${m.family}] ${m.name}${warnMark}`;
               sel.appendChild(opt);
             });
             if (prev && models.some((m) => m.name === prev)) sel.value = prev;
           } else {
             const opt = document.createElement("option");
             opt.value = "";
-            opt.textContent = "本体モデルなし（フォルダへ配置）";
+            opt.textContent = "本体モデルなし（「＋ モデル追加」へ）";
             sel.appendChild(opt);
           }
         }
 
-        // LoRA一覧
         const loras = st.comfy.loras || [];
+        latestLoras = loras;
         const loraJson = JSON.stringify(loras);
         if (loraJson !== lastLoraJson) {
           lastLoraJson = loraJson;
@@ -608,20 +769,22 @@
           noneOpt.value = "";
           noneOpt.textContent = loras.length ? "LoRA: なし" : "LoRA: なし（フォルダ空）";
           lsel.appendChild(noneOpt);
-          loras.forEach((name) => {
+          loras.forEach((l) => {
             const opt = document.createElement("option");
-            opt.value = name;
-            opt.textContent = `LoRA: ${name}`;
+            opt.value = l.name;
+            opt.textContent = `LoRA [${l.family}]: ${l.name}`;
             lsel.appendChild(opt);
           });
-          if (prevLora && loras.includes(prevLora)) lsel.value = prevLora;
+          if (prevLora && loras.some((l) => l.name === prevLora)) lsel.value = prevLora;
           syncLoraStrengthUI();
+        } else {
+          updateModelInfoBar();
         }
 
         $("setupStatusDetail").innerHTML =
-          `Ollama: ${st.ollama.ok ? "稼働中 (" + (st.selected_llm || "LLM未取得") + ")" : (st.ollama_installed ? "停止中" : "未導入")}<br>` +
-          `ComfyUI: ${st.comfy.ok ? "稼働中 (" + st.comfy.gpu + " / " + st.comfy.vram_gb + "GB)" : (st.comfy_installed ? "停止中" : "未導入（「ComfyUIを自動導入」を押してください）")}<br>` +
-          `取得済みLLM: ${(st.ollama.models || []).join(", ") || "なし"}<br>` +
+          `Ollama: ${st.ollama.ok ? "稼働中 (" + esc(st.selected_llm || "LLM未取得") + ")" : (st.ollama_installed ? "停止中" : "未導入")}<br>` +
+          `ComfyUI: ${st.comfy.ok ? "稼働中 (" + esc(st.comfy.gpu) + " / " + st.comfy.vram_gb + "GB)" : (st.comfy_installed ? "停止中" : "未導入（「ComfyUIを自動導入」を押してください）")}<br>` +
+          `取得済みLLM: ${esc((st.ollama.models || []).join(", ") || "なし")}<br>` +
           `本体モデル: ${models.length}件 / LoRA: ${loras.length}件`;
 
         if (st.setup) {
@@ -631,7 +794,7 @@
       } catch (e) {
         $("statusDot").className = "dot err";
         $("statusText").textContent = "状態取得エラー";
-        $("setupStatusDetail").innerHTML = `エラー詳細: ${e}`;
+        $("setupStatusDetail").innerHTML = `エラー詳細: ${esc(e)}`;
       } finally {
         isRefreshing = false;
       }
@@ -659,9 +822,10 @@
       const text = $("promptInput").value.trim();
       if (!text) return;
       $("promptInput").value = "";
-      addMsg("user", text.replace(/</g, "&lt;"));
+      addMsg("user", esc(text));
       $("sendBtn").disabled = true;
 
+      const selectedModel = $("ckptSelect").value;
       const bubble = addMsg(
         "ai",
         `<div class="gauge-box">
@@ -710,23 +874,23 @@
           text,
           currentW,
           currentH,
-          $("ckptSelect").value,
+          selectedModel,
           $("styleSelect").value,
           selectedLora,
           loraVal
         );
         if (!res.ok) {
-          bubble.innerHTML = `エラー: ${res.error}`;
+          bubble.innerHTML = renderDiagnosisHtml(res.diagnosis, res.error, selectedModel);
         } else {
           const loraInfo = res.lora ? ` / LoRA: ${res.lora} (${Number(res.lora_strength).toFixed(2)})` : "";
-          const engHtml = appConfig.show_english_prompt ? `<div class="meta">${res.english_prompt}</div>` : "";
+          const engHtml = appConfig.show_english_prompt ? `<div class="meta">${esc(res.english_prompt)}</div>` : "";
           bubble.innerHTML =
-            `生成しました（${res.width}×${res.height} / ${res.checkpoint}${loraInfo}）${engHtml}` +
+            `生成しました（${res.width}×${res.height} / ${esc(res.checkpoint)}${esc(loraInfo)}）${engHtml}` +
             `<img src="${res.image_data_url}" onclick="showPreview('${res.image_data_url}')">`;
           showPreview(res.image_data_url);
         }
       } catch (e) {
-        bubble.innerHTML = `通信エラー: ${e}`;
+        bubble.innerHTML = `通信エラー: ${esc(e)}`;
       } finally {
         clearInterval(pollTimer);
         $("sendBtn").disabled = false;
@@ -738,8 +902,35 @@
       $("previewBox").innerHTML = `<img src="${src}">`;
     }
 
+    $("addModelBtn").onclick = async () => {
+      if (!window.pywebview) return;
+      const res = await window.pywebview.api.add_model_files();
+      if (!res.ok) {
+        addMsg("ai", `モデル追加エラー: ${esc(res.error)}`);
+        return;
+      }
+      if (res.imported && res.imported.length > 0) {
+        const lines = res.imported.map((item) => {
+          const need = (item.missing_parts && item.missing_parts.length)
+            ? `<br>　⚠️ 不足パーツ: ${esc(item.missing_parts.map((p) => p.label).join(" / "))}`
+            : "";
+          return `・<b>${esc(item.filename)}</b><br>　正体: ${esc(item.kind_ja)}（${esc(item.family_ja)}）<br>　配置先: ${esc(item.to)}<br>　説明: ${esc(item.description)}${need}`;
+        }).join("<br><br>");
+        addMsg("ai", `<b>✅ ファイルを解析して自動配置しました</b><br><br>${lines}`);
+        lastCkptJson = "";
+        lastLoraJson = "";
+        await refreshStatus();
+      }
+    };
+
+    $("ckptSelect").onchange = updateModelInfoBar;
     $("statusBtn").onclick = () => { refreshStatus(); openModal("setupModal"); };
-    $("reloadBtn").onclick = () => { lastCkptJson = ""; lastLoraJson = ""; refreshStatus(); };
+    $("reloadBtn").onclick = async () => {
+      await runAutoSort(true);
+      lastCkptJson = "";
+      lastLoraJson = "";
+      await refreshStatus();
+    };
     $("modelsFolderBtn").onclick = () => window.pywebview && window.pywebview.api.open_folder("models");
     $("lorasFolderBtn").onclick = () => window.pywebview && window.pywebview.api.open_folder("loras");
     $("outputsFolderBtn").onclick = () => window.pywebview && window.pywebview.api.open_folder("outputs");
@@ -778,7 +969,7 @@
     $("restartEnginesBtn").onclick = async () => {
       if (!window.pywebview) return;
       await window.pywebview.api.restart_engines();
-      setTimeout(refreshStatus, 1500);
+      setTimeout(() => { lastCkptJson = ""; lastLoraJson = ""; refreshStatus(); }, 2500);
     };
     $("pullLlmBtn").onclick = () => window.pywebview && window.pywebview.api.start_llm_pull($("llmPreset").value);
     $("pullCustomBtn").onclick = () => window.pywebview && window.pywebview.api.start_llm_pull($("llmCustom").value);
@@ -792,6 +983,7 @@
       if (!window.pywebview || !window.pywebview.api) return;
       appInitialized = true;
       await loadCfg();
+      await runAutoSort(false);
       await refreshStatus();
       setInterval(refreshStatus, 3000);
     }
