@@ -2,7 +2,7 @@ import os
 import sys
 import webview
 
-from config import load_config, save_config, ensure_dirs, MODELS_DIR, OUTPUTS_DIR
+from config import load_config, save_config, ensure_dirs, MODELS_DIR, LORAS_DIR, OUTPUTS_DIR
 from ollama_client import check_ollama, pick_default_model, parse_size_from_text, make_prompt
 from comfy_client import check_comfy, generate_image, free_memory
 from engine_manager import (
@@ -60,6 +60,7 @@ class LCSApi:
             "comfy_installed": is_comfy_installed(),
             "selected_llm": selected_llm,
             "models_dir": MODELS_DIR,
+            "loras_dir": LORAS_DIR,
             "outputs_dir": OUTPUTS_DIR,
             "engines_dir": ENGINES_DIR,
             "comfy_dir": COMFY_DIR,
@@ -93,6 +94,7 @@ class LCSApi:
         ensure_dirs()
         target = {
             "models": MODELS_DIR,
+            "loras": LORAS_DIR,
             "outputs": OUTPUTS_DIR,
             "engines": ENGINES_DIR,
         }.get(kind, MODELS_DIR)
@@ -108,6 +110,8 @@ class LCSApi:
         height: int = 0,
         checkpoint: str = "",
         style_mode: str = "",
+        lora: str = "",
+        lora_strength: float = 0.8,
     ) -> dict:
         cfg = load_config()
         ollama_info = check_ollama(cfg["ollama_url"])
@@ -128,7 +132,7 @@ class LCSApi:
             or (comfy_info["models"][0]["name"] if comfy_info["models"] else "")
         )
         if not ckpt:
-            return {"ok": False, "error": "画像生成モデル(.safetensors)がありません。「モデルフォルダ」に配置してください。"}
+            return {"ok": False, "error": "本体モデル(Checkpoint)がありません。「モデルフォルダ」に2〜6.5GBの.safetensorsを配置してください。"}
 
         w = int(width) if width else int(cfg.get("default_width", 1024))
         h = int(height) if height else int(cfg.get("default_height", 1024))
@@ -136,6 +140,8 @@ class LCSApi:
 
         style = style_mode or cfg.get("style_mode", "auto")
         memory_mode = cfg.get("memory_mode", "handoff")
+        use_lora = (lora or "").strip()
+        use_strength = float(lora_strength) if lora_strength is not None else 0.8
 
         gen_state.update({
             "busy": True,
@@ -158,12 +164,24 @@ class LCSApi:
             gen_state["llm_pct"] = 100
             gen_state["llm_msg"] = "完了"
 
-            result = generate_image(cfg["comfy_url"], ckpt, eng_prompt, w, h, OUTPUTS_DIR, on_progress=on_img)
+            result = generate_image(
+                cfg["comfy_url"],
+                ckpt,
+                eng_prompt,
+                w,
+                h,
+                OUTPUTS_DIR,
+                lora=use_lora,
+                lora_strength=use_strength,
+                on_progress=on_img,
+            )
             if memory_mode == "handoff":
                 free_memory(cfg["comfy_url"])
 
             result["english_prompt"] = eng_prompt
             result["checkpoint"] = ckpt
+            result["lora"] = use_lora
+            result["lora_strength"] = use_strength
             result["memory_mode"] = memory_mode
             return result
         except Exception as e:
