@@ -13,8 +13,14 @@ from config import (
     VAE_DIR,
     OUTPUTS_DIR,
 )
-from ollama_client import check_ollama, pick_default_model, parse_size_from_text, make_prompt
-from comfy_client import check_comfy, generate_image, free_memory
+from ollama_client import (
+    check_ollama,
+    pick_default_model,
+    parse_size_from_text,
+    chat_with_llm,
+    make_prompt,
+)
+from comfy_client import check_comfy, generate_image, free_memory, detect_family
 from model_inspector import auto_sort_all, import_and_sort_files, scan_local_models, get_missing_parts
 from engine_manager import (
     ENGINES_DIR,
@@ -40,6 +46,7 @@ gen_state = {
     "img_msg": "待機中",
 }
 
+chat_history: list[dict] = []
 _main_window = None
 
 
@@ -62,6 +69,10 @@ class LCSApi:
 
     def get_gen_state(self) -> dict:
         return dict(gen_state)
+
+    def reset_chat(self) -> dict:
+        chat_history.clear()
+        return {"ok": True}
 
     def auto_sort_models(self) -> dict:
         moved = auto_sort_all()
@@ -153,6 +164,59 @@ class LCSApi:
             os.startfile(target)
         return {"ok": True, "path": target}
 
+    def chat(self, user_text: str, think_level: str = "") -> dict:
+        """通常チャット・構図相談（画像生成は行わない）"""
+        cfg = load_config()
+        ollama_info = check_ollama(cfg["ollama_url"])
+        if not ollama_info["ok"]:
+            return {"ok": False, "error": "Ollama（ポート 11435）に接続できません。上のランプからセットアップを確認してください。"}
+
+        llm = pick_default_model(ollama_info["models"], cfg.get("ollama_model", ""))
+        if not llm:
+            return {"ok": False, "error": "対話用LLMがありません。セットアップ画面からダウンロードしてください。"}
+
+        t_level = think_level or cfg.get("think_level", "medium")
+        memory_mode = cfg.get("memory_mode", "handoff")
+
+        gen_state.update({
+            "busy": True,
+            "llm_pct": 0,
+            "llm_msg": "読み込み中…",
+            "img_pct": 0,
+            "img_msg": "待機中",
+        })
+
+        def on_llm(pct: int, msg: str) -> None:
+            gen_state["llm_pct"] = pct
+            gen_state["llm_msg"] = msg
+
+        try:
+            res = chat_with_llm(
+                cfg["ollama_url"],
+                llm,
+                user_text,
+                history=chat_history,
+                memory_mode=memory_mode,
+                think_level=t_level,
+                on_progress=on_llm,
+            )
+            chat_history.append({"role": "user", "content": user_text})
+            chat_history.append({"role": "assistant", "content": res["text"]})
+            if len(chat_history) > 20:
+                del chat_history[:-20]
+
+            return {
+                "ok": True,
+                "reply": res["text"],
+                "thinking": res.get("thinking", ""),
+                "llm": llm,
+                "think_level": t_level,
+            }
+        except Exception as e:
+            return {"ok": False, "error": str(e)}
+        finally:
+            gen_state["busy"] = False
+
     def generate(
         self,
         user_text: str,
@@ -162,7 +226,9 @@ class LCSApi:
         style_mode: str = "",
         lora: str = "",
         lora_strength: float = 0.8,
+        think_level: str = "",
     ) -> dict:
+        """作画モード（会話履歴も踏まえてプロンプト作成→画像生成）"""
         cfg = load_config()
         ollama_info = check_ollama(cfg["ollama_url"])
         if not ollama_info["ok"]:
@@ -190,6 +256,7 @@ class LCSApi:
 
         style = style_mode or cfg.get("style_mode", "auto")
         memory_mode = cfg.get("memory_mode", "handoff")
+        t_level = think_level or cfg.get("think_level", "medium")
         use_lora = (lora or "").strip()
         use_strength = float(lora_strength) if lora_strength is not None else 0.8
 
@@ -210,7 +277,6 @@ class LCSApi:
             gen_state["img_msg"] = msg
 
         try:
-            # 事前チェックだけ先に通すため、不足パーツやLoRA不一致ならLLMを回す前に止める
             local = scan_local_models()
             model_info = local["checkpoints"].get(ckpt) or local["diffusion_models"].get(ckpt)
             if model_info and get_missing_parts(model_info):
@@ -219,7 +285,19 @@ class LCSApi:
                     lora=use_lora, lora_strength=use_strength, vram_gb=comfy_info.get("vram_gb", 0.0),
                 )
 
-            eng_prompt = make_prompt(cfg["ollama_url"], llm, user_text, style, memory_mode, on_progress=on_llm)
+            model_family = model_info.get("family", detect_family(ckpt)) if model_info else detect_family(ckpt)
+            prompt_res = make_prompt(
+                cfg["ollama_url"],
+                llm,
+                user_text,
+                style,
+                memory_mode,
+                model_family=model_family,
+                think_level=t_level,
+                history=chat_history,
+                on_progress=on_llm,
+            )
+            eng_prompt = prompt_res["prompt"]
             gen_state["llm_pct"] = 100
             gen_state["llm_msg"] = "完了"
 
@@ -238,11 +316,19 @@ class LCSApi:
             if memory_mode == "handoff":
                 free_memory(cfg["comfy_url"])
 
+            if result.get("ok"):
+                chat_history.append({"role": "user", "content": f"[作画指示] {user_text}"})
+                chat_history.append({"role": "assistant", "content": f"[画像を生成しました] 使用した英語プロンプト: {eng_prompt}"})
+                if len(chat_history) > 20:
+                    del chat_history[:-20]
+
             result["english_prompt"] = eng_prompt
+            result["thinking"] = prompt_res.get("thinking", "")
             result["checkpoint"] = ckpt
             result["lora"] = use_lora
             result["lora_strength"] = use_strength
             result["memory_mode"] = memory_mode
+            result["think_level"] = t_level
             return result
         except Exception as e:
             return {"ok": False, "error": str(e)}
