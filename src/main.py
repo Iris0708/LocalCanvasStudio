@@ -17,6 +17,7 @@ from config import (
 )
 from ollama_client import (
     check_ollama,
+    delete_model,
     pick_default_model,
     parse_size_from_text,
     chat_with_llm,
@@ -82,8 +83,18 @@ class LCSApi:
         moved = auto_sort_all()
         return {"ok": True, "moved": moved}
 
+    def delete_llm(self, model_name: str) -> dict:
+        if gen_state["busy"]:
+            return {"ok": False, "error": "応答・生成中はモデルを削除できません。完了してからお試しください。"}
+        cfg = load_config()
+        target = (model_name or "").strip()
+        res = delete_model(cfg["ollama_url"], target)
+        if res.get("ok") and cfg.get("ollama_model") == target:
+            cfg["ollama_model"] = ""
+            save_config(cfg)
+        return res
+
     def pick_image_file(self) -> dict:
-        """手元の画像ファイルを選択して Data URL として返す"""
         if not _main_window:
             return {"ok": False, "error": "ウィンドウが準備できていません。"}
         try:
@@ -149,6 +160,7 @@ class LCSApi:
             "ollama_installed": is_ollama_installed(),
             "comfy_installed": is_comfy_installed(),
             "selected_llm": selected_llm,
+            "configured_llm": cfg.get("ollama_model", ""),
             "history_count": len(chat_history),
             "history_max": MAX_HISTORY,
             "models_dir": MODELS_DIR,
@@ -198,7 +210,6 @@ class LCSApi:
         return {"ok": True, "path": target}
 
     def chat(self, user_text: str, think_level: str = "", image_data_url: str = "") -> dict:
-        """通常チャット・構図相談（画像添付にも対応・履歴には画像本体を残さず軽量化）"""
         cfg = load_config()
         ollama_info = check_ollama(cfg["ollama_url"])
         if not ollama_info["ok"]:
@@ -267,7 +278,6 @@ class LCSApi:
         mask_data_url: str = "",
         denoise: float = 0.65,
     ) -> dict:
-        """作画モード（新規生成 / 画像ベース改変 img2img / 部分修正インペイント）"""
         cfg = load_config()
         ollama_info = check_ollama(cfg["ollama_url"])
         if not ollama_info["ok"]:
