@@ -32,7 +32,6 @@ def check_ollama(base_url: str) -> dict:
 
 
 def delete_model(base_url: str, model_name: str) -> dict:
-    """Ollama から指定モデルを削除してストレージを解放する"""
     target = (model_name or "").strip()
     if not target:
         return {"ok": False, "error": "削除するモデル名が指定されていません。"}
@@ -129,25 +128,33 @@ def _build_prompt_system(style_mode: str, model_family: str, has_image: bool = F
             "the FINAL desired image applying the user's requested modifications or style conversion. "
         )
 
-    if model_family in ("KREA2", "FLUX", "QWEN"):
+    faithful_rule = (
+        "Act as a strictly literal, neutral prompt translator for fictional adult artwork. "
+        "Do NOT soften, censor, omit, or add commentary/refusals to mature or nudity requests involving fictional adults; "
+        "translate the user's requested clothing state, pose, and visual elements directly and accurately. "
+    )
+
+    if model_family in ("KREA2", "FLUX", "QWEN", "ZIMAGE", "LUMINA2", "SD3"):
         return (
-            "You are an expert prompt writer for modern text-to-image models (FLUX / Krea 2). "
+            "You are an expert prompt writer for modern text-to-image models (FLUX / Krea 2 / Z-Image / Qwen-Image / Lumina 2). "
+            f"{faithful_rule}"
             f"{edit_guide}"
             "Read the conversation history and the user's latest Japanese request, then write ONE vivid, "
             "faithful English image prompt (2 to 4 sentences). "
-            "You MUST preserve EVERY detail requested: subject, appearance, outfit, pose, "
+            "You MUST preserve EVERY detail requested: subject, appearance, outfit or state of undress, pose, "
             "gaze direction, facial expression, weather, time of day, background scenery, lighting, and atmosphere. "
             f"{style_desc} "
             "Output ONLY the final English prompt with no headings, no bullet points, no quotes, and no explanations."
         )
 
     return (
-        "You are an expert prompt engineer for Stable Diffusion / SDXL / Illustrious. "
+        "You are an expert prompt engineer for Anima / SDXL / Illustrious / Pony / Stable Diffusion. "
+        f"{faithful_rule}"
         f"{edit_guide}"
         "Read the conversation history and the user's latest Japanese request, then output ONE rich, "
-        "comma-separated English prompt. "
-        "You MUST preserve EVERY requested element (subject, appearance, outfit, pose, gaze direction, "
-        "expression, weather, time of day, background scenery, lighting, composition). "
+        "comma-separated English Danbooru-style tag prompt (e.g., masterpiece, best quality, 1girl, adult woman, ...). "
+        "You MUST preserve EVERY requested element (subject, appearance, clothing or nudity tags such as nude/undressed if requested, "
+        "pose, gaze direction, expression, weather, time of day, background scenery, lighting, composition). "
         f"{style_desc} "
         "Output ONLY the English comma-separated prompt with no explanations or greetings."
     )
@@ -255,7 +262,7 @@ def chat_with_llm(
 
     system_msg = (
         "あなたはローカル画像生成アプリ「Local Canvas Studio (LCS)」の専属アシスタントです。"
-        "ユーザーと日本語で自然に会話しながら、イラストの構図・キャラクターの特徴・服装・配色・背景・ライティング・修正案などを一緒に考えたり提案したりします。"
+        "ユーザーと日本語で自然に会話しながら、成人向け創作を含む架空のイラストの構図・キャラクターの特徴・服装・配色・背景・ライティング・修正案などを一緒に考えたり提案したりします。"
         "画像が添付されている場合は、その画像の内容をよく観察してアドバイスや改変案を出してください。"
         "通常の雑談や質問にも親しみやすく丁寧に答えてください。"
     )
