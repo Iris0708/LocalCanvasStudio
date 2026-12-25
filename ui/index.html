@@ -31,13 +31,14 @@
     }
     button, select, input, textarea { font-family: inherit; color: var(--text); }
     header {
-      height: 56px;
-      padding: 0 16px;
+      min-height: 56px;
+      padding: 8px 16px;
       background: var(--panel);
       border-bottom: 1px solid var(--border);
       display: flex;
       align-items: center;
       justify-content: space-between;
+      flex-wrap: wrap;
       gap: 10px;
       flex-shrink: 0;
     }
@@ -57,6 +58,7 @@
       padding: 6px 10px;
       font-size: 12px;
       cursor: pointer;
+      white-space: nowrap;
     }
     .btn:hover { border-color: #46516a; }
     .btn-primary { background: var(--accent); border-color: var(--accent); font-weight: 600; }
@@ -81,7 +83,7 @@
       border-radius: 8px;
       padding: 6px 8px;
       font-size: 12px;
-      max-width: 240px;
+      max-width: 220px;
     }
     .main {
       flex: 1;
@@ -145,6 +147,22 @@
       gap: 8px;
     }
     .composer-tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .lora-strength-wrap {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      color: var(--muted);
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 4px 8px;
+    }
+    .lora-strength-wrap input[type="range"] {
+      width: 82px;
+      accent-color: var(--accent);
+    }
+    .lora-strength-wrap.disabled { opacity: 0.45; }
     .composer-input-row { display: flex; gap: 8px; }
     .composer-input-row textarea {
       flex: 1;
@@ -199,7 +217,9 @@
       max-height: 88vh;
       overflow-y: auto;
     }
+    .modal.wide { width: min(740px, 100%); }
     .modal h2 { font-size: 16px; }
+    .modal h3 { font-size: 13.5px; color: #9ec0ff; margin-top: 4px; }
     .tabs { display: flex; gap: 6px; border-bottom: 1px solid var(--border); padding-bottom: 8px; }
     .tab-pane { display: none; flex-direction: column; gap: 10px; }
     .tab-pane.active { display: flex; }
@@ -218,6 +238,34 @@
       overflow: hidden;
     }
     .progress-bar { height: 100%; width: 0%; background: var(--accent); transition: width 0.25s; }
+
+    .guide-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12.5px;
+      line-height: 1.5;
+    }
+    .guide-table th, .guide-table td {
+      border: 1px solid var(--border);
+      padding: 8px 10px;
+      text-align: left;
+      vertical-align: top;
+    }
+    .guide-table th {
+      background: var(--panel-2);
+      color: #c9d8f5;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+    .guide-note {
+      background: rgba(79, 140, 255, 0.1);
+      border: 1px solid rgba(79, 140, 255, 0.35);
+      border-radius: 10px;
+      padding: 10px 12px;
+      font-size: 12.5px;
+      line-height: 1.55;
+      color: var(--text);
+    }
   </style>
 </head>
 <body>
@@ -230,12 +278,14 @@
         <span id="statusText">確認中…</span>
       </button>
     </div>
-    <div class="row">
-      <select class="top-select" id="ckptSelect">
+    <div class="row" style="flex-wrap:wrap;">
+      <select class="top-select" id="ckptSelect" title="本体モデル (Checkpoint)">
         <option value="">画像モデル読込中…</option>
       </select>
       <button class="btn" id="reloadBtn">再読込</button>
       <button class="btn" id="modelsFolderBtn">モデルフォルダ</button>
+      <button class="btn" id="lorasFolderBtn">LoRAフォルダ</button>
+      <button class="btn" id="guideBtn">❓ ガイド</button>
       <button class="btn" id="settingsBtn">⚙ 設定</button>
     </div>
   </header>
@@ -246,7 +296,7 @@
         <div class="msg ai">
           ようこそ <b>Local Canvas Studio (LCS)</b> へ。<br>
           日本語で「夕方の湖畔に止まる白いSUV」「16:9でアニメ調の夜景」のように話すだけで画像を作れます。<br>
-          <div class="meta">※上の「準備待ち / 準備OK」ランプからOllama・ComfyUIの導入やLLMのダウンロードができます。</div>
+          <div class="meta">※モデルやLoRAの違いがわからないときは右上の「❓ ガイド」からいつでも確認できます。</div>
         </div>
       </div>
 
@@ -258,6 +308,14 @@
             <option value="photo">画風: 写真調</option>
             <option value="anime">画風: アニメ調</option>
           </select>
+          <select class="top-select" id="loraSelect" style="max-width:200px;" title="追加パーツ (LoRA)">
+            <option value="">LoRA: なし</option>
+          </select>
+          <div class="lora-strength-wrap disabled" id="loraStrengthWrap">
+            <span>強さ</span>
+            <input type="range" id="loraStrength" min="0" max="1.5" step="0.05" value="0.80" disabled>
+            <span id="loraStrengthVal">0.80</span>
+          </div>
           <span class="meta" id="genState"></span>
         </div>
         <div class="composer-input-row">
@@ -299,6 +357,89 @@
     </div>
   </div>
 
+  <!-- モデル・用語ガイドモーダル -->
+  <div class="modal-bg" id="guideModal">
+    <div class="modal wide">
+      <h2>モデル・用語ガイド（Civitai などで迷ったとき用）</h2>
+
+      <h3>1. Checkpoint と LoRA の違い（まずこれだけ覚えればOK）</h3>
+      <table class="guide-table">
+        <thead>
+          <tr>
+            <th>種類</th>
+            <th>役割（例え）</th>
+            <th>サイズ目安</th>
+            <th>入れる場所・ポイント</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><b>Checkpoint</b><br>（チェックポイント）</td>
+            <td><b>絵を描く「本体・絵師」</b></td>
+            <td><b>2 GB 〜 6.5 GB</b></td>
+            <td><b>「モデルフォルダ」</b>へ。これがないと1枚も描けない。写真調・アニメ調のベースが決まる。</td>
+          </tr>
+          <tr>
+            <td><b>LoRA</b><br>（ローラ）</td>
+            <td><b>画風・キャラ・服を足す「DLC」</b></td>
+            <td><b>20 MB 〜 300 MB</b></td>
+            <td><b>「LoRAフォルダ」</b>へ。単体では動かず、必ず本体（Checkpoint）と組み合わせて使う。強さは 0.6〜1.0 が目安。</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <div class="guide-note">
+        <b>⚠️ 互換性（Base Model）に注意：</b><br>
+        Checkpoint には <b>SD1.5 / SDXL / Illustrious / Pony / FLUX</b> などの世代（規格）があります。<br>
+        PS5のソフトがSwitchで動かないのと同じで、<b>Illustrious 用の LoRA は Illustrious 系の Checkpoint と組み合わせる</b>必要があります（Civitai ページ右側の <b>Base Model</b> を確認）。
+      </div>
+
+      <h3>2. Civitai で見かけるその他のファイル一覧</h3>
+      <table class="guide-table">
+        <thead>
+          <tr>
+            <th>名前</th>
+            <th>役割</th>
+            <th>最初に必要？</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><b>VAE</b></td>
+            <td>色味や鮮やかさを仕上げる「現像フィルター」。</td>
+            <td>ほぼ不要（最近のCheckpointに内蔵済み）</td>
+          </tr>
+          <tr>
+            <td><b>ControlNet</b></td>
+            <td>棒人間や線画からポーズ・構図を固定する補助パーツ。</td>
+            <td>不要（上級向け）</td>
+          </tr>
+          <tr>
+            <td><b>Embedding</b><br>(Textual Inversion)</td>
+            <td>品質改善などの長い呪文を1語にまとめた軽量ファイル（数KB〜数MB）。</td>
+            <td>不要</td>
+          </tr>
+          <tr>
+            <td><b>Upscaler</b></td>
+            <td>完成した画像を綺麗に2倍・4倍へ拡大する仕上げモデル。</td>
+            <td>不要</td>
+          </tr>
+          <tr>
+            <td><b>CLIP / Text Encoder</b></td>
+            <td>文章（プロンプト）を理解する頭脳パーツ。FLUX等の別売り型で使用。</td>
+            <td>不要（通常Checkpointは全部入り）</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <div class="row" style="justify-content:flex-end;">
+        <button class="btn" id="guideOpenModelsBtn">モデルフォルダを開く</button>
+        <button class="btn" id="guideOpenLorasBtn">LoRAフォルダを開く</button>
+        <button class="btn btn-primary" onclick="closeModal('guideModal')">閉じる</button>
+      </div>
+    </div>
+  </div>
+
   <!-- セットアップモーダル -->
   <div class="modal-bg" id="setupModal">
     <div class="modal">
@@ -308,6 +449,7 @@
         <button class="btn btn-primary" id="installOllamaBtn">Ollamaを自動導入</button>
         <button class="btn btn-primary" id="installComfyBtn">ComfyUIを自動導入</button>
         <button class="btn" id="openModelsInSetupBtn">モデルフォルダを開く</button>
+        <button class="btn" id="openLorasInSetupBtn">LoRAフォルダを開く</button>
         <button class="btn" id="restartEnginesBtn">エンジン再起動</button>
       </div>
       <hr style="border-color:var(--border);">
@@ -361,7 +503,7 @@
           <input type="checkbox" id="cfgShowEng">
           裏で作った英語プロンプトをチャットに表示する
         </label>
-        <div class="meta">新しい画像モデル(.safetensors)は「モデルフォルダ」に入れるだけで一覧に自動反映されます。</div>
+        <div class="meta">本体モデル(Checkpoint)は「モデルフォルダ」、追加パーツ(LoRA)は「LoRAフォルダ」に入れるだけで一覧に反映されます。</div>
       </div>
       <div class="tab-pane" id="tab3">
         <label>Ollama の宛先（通常は変更不要・LCS専用）
@@ -383,6 +525,8 @@
     let appConfig = {};
     let appInitialized = false;
     let isRefreshing = false;
+    let lastCkptJson = "";
+    let lastLoraJson = "";
 
     const $ = (id) => document.getElementById(id);
     const openModal = (id) => $(id).classList.add("open");
@@ -403,6 +547,13 @@
       setSize(parseInt($("sizeH").value || 1024, 10), parseInt($("sizeW").value || 1024, 10));
     }
 
+    function syncLoraStrengthUI() {
+      const hasLora = !!$("loraSelect").value;
+      $("loraStrength").disabled = !hasLora;
+      $("loraStrengthWrap").className = "lora-strength-wrap" + (hasLora ? "" : " disabled");
+      $("loraStrengthVal").textContent = parseFloat($("loraStrength").value).toFixed(2);
+    }
+
     function addMsg(role, html) {
       const div = document.createElement("div");
       div.className = `msg ${role}`;
@@ -421,28 +572,57 @@
         $("statusDot").className = "dot" + (ok ? " ok" : "");
         $("statusText").textContent = ok ? "準備OK" : "準備待ち";
 
-        const sel = $("ckptSelect");
-        const prev = sel.value;
-        sel.innerHTML = "";
-        if (st.comfy.models && st.comfy.models.length) {
-          st.comfy.models.forEach((m) => {
+        // 本体モデル一覧（変更があるときだけ書き換えて選択中メニューを壊さない）
+        const models = st.comfy.models || [];
+        const ckptJson = JSON.stringify(models);
+        if (ckptJson !== lastCkptJson) {
+          lastCkptJson = ckptJson;
+          const sel = $("ckptSelect");
+          const prev = sel.value;
+          sel.innerHTML = "";
+          if (models.length) {
+            models.forEach((m) => {
+              const opt = document.createElement("option");
+              opt.value = m.name;
+              opt.textContent = `[${m.family}] ${m.name}`;
+              sel.appendChild(opt);
+            });
+            if (prev && models.some((m) => m.name === prev)) sel.value = prev;
+          } else {
             const opt = document.createElement("option");
-            opt.value = m.name;
-            opt.textContent = `[${m.family}] ${m.name}`;
+            opt.value = "";
+            opt.textContent = "本体モデルなし（フォルダへ配置）";
             sel.appendChild(opt);
+          }
+        }
+
+        // LoRA一覧
+        const loras = st.comfy.loras || [];
+        const loraJson = JSON.stringify(loras);
+        if (loraJson !== lastLoraJson) {
+          lastLoraJson = loraJson;
+          const lsel = $("loraSelect");
+          const prevLora = lsel.value;
+          lsel.innerHTML = "";
+          const noneOpt = document.createElement("option");
+          noneOpt.value = "";
+          noneOpt.textContent = loras.length ? "LoRA: なし" : "LoRA: なし（フォルダ空）";
+          lsel.appendChild(noneOpt);
+          loras.forEach((name) => {
+            const opt = document.createElement("option");
+            opt.value = name;
+            opt.textContent = `LoRA: ${name}`;
+            lsel.appendChild(opt);
           });
-          if (prev) sel.value = prev;
-        } else {
-          const opt = document.createElement("option");
-          opt.value = "";
-          opt.textContent = "モデルなし（フォルダへ配置）";
-          sel.appendChild(opt);
+          if (prevLora && loras.includes(prevLora)) lsel.value = prevLora;
+          syncLoraStrengthUI();
         }
 
         $("setupStatusDetail").innerHTML =
           `Ollama: ${st.ollama.ok ? "稼働中 (" + (st.selected_llm || "LLM未取得") + ")" : (st.ollama_installed ? "停止中" : "未導入")}<br>` +
           `ComfyUI: ${st.comfy.ok ? "稼働中 (" + st.comfy.gpu + " / " + st.comfy.vram_gb + "GB)" : (st.comfy_installed ? "停止中" : "未導入（「ComfyUIを自動導入」を押してください）")}<br>` +
-          `取得済みLLM: ${(st.ollama.models || []).join(", ") || "なし"}`;
+          `取得済みLLM: ${(st.ollama.models || []).join(", ") || "なし"}<br>` +
+          `本体モデル: ${models.length}件 / LoRA: ${loras.length}件`;
 
         if (st.setup) {
           $("setupBar").style.width = `${st.setup.progress || 0}%`;
@@ -463,6 +643,8 @@
         appConfig = await window.pywebview.api.get_config();
         setSize(appConfig.default_width || 1024, appConfig.default_height || 1024);
         $("styleSelect").value = appConfig.style_mode || "auto";
+        $("loraStrength").value = (appConfig.lora_strength ?? 0.8).toFixed(2);
+        syncLoraStrengthUI();
         $("cfgMemoryMode").value = appConfig.memory_mode || "handoff";
         $("cfgOllamaModel").value = appConfig.ollama_model || "";
         $("cfgShowEng").checked = !!appConfig.show_english_prompt;
@@ -522,19 +704,24 @@
       }, 500);
 
       try {
+        const selectedLora = $("loraSelect").value;
+        const loraVal = parseFloat($("loraStrength").value || "0.8");
         const res = await window.pywebview.api.generate(
           text,
           currentW,
           currentH,
           $("ckptSelect").value,
-          $("styleSelect").value
+          $("styleSelect").value,
+          selectedLora,
+          loraVal
         );
         if (!res.ok) {
           bubble.innerHTML = `エラー: ${res.error}`;
         } else {
+          const loraInfo = res.lora ? ` / LoRA: ${res.lora} (${Number(res.lora_strength).toFixed(2)})` : "";
           const engHtml = appConfig.show_english_prompt ? `<div class="meta">${res.english_prompt}</div>` : "";
           bubble.innerHTML =
-            `生成しました（${res.width}×${res.height} / ${res.checkpoint}）${engHtml}` +
+            `生成しました（${res.width}×${res.height} / ${res.checkpoint}${loraInfo}）${engHtml}` +
             `<img src="${res.image_data_url}" onclick="showPreview('${res.image_data_url}')">`;
           showPreview(res.image_data_url);
         }
@@ -552,10 +739,17 @@
     }
 
     $("statusBtn").onclick = () => { refreshStatus(); openModal("setupModal"); };
-    $("reloadBtn").onclick = refreshStatus;
+    $("reloadBtn").onclick = () => { lastCkptJson = ""; lastLoraJson = ""; refreshStatus(); };
     $("modelsFolderBtn").onclick = () => window.pywebview && window.pywebview.api.open_folder("models");
+    $("lorasFolderBtn").onclick = () => window.pywebview && window.pywebview.api.open_folder("loras");
     $("outputsFolderBtn").onclick = () => window.pywebview && window.pywebview.api.open_folder("outputs");
     $("openModelsInSetupBtn").onclick = () => window.pywebview && window.pywebview.api.open_folder("models");
+    $("openLorasInSetupBtn").onclick = () => window.pywebview && window.pywebview.api.open_folder("loras");
+    $("guideOpenModelsBtn").onclick = () => window.pywebview && window.pywebview.api.open_folder("models");
+    $("guideOpenLorasBtn").onclick = () => window.pywebview && window.pywebview.api.open_folder("loras");
+    $("guideBtn").onclick = () => openModal("guideModal");
+    $("loraSelect").onchange = syncLoraStrengthUI;
+    $("loraStrength").oninput = syncLoraStrengthUI;
     $("sizeChipBtn").onclick = () => openModal("sizeModal");
     $("applySizeBtn").onclick = () => {
       setSize(parseInt($("sizeW").value || 1024, 10), parseInt($("sizeH").value || 1024, 10));
@@ -572,6 +766,7 @@
         default_width: currentW,
         default_height: currentH,
         style_mode: $("styleSelect").value,
+        lora_strength: parseFloat($("loraStrength").value || "0.8"),
       };
       await window.pywebview.api.update_config(next);
       appConfig = { ...appConfig, ...next };
