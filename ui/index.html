@@ -64,8 +64,8 @@
     .btn-primary { background: var(--accent); border-color: var(--accent); font-weight: 600; }
     .btn-primary:hover { background: var(--accent-hover); }
     .btn-warn { background: rgba(245, 158, 11, 0.18); border-color: rgba(245, 158, 11, 0.55); color: #fcd34d; font-weight: 600; }
+    .btn-active { background: rgba(79, 140, 255, 0.25); border-color: var(--accent); color: #bfd6ff; }
 
-    /* 作画タグ（Gemini風のトグルチップ） */
     .draw-toggle {
       display: inline-flex;
       align-items: center;
@@ -154,6 +154,7 @@
     .msg.user { align-self: flex-end; background: #264886; }
     .msg.ai { align-self: flex-start; background: var(--panel); border: 1px solid var(--border); }
     .msg img { display: block; max-width: 100%; border-radius: 10px; margin-top: 8px; cursor: pointer; }
+    .msg img.user-thumb { max-height: 160px; border: 1px solid rgba(255,255,255,0.2); }
     .msg-tag {
       display: inline-block;
       font-size: 10.5px;
@@ -205,11 +206,7 @@
       white-space: pre-wrap;
     }
     .diag-label { font-size: 11px; font-weight: 700; color: #9ec0ff; margin-bottom: 3px; display: block; }
-    .diag-raw {
-      font-size: 11px;
-      color: var(--muted);
-      margin-top: 4px;
-    }
+    .diag-raw { font-size: 11px; color: var(--muted); margin-top: 4px; }
     .diag-raw summary { cursor: pointer; }
     .diag-raw pre {
       margin-top: 6px;
@@ -222,41 +219,61 @@
       font-size: 11px;
     }
 
-    .gauge-box {
-      min-width: 300px;
-      display: flex;
-      flex-direction: column;
-      gap: 10px;
-    }
+    .gauge-box { min-width: 300px; display: flex; flex-direction: column; gap: 10px; }
     .gauge-item { display: flex; flex-direction: column; gap: 4px; }
-    .gauge-head {
-      display: flex;
-      justify-content: space-between;
-      font-size: 12px;
-      color: var(--text);
-    }
-    .gauge-track {
-      height: 8px;
-      background: var(--panel-2);
-      border-radius: 999px;
-      overflow: hidden;
-    }
-    .gauge-fill {
-      height: 100%;
-      width: 0%;
-      background: var(--accent);
-      transition: width 0.25s ease;
-    }
+    .gauge-head { display: flex; justify-content: space-between; font-size: 12px; color: var(--text); }
+    .gauge-track { height: 8px; background: var(--panel-2); border-radius: 999px; overflow: hidden; }
+    .gauge-fill { height: 100%; width: 0%; background: var(--accent); transition: width 0.25s ease; }
     .gauge-fill.done { background: var(--ok); }
 
     .composer {
-      padding: 12px 14px;
+      padding: 10px 14px 12px;
       background: var(--panel);
       border-top: 1px solid var(--border);
       display: flex;
       flex-direction: column;
       gap: 8px;
     }
+    .attach-bar {
+      display: none;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      padding: 8px 10px;
+      background: var(--panel-2);
+      border: 1px solid rgba(79, 140, 255, 0.45);
+      border-radius: 10px;
+      font-size: 12px;
+    }
+    .attach-bar.show { display: flex; }
+    .attach-bar img {
+      width: 48px;
+      height: 48px;
+      object-fit: cover;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+    }
+    .mask-badge {
+      font-size: 11px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: rgba(239, 68, 68, 0.22);
+      color: #fca5a5;
+      border: 1px solid rgba(239, 68, 68, 0.45);
+    }
+    .slider-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      color: var(--muted);
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 4px 8px;
+    }
+    .slider-pill input[type="range"] { width: 84px; accent-color: var(--accent); }
+
     .composer-tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
     .draw-only-tools { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; transition: opacity 0.15s; }
     .draw-only-tools.dim { opacity: 0.45; }
@@ -271,7 +288,7 @@
       border-radius: 8px;
       padding: 4px 8px;
     }
-    .lora-strength-wrap input[type="range"] { width: 82px; accent-color: var(--accent); }
+    .lora-strength-wrap input[type="range"] { width: 80px; accent-color: var(--accent); }
     .lora-strength-wrap.disabled { opacity: 0.45; }
     .composer-input-row { display: flex; gap: 8px; }
     .composer-input-row textarea {
@@ -314,7 +331,7 @@
     .modal-bg {
       position: fixed;
       inset: 0;
-      background: rgba(0, 0, 0, 0.65);
+      background: rgba(0, 0, 0, 0.72);
       display: none;
       place-items: center;
       z-index: 50;
@@ -330,10 +347,11 @@
       display: flex;
       flex-direction: column;
       gap: 14px;
-      max-height: 88vh;
+      max-height: 90vh;
       overflow-y: auto;
     }
-    .modal.wide { width: min(740px, 100%); }
+    .modal.wide { width: min(760px, 100%); }
+    .modal.xl { width: min(900px, 96vw); }
     .modal h2 { font-size: 16px; }
     .modal h3 { font-size: 13.5px; color: #9ec0ff; margin-top: 4px; }
     .tabs { display: flex; gap: 6px; border-bottom: 1px solid var(--border); padding-bottom: 8px; }
@@ -347,32 +365,49 @@
       padding: 7px 9px;
       font-size: 13px;
     }
-    .progress-wrap {
-      height: 8px;
-      background: var(--panel-2);
-      border-radius: 999px;
-      overflow: hidden;
-    }
+    .progress-wrap { height: 8px; background: var(--panel-2); border-radius: 999px; overflow: hidden; }
     .progress-bar { height: 100%; width: 0%; background: var(--accent); transition: width 0.25s; }
 
-    .guide-table {
-      width: 100%;
-      border-collapse: collapse;
-      font-size: 12.5px;
-      line-height: 1.5;
-    }
-    .guide-table th, .guide-table td {
+    /* インペイントキャンバス */
+    .inpaint-stage {
+      position: relative;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      background: #0b0d12;
       border: 1px solid var(--border);
-      padding: 8px 10px;
-      text-align: left;
-      vertical-align: top;
+      border-radius: 10px;
+      padding: 10px;
+      max-height: 60vh;
+      overflow: auto;
     }
-    .guide-table th {
-      background: var(--panel-2);
-      color: #c9d8f5;
-      font-weight: 600;
-      white-space: nowrap;
+    .canvas-stack {
+      position: relative;
+      display: inline-block;
+      line-height: 0;
+      user-select: none;
+      touch-action: none;
     }
+    .canvas-stack canvas {
+      display: block;
+      max-width: 100%;
+      max-height: 56vh;
+      width: auto;
+      height: auto;
+      border-radius: 6px;
+    }
+    #inpaintMaskCanvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      cursor: crosshair;
+      opacity: 0.6;
+    }
+
+    .guide-table { width: 100%; border-collapse: collapse; font-size: 12.5px; line-height: 1.5; }
+    .guide-table th, .guide-table td { border: 1px solid var(--border); padding: 8px 10px; text-align: left; vertical-align: top; }
+    .guide-table th { background: var(--panel-2); color: #c9d8f5; font-weight: 600; white-space: nowrap; }
     .guide-note {
       background: rgba(79, 140, 255, 0.1);
       border: 1px solid rgba(79, 140, 255, 0.35);
@@ -399,7 +434,7 @@
         <option value="">画像モデル読込中…</option>
       </select>
       <button class="btn btn-primary" id="addModelBtn">＋ モデル追加</button>
-      <button class="btn" id="newChatBtn">＋ 新しい会話</button>
+      <button class="btn" id="newChatBtn" title="会話の記憶をリセット">＋ 新しい会話 (<span id="histCount">0</span>/20)</button>
       <button class="btn" id="reloadBtn">再読込</button>
       <button class="btn" id="modelsFolderBtn">モデルフォルダ</button>
       <button class="btn" id="lorasFolderBtn">LoRAフォルダ</button>
@@ -415,16 +450,38 @@
       <div class="timeline" id="timeline">
         <div class="msg ai">
           ようこそ <b>Local Canvas Studio (LCS)</b> へ。<br>
-          ・そのまま話しかけると <b>通常チャット（構図・衣装・雰囲気の相談）</b> ができます。<br>
-          ・絵を描きたいときは入力欄の上の <b>「🎨 画像を作成」</b> を ON にして送信してください（相談の続きから「これで描いて！」も通じます）。
-          <div class="meta">※思考の深さ（低 / 標準 / 高 / 無制限）も下のメニューからいつでも切り替えられます。</div>
+          ・そのまま話しかけると <b>通常チャット（構図相談・添付画像のアドバイス）</b> ができます。<br>
+          ・描きたいときは <b>「🎨 画像を作成」</b> を ON にして送信してください。<br>
+          ・<b>「📎 画像添付」</b>（または <code>Ctrl+V</code> 貼り付け）や、生成画像の下の <b>「✏️ 全体を修正」「🖌️ 部分だけ直す」</b> から画像改変・部分修正ができます。
+          <div class="meta">※表現規制が緩いLLM（abliterated版）は左上のランプ画面からワンクリックで取得できます。</div>
         </div>
       </div>
 
       <div class="composer">
+        <!-- 添付画像＆修正コントロールバー -->
+        <div class="attach-bar" id="attachBar">
+          <img id="attachThumb" src="" alt="添付画像" />
+          <div style="display:flex; flex-direction:column; gap:3px;">
+            <div class="row">
+              <strong id="attachName">元画像</strong>
+              <span class="mask-badge" id="maskBadge" style="display:none;">🖌️ 部分マスク適用中</span>
+            </div>
+            <span class="meta" style="margin:0;" id="attachHint">作画ONで画像改変、作画OFFで画像についての相談ができます</span>
+          </div>
+          <div class="slider-pill" title="小さいほど元画像に近く、大きいほど大きく変化します">
+            <span>変化の強さ</span>
+            <input type="range" id="denoiseSlider" min="0.15" max="0.95" step="0.05" value="0.60">
+            <span id="denoiseVal">0.60</span>
+          </div>
+          <button class="btn btn-primary" id="openInpaintBtn">🖌️ 部分塗り(インペイント)</button>
+          <button class="btn" id="clearMaskBtn" style="display:none;">マスク解除</button>
+          <button class="btn" id="clearAttachBtn">× 画像を外す</button>
+        </div>
+
         <div class="composer-tools">
           <button class="draw-toggle" id="drawToggleBtn" title="ONにすると画像生成モードになります">🎨 画像を作成</button>
-          <select class="top-select" id="thinkLevelSelect" style="max-width:155px;" title="LLMの思考モード・トークン上限">
+          <button class="btn" id="attachImgBtn" title="手元の写真やイラストを添付（Ctrl+V貼り付けも可）">📎 画像添付</button>
+          <select class="top-select" id="thinkLevelSelect" style="max-width:150px;" title="LLMの思考モード・トークン上限">
             <option value="low">思考: 低（高速）</option>
             <option value="medium" selected>思考: 標準</option>
             <option value="high">思考: 高（じっくり）</option>
@@ -432,12 +489,12 @@
           </select>
           <div class="draw-only-tools dim" id="drawOnlyTools">
             <button class="btn" id="sizeChipBtn">サイズ: <span id="sizeLabel">1024×1024</span></button>
-            <select class="top-select" id="styleSelect" style="max-width:125px;">
+            <select class="top-select" id="styleSelect" style="max-width:120px;">
               <option value="auto">画風: おまかせ</option>
               <option value="photo">画風: 写真調</option>
               <option value="anime">画風: アニメ調</option>
             </select>
-            <select class="top-select" id="loraSelect" style="max-width:210px;" title="追加パーツ (LoRA)">
+            <select class="top-select" id="loraSelect" style="max-width:200px;" title="追加パーツ (LoRA)">
               <option value="">LoRA: なし</option>
             </select>
             <div class="lora-strength-wrap disabled" id="loraStrengthWrap">
@@ -464,6 +521,37 @@
     </aside>
   </div>
 
+  <!-- 部分修正（インペイント）モーダル -->
+  <div class="modal-bg" id="inpaintModal">
+    <div class="modal xl">
+      <h2>🖌️ 部分修正（インペイント）— 変えたい場所を赤く塗ってください</h2>
+      <div class="row" style="flex-wrap:wrap; justify-content:space-between;">
+        <div class="row" style="flex-wrap:wrap;">
+          <button class="btn btn-active" id="toolBrushBtn">🖌️ 塗る</button>
+          <button class="btn" id="toolEraserBtn">🧽 消す</button>
+          <div class="slider-pill">
+            <span>ブラシ太さ</span>
+            <input type="range" id="brushSizeSlider" min="8" max="140" step="2" value="44">
+            <span id="brushSizeVal">44px</span>
+          </div>
+          <button class="btn" id="undoMaskBtn">↶ 1つ戻す</button>
+          <button class="btn" id="resetMaskBtn">全消去</button>
+        </div>
+        <div class="meta" style="margin:0;">※赤く塗った範囲だけ描き直され、それ以外は元のまま残ります。</div>
+      </div>
+      <div class="inpaint-stage">
+        <div class="canvas-stack">
+          <canvas id="inpaintBgCanvas"></canvas>
+          <canvas id="inpaintMaskCanvas"></canvas>
+        </div>
+      </div>
+      <div class="row" style="justify-content:flex-end;">
+        <button class="btn" onclick="closeModal('inpaintModal')">キャンセル</button>
+        <button class="btn btn-primary" id="applyMaskBtn">この範囲で適用する</button>
+      </div>
+    </div>
+  </div>
+
   <!-- サイズ設定モーダル -->
   <div class="modal-bg" id="sizeModal">
     <div class="modal" style="width:min(380px,100%);">
@@ -480,7 +568,7 @@
         <button class="btn" style="margin-top:16px;" onclick="swapSize()">⇄</button>
         <label style="flex:1;">高さ (px)<input type="number" id="sizeH" value="1024" min="256" max="2048" step="8"></label>
       </div>
-      <div class="meta">※モデルに合わせて8または16の倍数へ自動調整します。</div>
+      <div class="meta">※画像改変(img2img)・部分修正時は元画像の比率に合わせて自動調整されます。</div>
       <div class="row" style="justify-content:flex-end;">
         <button class="btn btn-primary" id="applySizeBtn">適用</button>
       </div>
@@ -527,43 +615,28 @@
       <div class="guide-note">
         <b>⚠️ 互換性（Base Model）に注意：</b><br>
         Checkpoint には <b>SD1.5 / SDXL (Illustrious・Pony含む) / FLUX / Krea 2</b> などの世代があります。<br>
-        PS5のソフトがSwitchで動かないのと同じで、<b>Illustrious 用の LoRA は SDXL / Illustrious 系の本体と組み合わせる</b>必要があります。
+        <b>Illustrious 用の LoRA は SDXL / Illustrious 系の本体と組み合わせる</b>必要があります。
       </div>
 
-      <h3>2. その他のファイル一覧</h3>
+      <h3>2. 画像修正の使い分け</h3>
       <table class="guide-table">
         <thead>
           <tr>
-            <th>名前</th>
-            <th>役割</th>
-            <th>最初に自分で必要？</th>
+            <th>機能</th>
+            <th>向いている用途</th>
+            <th>変化の強さの目安</th>
           </tr>
         </thead>
         <tbody>
           <tr>
-            <td><b>VAE</b></td>
-            <td>色味や鮮やかさを仕上げる「現像フィルター」。</td>
-            <td>通常不要（分離型はLCSが自動取得）</td>
+            <td><b>✏️ 全体改変 (img2img)</b></td>
+            <td>写真をアニメ化、昼→夜へ雰囲気変更、全体のタッチ調整</td>
+            <td>少し変える: <b>0.35〜0.50</b><br>大きく改変: <b>0.60〜0.80</b></td>
           </tr>
           <tr>
-            <td><b>CLIP / Text Encoder</b></td>
-            <td>文章（プロンプト）を理解する頭脳パーツ。</td>
-            <td>通常不要（分離型はLCSが自動取得）</td>
-          </tr>
-          <tr>
-            <td><b>ControlNet</b></td>
-            <td>棒人間や線画からポーズ・構図を固定する補助パーツ。</td>
-            <td>不要（上級向け）</td>
-          </tr>
-          <tr>
-            <td><b>Embedding</b></td>
-            <td>品質改善などの長い呪文を1語にまとめた軽量ファイル（数KB〜数MB）。</td>
-            <td>不要</td>
-          </tr>
-          <tr>
-            <td><b>Upscaler</b></td>
-            <td>完成した画像を綺麗に2倍・4倍へ拡大する仕上げモデル。</td>
-            <td>不要</td>
+            <td><b>🖌️ 部分修正 (インペイント)</b></td>
+            <td>髪色・表情・服装・小物だけピンポイントで描き直し</td>
+            <td>しっかり描き直す: <b>0.70〜0.88</b></td>
           </tr>
         </tbody>
       </table>
@@ -592,16 +665,18 @@
       <label>対話用LLMをダウンロード（ソフト内から取得）
         <div class="row">
           <select id="llmPreset" style="flex:1;">
-            <option value="gemma4:e4b" selected>gemma4:e4b（軽量・高速・おすすめ）</option>
-            <option value="gemma4:12b">gemma4:12b（標準・12〜16GB向け）</option>
-            <option value="gemma4:31b">gemma4:31b（高性能・32GB以上向け）</option>
+            <option value="huihui_ai/gemma-4-abliterated:e4b" selected>gemma-4-abliterated:e4b（規制解除・軽量・画像認識あり）</option>
+            <option value="huihui_ai/gemma-4-abliterated:12b">gemma-4-abliterated:12b（規制解除・高表現・画像認識あり）</option>
+            <option value="huihui_ai/qwen3.5-abliterated:9b">qwen3.5-abliterated:9b（規制解除・日本語強・画像認識あり）</option>
+            <option value="gemma4:e4b">gemma4:e4b（公式標準・軽量・画像認識あり）</option>
+            <option value="gemma4:12b">gemma4:12b（公式標準・12〜16GB向け）</option>
           </select>
           <button class="btn btn-primary" id="pullLlmBtn">取得</button>
         </div>
       </label>
       <label>または任意のモデル名を入力して取得
         <div class="row">
-          <input type="text" id="llmCustom" placeholder="例: qwen3.5:9b" style="flex:1;">
+          <input type="text" id="llmCustom" placeholder="例: huihui_ai/gemma-4-abliterated:12b" style="flex:1;">
           <button class="btn" id="pullCustomBtn">取得</button>
         </div>
       </label>
@@ -630,6 +705,11 @@
             <option value="hybrid">混合・自動オフロード任せ</option>
           </select>
         </label>
+        <label>使用する対話用LLM（導入済みから選択）
+          <select id="cfgOllamaModelSelect">
+            <option value="">自動選択（規制解除版・軽量モデル優先）</option>
+          </select>
+        </label>
         <label>デフォルトの思考モード
           <select id="cfgThinkLevel">
             <option value="low">低（高速・思考OFF / 最大512トークン）</option>
@@ -637,9 +717,6 @@
             <option value="high">高（じっくり・思考ON / 最大4096トークン）</option>
             <option value="unlimited">無制限（思考ON / トークン上限なし）</option>
           </select>
-        </label>
-        <label>対話用LLM（空なら軽量モデル優先で自動選択）
-          <input type="text" id="cfgOllamaModel" placeholder="例: gemma4:e4b">
         </label>
       </div>
       <div class="tab-pane" id="tab2">
@@ -674,6 +751,19 @@
     let lastLoraJson = "";
     let latestModels = [];
     let latestLoras = [];
+    let latestOllamaModels = [];
+
+    // 生成・添付画像ストア（DOMに巨大Base64を埋め込まないためインデックス参照）
+    const imageStore = [];
+    let attachedImageUrl = "";
+    let attachedImageName = "";
+    let attachedMaskUrl = "";
+
+    // インペイント描画用状態
+    let paintTool = "brush";
+    let isDrawingMask = false;
+    let lastPt = null;
+    let maskUndoStack = [];
 
     const $ = (id) => document.getElementById(id);
     const openModal = (id) => $(id).classList.add("open");
@@ -697,16 +787,193 @@
         btn.textContent = "🎨 画像を作成 ON";
         tools.className = "draw-only-tools";
         input.className = "draw-mode";
-        input.placeholder = "描きたい画像の指示（相談した内容なら「この案で描いて！」でもOK）";
-        sendBtn.textContent = "🎨 生成";
+        if (attachedImageUrl) {
+          input.placeholder = attachedMaskUrl
+            ? "赤く塗った部分をどう変える？（例：赤いマフラーにして、笑顔にして）"
+            : "添付画像をどう改変する？（例：アニメ調にして、背景を夜の街にして）";
+        } else {
+          input.placeholder = "描きたい画像の指示（相談した内容なら「この案で描いて！」でもOK）";
+        }
+        sendBtn.textContent = attachedMaskUrl ? "🖌️ 部分修正" : (attachedImageUrl ? "✏️ 画像改変" : "🎨 生成");
       } else {
         btn.className = "draw-toggle";
         btn.textContent = "🎨 画像を作成";
         tools.className = "draw-only-tools dim";
         input.className = "";
-        input.placeholder = "構図や雰囲気の相談、雑談など何でもどうぞ（描くときは「🎨 画像を作成」をON）";
+        input.placeholder = attachedImageUrl
+          ? "添付画像について相談できます（改変したいときは「🎨 画像を作成」をON）"
+          : "構図や雰囲気の相談、雑談など何でもどうぞ（描くときは「🎨 画像を作成」をON）";
         sendBtn.textContent = "送信";
       }
+    }
+
+    function setAttachedImage(dataUrl, name, openInpaintAfter = false) {
+      attachedImageUrl = dataUrl || "";
+      attachedImageName = name || "添付画像";
+      attachedMaskUrl = "";
+      syncAttachUI();
+      if (attachedImageUrl && openInpaintAfter) {
+        setDrawMode(true);
+        openInpaintEditor();
+      }
+    }
+
+    function clearAttachment() {
+      attachedImageUrl = "";
+      attachedImageName = "";
+      attachedMaskUrl = "";
+      syncAttachUI();
+    }
+
+    function syncAttachUI() {
+      const bar = $("attachBar");
+      if (!attachedImageUrl) {
+        bar.className = "attach-bar";
+        setDrawMode(drawMode);
+        return;
+      }
+      bar.className = "attach-bar show";
+      $("attachThumb").src = attachedImageUrl;
+      $("attachName").textContent = attachedImageName;
+      $("maskBadge").style.display = attachedMaskUrl ? "inline-block" : "none";
+      $("clearMaskBtn").style.display = attachedMaskUrl ? "inline-block" : "none";
+      $("attachHint").textContent = attachedMaskUrl
+        ? "赤く塗った範囲だけ描き直します（推奨の強さ: 0.70〜0.88）"
+        : "作画ONで画像改変、作画OFFで画像についての相談ができます";
+      $("denoiseVal").textContent = parseFloat($("denoiseSlider").value).toFixed(2);
+      setDrawMode(drawMode);
+    }
+
+    function startEditFromStore(idx, withInpaint) {
+      const url = imageStore[idx];
+      if (!url) return;
+      setDrawMode(true);
+      $("denoiseSlider").value = withInpaint ? "0.78" : "0.55";
+      setAttachedImage(url, `生成画像 #${idx + 1}`, withInpaint);
+      $("promptInput").focus();
+    }
+
+    function showPreviewByIndex(idx) {
+      const url = imageStore[idx];
+      if (url) $("previewBox").innerHTML = `<img src="${url}">`;
+    }
+
+    // ===== インペイント（ブラシ部分塗り）エディタ =====
+    function openInpaintEditor() {
+      if (!attachedImageUrl) return;
+      const bgCanvas = $("inpaintBgCanvas");
+      const maskCanvas = $("inpaintMaskCanvas");
+      const bgCtx = bgCanvas.getContext("2d");
+      const mCtx = maskCanvas.getContext("2d");
+      maskUndoStack = [];
+
+      const img = new Image();
+      img.onload = () => {
+        const maxSide = 960;
+        let w = img.naturalWidth;
+        let h = img.naturalHeight;
+        if (Math.max(w, h) > maxSide) {
+          const s = maxSide / Math.max(w, h);
+          w = Math.round(w * s);
+          h = Math.round(h * s);
+        }
+        bgCanvas.width = w;
+        bgCanvas.height = h;
+        maskCanvas.width = w;
+        maskCanvas.height = h;
+        bgCtx.clearRect(0, 0, w, h);
+        bgCtx.drawImage(img, 0, 0, w, h);
+        mCtx.clearRect(0, 0, w, h);
+
+        // 既存マスクがあれば赤で復元表示
+        if (attachedMaskUrl) {
+          const mImg = new Image();
+          mImg.onload = () => {
+            const tmp = document.createElement("canvas");
+            tmp.width = w; tmp.height = h;
+            const tCtx = tmp.getContext("2d");
+            tCtx.drawImage(mImg, 0, 0, w, h);
+            const src = tCtx.getImageData(0, 0, w, h);
+            const dst = mCtx.createImageData(w, h);
+            for (let i = 0; i < src.data.length; i += 4) {
+              if (src.data[i] > 30) {
+                dst.data[i] = 255;
+                dst.data[i + 1] = 56;
+                dst.data[i + 2] = 76;
+                dst.data[i + 3] = 255;
+              }
+            }
+            mCtx.putImageData(dst, 0, 0);
+          };
+          mImg.src = attachedMaskUrl;
+        }
+        openModal("inpaintModal");
+      };
+      img.src = attachedImageUrl;
+    }
+
+    function getCanvasPoint(e) {
+      const c = $("inpaintMaskCanvas");
+      const rect = c.getBoundingClientRect();
+      return {
+        x: (e.clientX - rect.left) * (c.width / rect.width),
+        y: (e.clientY - rect.top) * (c.height / rect.height),
+      };
+    }
+
+    function pushMaskUndo() {
+      const c = $("inpaintMaskCanvas");
+      const ctx = c.getContext("2d");
+      maskUndoStack.push(ctx.getImageData(0, 0, c.width, c.height));
+      if (maskUndoStack.length > 15) maskUndoStack.shift();
+    }
+
+    function drawMaskStroke(from, to) {
+      const c = $("inpaintMaskCanvas");
+      const ctx = c.getContext("2d");
+      const size = parseInt($("brushSizeSlider").value || "44", 10);
+      ctx.save();
+      ctx.lineCap = "round";
+      ctx.lineJoin = "round";
+      ctx.lineWidth = size;
+      if (paintTool === "eraser") {
+        ctx.globalCompositeOperation = "destination-out";
+        ctx.strokeStyle = "rgba(0,0,0,1)";
+      } else {
+        ctx.globalCompositeOperation = "source-over";
+        ctx.strokeStyle = "rgba(255,56,76,1)";
+      }
+      ctx.beginPath();
+      ctx.moveTo(from.x, from.y);
+      ctx.lineTo(to.x, to.y);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    function exportBinaryMaskDataUrl() {
+      const c = $("inpaintMaskCanvas");
+      const ctx = c.getContext("2d");
+      const src = ctx.getImageData(0, 0, c.width, c.height);
+      let hasPainted = false;
+
+      const out = document.createElement("canvas");
+      out.width = c.width;
+      out.height = c.height;
+      const oCtx = out.getContext("2d");
+      const dst = oCtx.createImageData(c.width, c.height);
+
+      for (let i = 0; i < src.data.length; i += 4) {
+        const painted = src.data[i + 3] > 20;
+        if (painted) hasPainted = true;
+        const v = painted ? 255 : 0;
+        dst.data[i] = v;
+        dst.data[i + 1] = v;
+        dst.data[i + 2] = v;
+        dst.data[i + 3] = 255;
+      }
+      if (!hasPainted) return "";
+      oCtx.putImageData(dst, 0, 0);
+      return out.toDataURL("image/png");
     }
 
     function quickDrawFromChat() {
@@ -800,9 +1067,7 @@
     }
 
     function renderDiagnosisHtml(diag, fallbackError, modelName) {
-      if (!diag) {
-        return `エラー: ${esc(fallbackError)}`;
-      }
+      if (!diag) return `エラー: ${esc(fallbackError)}`;
       const hasMissing = diag.missing_parts && diag.missing_parts.length > 0;
       const dlBtn = hasMissing
         ? `<div class="row" style="margin-top:4px;"><button class="btn btn-primary" onclick="downloadMissingForCurrent('${esc(modelName)}')">不足パーツを自動ダウンロード</button></div>`
@@ -817,6 +1082,23 @@
           `<details class="diag-raw"><summary>技術エラー原文を見る</summary><pre>${esc(diag.raw || fallbackError)}</pre></details>` +
         `</div>`
       );
+    }
+
+    function refreshLlmSelectOptions() {
+      const sel = $("cfgOllamaModelSelect");
+      const currentVal = appConfig.ollama_model || "";
+      sel.innerHTML = `<option value="">自動選択（規制解除版・軽量モデル優先）</option>`;
+      latestOllamaModels.forEach((m) => {
+        const opt = document.createElement("option");
+        opt.value = m;
+        opt.textContent = m;
+        sel.appendChild(opt);
+      });
+      if (currentVal && latestOllamaModels.includes(currentVal)) {
+        sel.value = currentVal;
+      } else {
+        sel.value = "";
+      }
     }
 
     async function runAutoSort() {
@@ -840,6 +1122,10 @@
         const ok = st.ollama.ok && st.comfy.ok;
         $("statusDot").className = "dot" + (ok ? " ok" : "");
         $("statusText").textContent = ok ? "準備OK" : "準備待ち";
+        if (typeof st.history_count === "number") {
+          $("histCount").textContent = st.history_count;
+        }
+        latestOllamaModels = st.ollama.models || [];
 
         const models = st.comfy.models || [];
         latestModels = models;
@@ -891,9 +1177,9 @@
         }
 
         $("setupStatusDetail").innerHTML =
-          `Ollama: ${st.ollama.ok ? "稼働中 (" + esc(st.selected_llm || "LLM未取得") + ")" : (st.ollama_installed ? "停止中" : "未導入")}<br>` +
+          `Ollama: ${st.ollama.ok ? "稼働中 (使用中: " + esc(st.selected_llm || "LLM未取得") + ")" : (st.ollama_installed ? "停止中" : "未導入")}<br>` +
           `ComfyUI: ${st.comfy.ok ? "稼働中 (" + esc(st.comfy.gpu) + " / " + st.comfy.vram_gb + "GB)" : (st.comfy_installed ? "停止中" : "未導入（「ComfyUIを自動導入」を押してください）")}<br>` +
-          `取得済みLLM: ${esc((st.ollama.models || []).join(", ") || "なし")}<br>` +
+          `取得済みLLM: ${esc(latestOllamaModels.join(", ") || "なし")}<br>` +
           `本体モデル: ${models.length}件 / LoRA: ${loras.length}件`;
 
         if (st.setup) {
@@ -920,7 +1206,7 @@
         $("loraStrength").value = (appConfig.lora_strength ?? 0.8).toFixed(2);
         syncLoraStrengthUI();
         $("cfgMemoryMode").value = appConfig.memory_mode || "handoff";
-        $("cfgOllamaModel").value = appConfig.ollama_model || "";
+        refreshLlmSelectOptions();
         $("cfgShowEng").checked = !!appConfig.show_english_prompt;
         $("cfgOllamaUrl").value = appConfig.ollama_url || "http://127.0.0.1:11435";
         $("cfgComfyUrl").value = appConfig.comfy_url || "http://127.0.0.1:8189";
@@ -937,9 +1223,21 @@
 
       const thinkLevel = $("thinkLevelSelect").value;
       const isDrawing = drawMode;
+      const sendImgUrl = attachedImageUrl;
+      const sendMaskUrl = attachedMaskUrl;
+      const sendDenoise = parseFloat($("denoiseSlider").value || "0.60");
 
-      const userTag = isDrawing ? `<div class="msg-tag">🎨 画像を作成</div><br>` : "";
-      addMsg("user", `${userTag}${esc(text)}`);
+      let tagLabel = "";
+      if (isDrawing) {
+        tagLabel = sendMaskUrl
+          ? `🖌️ 部分修正 (強さ ${sendDenoise.toFixed(2)})`
+          : (sendImgUrl ? `✏️ 画像改変 (強さ ${sendDenoise.toFixed(2)})` : "🎨 画像を作成");
+      } else if (sendImgUrl) {
+        tagLabel = "💬 画像付き相談";
+      }
+      const userTag = tagLabel ? `<div class="msg-tag">${esc(tagLabel)}</div><br>` : "";
+      const userThumb = sendImgUrl ? `<img class="user-thumb" src="${sendImgUrl}">` : "";
+      addMsg("user", `${userTag}${esc(text)}${userThumb}`);
 
       const bubble = addMsg(
         "ai",
@@ -992,11 +1290,11 @@
 
       try {
         if (!isDrawing) {
-          // 通常チャット相談モード
-          const res = await window.pywebview.api.chat(text, thinkLevel);
+          const res = await window.pywebview.api.chat(text, thinkLevel, sendImgUrl);
           if (!res.ok) {
             bubble.innerHTML = `エラー: ${esc(res.error)}`;
           } else {
+            if (typeof res.history_count === "number") $("histCount").textContent = res.history_count;
             const thinkHtml = res.thinking
               ? `<details class="prompt-detail"><summary>💭 思考プロセスを見る</summary><p>${esc(res.thinking)}</p></details>`
               : "";
@@ -1008,7 +1306,6 @@
               `</div>`;
           }
         } else {
-          // 作画モード
           const selectedModel = $("ckptSelect").value;
           const selectedLora = $("loraSelect").value;
           const loraVal = parseFloat($("loraStrength").value || "0.8");
@@ -1020,11 +1317,17 @@
             $("styleSelect").value,
             selectedLora,
             loraVal,
-            thinkLevel
+            thinkLevel,
+            sendImgUrl,
+            sendMaskUrl,
+            sendDenoise
           );
           if (!res.ok) {
             bubble.innerHTML = renderDiagnosisHtml(res.diagnosis, res.error, selectedModel);
           } else {
+            if (typeof res.history_count === "number") $("histCount").textContent = res.history_count;
+            const idx = imageStore.push(res.image_data_url) - 1;
+            const modeTag = res.edit_mode === "inpaint" ? "部分修正" : (res.edit_mode === "img2img" ? "画像改変" : "新規生成");
             const loraInfo = res.lora ? ` / LoRA: ${res.lora} (${Number(res.lora_strength).toFixed(2)})` : "";
             const openAttr = appConfig.show_english_prompt ? " open" : "";
             const thinkHtml = res.thinking
@@ -1034,9 +1337,15 @@
               ? `<details class="prompt-detail"${openAttr}><summary>送信した英語プロンプトを見る</summary><p>${esc(res.english_prompt)}</p></details>`
               : "";
             bubble.innerHTML =
-              `生成しました（${res.width}×${res.height} / ${esc(res.checkpoint)}${esc(loraInfo)}）${thinkHtml}${engHtml}` +
-              `<img src="${res.image_data_url}" onclick="showPreview('${res.image_data_url}')">`;
-            showPreview(res.image_data_url);
+              `${modeTag}しました（${res.width}×${res.height} / ${esc(res.checkpoint)}${esc(loraInfo)}）${thinkHtml}${engHtml}` +
+              `<img src="${res.image_data_url}" onclick="showPreviewByIndex(${idx})">` +
+              `<div class="msg-actions">` +
+                `<button class="btn" onclick="startEditFromStore(${idx}, false)">✏️ この画像を全体修正</button>` +
+                `<button class="btn" onclick="startEditFromStore(${idx}, true)">🖌️ 部分だけ直す</button>` +
+              `</div>`;
+            showPreviewByIndex(idx);
+            // 生成成功後はマスクだけ解除して続けて微調整しやすくする（元画像は残すか解除か選べるよう一旦解除）
+            clearAttachment();
           }
         }
       } catch (e) {
@@ -1048,11 +1357,88 @@
       }
     }
 
-    function showPreview(src) {
-      $("previewBox").innerHTML = `<img src="${src}">`;
-    }
-
+    // ===== イベント登録 =====
     $("drawToggleBtn").onclick = () => setDrawMode(!drawMode);
+    $("attachImgBtn").onclick = async () => {
+      if (!window.pywebview) return;
+      const res = await window.pywebview.api.pick_image_file();
+      if (res.ok && !res.cancelled && res.data_url) {
+        setAttachedImage(res.data_url, res.filename, false);
+      } else if (!res.ok) {
+        addMsg("ai", `画像読み込みエラー: ${esc(res.error)}`);
+      }
+    };
+    $("clearAttachBtn").onclick = clearAttachment;
+    $("clearMaskBtn").onclick = () => { attachedMaskUrl = ""; syncAttachUI(); };
+    $("openInpaintBtn").onclick = openInpaintEditor;
+    $("denoiseSlider").oninput = () => { $("denoiseVal").textContent = parseFloat($("denoiseSlider").value).toFixed(2); };
+
+    // Ctrl+V でクリップボード画像をそのまま添付
+    window.addEventListener("paste", (e) => {
+      const items = (e.clipboardData && e.clipboardData.items) || [];
+      for (const item of items) {
+        if (item.type && item.type.startsWith("image/")) {
+          const file = item.getAsFile();
+          if (!file) continue;
+          const reader = new FileReader();
+          reader.onload = () => setAttachedImage(reader.result, "貼り付け画像", false);
+          reader.readAsDataURL(file);
+          e.preventDefault();
+          break;
+        }
+      }
+    });
+
+    // インペイントキャンバスのポインター操作
+    const mCanvas = $("inpaintMaskCanvas");
+    mCanvas.addEventListener("pointerdown", (e) => {
+      e.preventDefault();
+      mCanvas.setPointerCapture(e.pointerId);
+      pushMaskUndo();
+      isDrawingMask = true;
+      lastPt = getCanvasPoint(e);
+      drawMaskStroke(lastPt, { x: lastPt.x + 0.1, y: lastPt.y + 0.1 });
+    });
+    mCanvas.addEventListener("pointermove", (e) => {
+      if (!isDrawingMask) return;
+      const pt = getCanvasPoint(e);
+      drawMaskStroke(lastPt, pt);
+      lastPt = pt;
+    });
+    mCanvas.addEventListener("pointerup", () => { isDrawingMask = false; lastPt = null; });
+    mCanvas.addEventListener("pointercancel", () => { isDrawingMask = false; lastPt = null; });
+
+    $("toolBrushBtn").onclick = () => {
+      paintTool = "brush";
+      $("toolBrushBtn").className = "btn btn-active";
+      $("toolEraserBtn").className = "btn";
+    };
+    $("toolEraserBtn").onclick = () => {
+      paintTool = "eraser";
+      $("toolEraserBtn").className = "btn btn-active";
+      $("toolBrushBtn").className = "btn";
+    };
+    $("brushSizeSlider").oninput = () => { $("brushSizeVal").textContent = `${$("brushSizeSlider").value}px`; };
+    $("undoMaskBtn").onclick = () => {
+      if (!maskUndoStack.length) return;
+      const prev = maskUndoStack.pop();
+      $("inpaintMaskCanvas").getContext("2d").putImageData(prev, 0, 0);
+    };
+    $("resetMaskBtn").onclick = () => {
+      pushMaskUndo();
+      const c = $("inpaintMaskCanvas");
+      c.getContext("2d").clearRect(0, 0, c.width, c.height);
+    };
+    $("applyMaskBtn").onclick = () => {
+      attachedMaskUrl = exportBinaryMaskDataUrl();
+      if (attachedMaskUrl && parseFloat($("denoiseSlider").value) < 0.65) {
+        $("denoiseSlider").value = "0.78";
+      }
+      setDrawMode(true);
+      syncAttachUI();
+      closeModal("inpaintModal");
+    };
+
     $("thinkLevelSelect").onchange = async () => {
       const val = $("thinkLevelSelect").value;
       $("cfgThinkLevel").value = val;
@@ -1066,8 +1452,10 @@
       if (window.pywebview && window.pywebview.api) {
         await window.pywebview.api.reset_chat();
       }
+      $("histCount").textContent = "0";
+      clearAttachment();
       $("timeline").innerHTML =
-        `<div class="msg ai">新しい会話を始めました。<br>構図や雰囲気の相談はそのまま送信、画像を作るときは <b>「🎨 画像を作成」</b> を ON にしてください。</div>`;
+        `<div class="msg ai">新しい会話を始めました（記憶リセット済み）。<br>相談はそのまま送信、描くときは <b>「🎨 画像を作成」</b> を ON にしてください。</div>`;
     };
 
     $("addModelBtn").onclick = async () => {
@@ -1114,12 +1502,12 @@
       setSize(parseInt($("sizeW").value || 1024, 10), parseInt($("sizeH").value || 1024, 10));
       closeModal("sizeModal");
     };
-    $("settingsBtn").onclick = () => { loadCfg(); openModal("settingsModal"); };
+    $("settingsBtn").onclick = async () => { await refreshStatus(); await loadCfg(); openModal("settingsModal"); };
     $("saveSettingsBtn").onclick = async () => {
       const next = {
         memory_mode: $("cfgMemoryMode").value,
         think_level: $("cfgThinkLevel").value,
-        ollama_model: $("cfgOllamaModel").value.trim(),
+        ollama_model: $("cfgOllamaModelSelect").value,
         show_english_prompt: $("cfgShowEng").checked,
         ollama_url: $("cfgOllamaUrl").value.trim(),
         comfy_url: $("cfgComfyUrl").value.trim(),
