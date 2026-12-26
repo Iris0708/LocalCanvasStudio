@@ -22,9 +22,22 @@ from ollama_client import (
     parse_size_from_text,
     chat_with_llm,
     make_prompt,
+    detect_edit_regions_via_vision,
 )
-from comfy_client import check_comfy, generate_image, free_memory, detect_family
-from model_inspector import auto_sort_all, import_and_sort_files, scan_local_models, get_missing_parts
+from comfy_client import (
+    check_comfy,
+    generate_image,
+    free_memory,
+    detect_family,
+    build_mask_from_boxes,
+)
+from model_inspector import (
+    auto_sort_all,
+    import_and_sort_files,
+    scan_local_models,
+    get_missing_parts,
+    is_edit_family,
+)
 from engine_manager import (
     ENGINES_DIR,
     COMFY_DIR,
@@ -93,6 +106,55 @@ class LCSApi:
             cfg["ollama_model"] = ""
             save_config(cfg)
         return res
+
+    def detect_mask(self, image_data_url: str, target_part: str = "auto", user_text: str = "") -> dict:
+        """ブラシ画面から呼び出す AI 自動範囲選択（髪・服・顔・背景・自由指示）"""
+        if not image_data_url:
+            return {"ok": False, "error": "対象の画像がありません。"}
+        cfg = load_config()
+        ollama_info = check_ollama(cfg["ollama_url"])
+        if not ollama_info["ok"]:
+            return {"ok": False, "error": "Ollama に接続できません。"}
+        llm = pick_default_model(ollama_info["models"], cfg.get("ollama_model", ""))
+        if not llm:
+            return {"ok": False, "error": "対話用LLMがありません。"}
+
+        part_labels = {
+            "hair": "髪の毛・ヘアスタイル全体",
+            "clothes": "服装・衣装・アクセサリー",
+            "face": "顔・表情・目元",
+            "background": "背景全体",
+            "auto": user_text.strip() or "変更対象の主要パーツ",
+        }
+        req_text = user_text.strip() or part_labels.get(target_part, target_part)
+
+        try:
+            det = detect_edit_regions_via_vision(
+                cfg["ollama_url"],
+                llm,
+                req_text,
+                image_data_url,
+                target_part=target_part,
+            )
+            boxes = det.get("boxes") or []
+            mask_url, _ = build_mask_from_boxes(
+                image_data_url,
+                boxes,
+                expand_ratio=0.08,
+                allow_full_fallback=False,
+            )
+            if not mask_url:
+                return {"ok": False, "error": "範囲をうまく検出できませんでした。別の部位ボタンか手動ブラシをお試しください。"}
+            rec_denoise = max(0.35, min(0.92, float(det.get("denoise", 0.78))))
+            return {
+                "ok": True,
+                "mask_data_url": mask_url,
+                "denoise": round(rec_denoise, 2),
+                "reason": det.get("reason") or f"「{req_text}」の範囲を自動選択しました",
+                "boxes": boxes,
+            }
+        except Exception as e:
+            return {"ok": False, "error": str(e)}
 
     def pick_image_file(self) -> dict:
         if not _main_window:
@@ -277,6 +339,7 @@ class LCSApi:
         init_image_data_url: str = "",
         mask_data_url: str = "",
         denoise: float = 0.65,
+        auto_edit: bool = True,
     ) -> dict:
         cfg = load_config()
         ollama_info = check_ollama(cfg["ollama_url"])
@@ -336,17 +399,58 @@ class LCSApi:
                 )
 
             model_family = model_info.get("family", detect_family(ckpt)) if model_info else detect_family(ckpt)
+            edit_specialized = is_edit_family(model_family)
+
+            effective_mask = mask_data_url or ""
+            effective_denoise = use_denoise
+            auto_masked = False
+            auto_detect_info = None
+
+            # 画像添付あり・手動マスクなし・通常モデル・AI自動範囲認識ON → Vision LLMで部位＆強さを自動検出
+            if init_image_data_url and not effective_mask and not edit_specialized and auto_edit:
+                on_llm(6, "AIが画像から変更部位を自動検出中…")
+                det = detect_edit_regions_via_vision(
+                    cfg["ollama_url"],
+                    llm,
+                    user_text,
+                    init_image_data_url,
+                    target_part="auto",
+                )
+                if det.get("detected") and det.get("boxes"):
+                    auto_mask_url, is_full = build_mask_from_boxes(
+                        init_image_data_url,
+                        det["boxes"],
+                        expand_ratio=0.10,
+                        allow_full_fallback=True,
+                    )
+                    rec_denoise = float(det.get("denoise", use_denoise))
+                    if auto_mask_url:
+                        effective_mask = auto_mask_url
+                        auto_masked = True
+                        effective_denoise = round(max(0.45, min(0.92, rec_denoise)), 2)
+                    else:
+                        effective_denoise = round(max(0.35, min(0.88, rec_denoise)), 2)
+
+                    auto_detect_info = {
+                        "reason": det.get("reason") or ("全体を自然に改変" if is_full else "変更部位を自動検出"),
+                        "denoise": effective_denoise,
+                        "masked": auto_masked,
+                        "is_full": is_full,
+                    }
+
+            # 編集特化モデル（Kontext / Qwen-Image-Edit）には編集向け英語プロンプト形式を使う
+            prompt_family = "KONTEXT" if (edit_specialized and init_image_data_url and not effective_mask) else model_family
             prompt_res = make_prompt(
                 cfg["ollama_url"],
                 llm,
                 user_text,
                 style,
                 memory_mode,
-                model_family=model_family,
+                model_family=prompt_family,
                 think_level=t_level,
                 history=chat_history,
                 image_data_url=init_image_data_url,
-                has_mask=bool(mask_data_url),
+                has_mask=bool(effective_mask),
                 on_progress=on_llm,
             )
             eng_prompt = prompt_res["prompt"]
@@ -364,15 +468,24 @@ class LCSApi:
                 lora_strength=use_strength,
                 vram_gb=comfy_info.get("vram_gb", 0.0),
                 init_image_data_url=init_image_data_url,
-                mask_data_url=mask_data_url,
-                denoise=use_denoise,
+                mask_data_url=effective_mask,
+                denoise=effective_denoise,
+                auto_masked=auto_masked,
                 on_progress=on_img,
             )
             if memory_mode == "handoff":
                 free_memory(cfg["comfy_url"])
 
             if result.get("ok"):
-                tag = "[部分修正]" if mask_data_url else ("[画像改変]" if init_image_data_url else "[作画指示]")
+                emode = result.get("edit_mode", "txt2img")
+                tag_map = {
+                    "native_edit": "[ネイティブ編集]",
+                    "auto_inpaint": "[AI自動部分修正]",
+                    "inpaint": "[部分修正]",
+                    "img2img": "[画像改変]",
+                    "txt2img": "[作画指示]",
+                }
+                tag = tag_map.get(emode, "[作画指示]")
                 chat_history.append({"role": "user", "content": f"{tag} {user_text}"})
                 chat_history.append({"role": "assistant", "content": f"[画像を生成しました] 使用した英語プロンプト: {eng_prompt}"})
                 if len(chat_history) > MAX_HISTORY:
@@ -385,6 +498,8 @@ class LCSApi:
             result["lora_strength"] = use_strength
             result["memory_mode"] = memory_mode
             result["think_level"] = t_level
+            result["applied_denoise"] = effective_denoise
+            result["auto_detect"] = auto_detect_info
             result["history_count"] = len(chat_history)
             return result
         except Exception as e:
