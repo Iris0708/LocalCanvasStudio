@@ -28,7 +28,9 @@ FOLDER_LABEL_JA = {
     "vae": "現像フォルダ (vae)",
 }
 
-# 各系統で必要な公式追加パーツ（すべて認証不要の公開リポジトリ）
+EDIT_FAMILIES = ("KONTEXT", "QWEN_EDIT")
+
+# 各系統で必要な公式追加パーツ（共有パーツは既存ファイルがあれば重複DLしない）
 REQUIRED_PARTS_CATALOG = {
     "ANIMA": [
         {
@@ -85,6 +87,29 @@ REQUIRED_PARTS_CATALOG = {
             "url": "https://huggingface.co/Comfy-Org/z_image_turbo/resolve/main/split_files/vae/ae.safetensors",
         },
     ],
+    "KONTEXT": [
+        {
+            "folder": "text_encoders",
+            "filename": "t5xxl_fp8_e4m3fn.safetensors",
+            "match_keywords": ["t5xxl"],
+            "label": "FLUX Kontext用 頭脳パーツ1 (T5-XXL FP8 / 約4.9GB)",
+            "url": "https://huggingface.co/comfyanonymous/flux_text_encoders/resolve/main/t5xxl_fp8_e4m3fn.safetensors",
+        },
+        {
+            "folder": "text_encoders",
+            "filename": "clip_l.safetensors",
+            "match_keywords": ["clip_l"],
+            "label": "FLUX Kontext用 頭脳パーツ2 (CLIP-L / 約246MB)",
+            "url": "https://huggingface.co/comfyanonymous/flux_text_encoders/resolve/main/clip_l.safetensors",
+        },
+        {
+            "folder": "vae",
+            "filename": "ae.safetensors",
+            "match_keywords": ["ae.safetensors", "flux_vae"],
+            "label": "FLUX Kontext共通 現像パーツ (ae.safetensors / 約335MB)",
+            "url": "https://huggingface.co/Comfy-Org/z_image_turbo/resolve/main/split_files/vae/ae.safetensors",
+        },
+    ],
     "ZIMAGE": [
         {
             "folder": "text_encoders",
@@ -114,6 +139,22 @@ REQUIRED_PARTS_CATALOG = {
             "filename": "qwen_image_vae.safetensors",
             "match_keywords": ["qwen_image_vae"],
             "label": "Qwen-Image 現像パーツ (Qwen Image VAE / 約254MB)",
+            "url": "https://huggingface.co/Comfy-Org/Qwen-Image_ComfyUI/resolve/main/split_files/vae/qwen_image_vae.safetensors",
+        },
+    ],
+    "QWEN_EDIT": [
+        {
+            "folder": "text_encoders",
+            "filename": "qwen_2.5_vl_7b_fp8_scaled.safetensors",
+            "match_keywords": ["qwen_2.5_vl", "qwen2.5_vl", "qwen25_vl"],
+            "label": "Qwen-Image-Edit用 頭脳パーツ (Qwen2.5-VL 7B FP8 / 約9.4GB)",
+            "url": "https://huggingface.co/Comfy-Org/Qwen-Image/resolve/main/split_files/text_encoders/qwen_2.5_vl_7b_fp8_scaled.safetensors",
+        },
+        {
+            "folder": "vae",
+            "filename": "qwen_image_vae.safetensors",
+            "match_keywords": ["qwen_image_vae"],
+            "label": "Qwen-Image-Edit 現像パーツ (Qwen Image VAE / 約254MB)",
             "url": "https://huggingface.co/Comfy-Org/Qwen-Image_ComfyUI/resolve/main/split_files/vae/qwen_image_vae.safetensors",
         },
     ],
@@ -164,13 +205,19 @@ FAMILY_LABEL_JA = {
     "ANIMA": "Anima系",
     "KREA2": "Krea 2系",
     "FLUX": "FLUX系",
+    "KONTEXT": "FLUX.1 Kontext（編集特化）",
     "ZIMAGE": "Z-Image系",
     "QWEN": "Qwen-Image系",
+    "QWEN_EDIT": "Qwen-Image-Edit（編集特化）",
     "LUMINA2": "Lumina 2系",
     "SD3": "SD 3 / 3.5系",
     "AUTO": "汎用・その他",
     "UNKNOWN": "世代不明",
 }
+
+
+def is_edit_family(family: str) -> bool:
+    return family in EDIT_FAMILIES
 
 
 def _read_safetensors_header(filepath: str) -> tuple[list[str], dict, str]:
@@ -209,13 +256,13 @@ def inspect_safetensors(filepath: str) -> dict:
             "kind_ja": "読み取り不可 / 破損ファイル",
             "family": "UNKNOWN",
             "family_ja": "不明",
+            "is_edit_model": False,
             "target_folder": None,
             "has_clip": False,
             "has_vae": False,
             "description": f"ファイルを解析できませんでした（{read_err}）。ダウンロードが途中で切れていないか確認してください。",
         }
 
-    # アーキテクチャ特徴キーの検出
     lora_hits = sum(
         1 for k in keys
         if ("lora_up" in k or "lora_down" in k or "lora_unet" in k or "lora_te" in k
@@ -257,16 +304,20 @@ def inspect_safetensors(filepath: str) -> dict:
     )
     has_controlnet = any(k.startswith("control_model.") or k.startswith("input_hint_block.") for k in keys)
 
-    # 1. LoRA 判定（Anima を SDXL より先に判定する）
+    # 1. LoRA 判定
     if lora_hits >= 5 or "ss_network_module" in meta:
         if any("llm_adapter" in k for k in keys) or "anima" in low or "anima" in meta_str:
             fam = "ANIMA"
+        elif "kontext" in low or "kontext" in meta_str:
+            fam = "KONTEXT"
         elif any("double_blocks" in k for k in keys) or "flux" in low:
             fam = "FLUX"
         elif "krea" in low:
             fam = "KREA2"
         elif "z_image" in low or "z-image" in low or "zimage" in low:
             fam = "ZIMAGE"
+        elif "qwen" in low and "edit" in low:
+            fam = "QWEN_EDIT"
         elif "qwen" in low:
             fam = "QWEN"
         elif "lumina" in low:
@@ -287,6 +338,7 @@ def inspect_safetensors(filepath: str) -> dict:
             "kind_ja": "追加パーツ (LoRA)",
             "family": fam,
             "family_ja": FAMILY_LABEL_JA.get(fam, fam),
+            "is_edit_model": False,
             "target_folder": "loras",
             "has_clip": False,
             "has_vae": False,
@@ -303,6 +355,7 @@ def inspect_safetensors(filepath: str) -> dict:
             "kind_ja": "構図固定パーツ (ControlNet)",
             "family": "UNKNOWN",
             "family_ja": "補助パーツ",
+            "is_edit_model": False,
             "target_folder": None,
             "has_clip": False,
             "has_vae": False,
@@ -320,6 +373,7 @@ def inspect_safetensors(filepath: str) -> dict:
             "kind_ja": "現像パーツ (VAE)",
             "family": fam,
             "family_ja": "現像フィルター",
+            "is_edit_model": False,
             "target_folder": "vae",
             "has_clip": False,
             "has_vae": True,
@@ -350,13 +404,67 @@ def inspect_safetensors(filepath: str) -> dict:
             "kind_ja": "頭脳パーツ (CLIP / Text Encoder)",
             "family": fam,
             "family_ja": "プロンプト解析パーツ",
+            "is_edit_model": False,
             "target_folder": "text_encoders",
             "has_clip": True,
             "has_vae": False,
             "description": f"文章（プロンプト）を理解するための頭脳パーツ（{size_mb} MB）です。パーツ分離型の本体モデルから自動で読み込まれます。",
         }
 
-    # 5. Anima 系判定（NovaAnime / Anima Base / Turbo 等）
+    # 5. 編集特化モデル: FLUX.1 Kontext（通常のFLUXより先に判定）
+    if "kontext" in low or "kontext" in meta_str:
+        if has_clip_generic and has_vae_embedded:
+            return {
+                "filename": filename,
+                "path": filepath,
+                "size_mb": size_mb,
+                "kind": "checkpoint",
+                "kind_ja": "✨ 編集特化モデル（全部入り / FLUX Kontext）",
+                "family": "KONTEXT",
+                "family_ja": FAMILY_LABEL_JA["KONTEXT"],
+                "is_edit_model": True,
+                "target_folder": "models",
+                "has_clip": True,
+                "has_vae": True,
+                "description": f"対話だけで髪・服・背景を自然に書き換えられる編集特化モデル（{size_mb} MB）です。マスク塗り不要で編集できます。",
+            }
+        return {
+            "filename": filename,
+            "path": filepath,
+            "size_mb": size_mb,
+            "kind": "diffusion_model",
+            "kind_ja": "✨ 編集特化モデル（分離型 / FLUX Kontext）",
+            "family": "KONTEXT",
+            "family_ja": FAMILY_LABEL_JA["KONTEXT"],
+            "is_edit_model": True,
+            "target_folder": "diffusion_models",
+            "has_clip": False,
+            "has_vae": False,
+            "description": f"対話だけで髪・服・背景を自然に書き換えられる FLUX.1 Kontext 本体（{size_mb} MB）です。マスク塗り不要で編集できます。",
+        }
+
+    # 6. 編集特化モデル: Qwen-Image-Edit（通常のQwen-Imageより先に判定）
+    if (
+        (has_qwen_img_keys or "qwen" in low or "qwen" in meta_str)
+        and ("edit" in low or "qwen-image-edit" in meta_str or "qwen_image_edit" in meta_str)
+        and not has_clip_generic
+    ):
+        return {
+            "filename": filename,
+            "path": filepath,
+            "size_mb": size_mb,
+            "kind": "diffusion_model",
+            "kind_ja": "✨ 編集特化モデル（分離型 / Qwen-Image-Edit）",
+            "family": "QWEN_EDIT",
+            "family_ja": FAMILY_LABEL_JA["QWEN_EDIT"],
+            "is_edit_model": True,
+            "target_folder": "diffusion_models",
+            "has_clip": False,
+            "has_vae": False,
+            "description": f"対話だけで要素を正確に書き換えられる Qwen-Image-Edit 本体（{size_mb} MB）です。マスク塗り不要で編集できます。",
+        }
+
+    # 7. Anima 系判定
     if (
         has_anima_keys
         or any(w in low or w in meta_str for w in ("anima", "novaanime", "nova_anime"))
@@ -369,13 +477,14 @@ def inspect_safetensors(filepath: str) -> dict:
             "kind_ja": "本体モデル（パーツ分離型 / Anima系）",
             "family": "ANIMA",
             "family_ja": FAMILY_LABEL_JA["ANIMA"],
+            "is_edit_model": False,
             "target_folder": "diffusion_models",
             "has_clip": False,
             "has_vae": False,
             "description": f"Anima 系のアニメ・イラスト特化モデル本体（{size_mb} MB）です。Qwen3 0.6B と Qwen Image VAE を自動配線して動かします。",
         }
 
-    # 6. Krea 2 判定
+    # 8. Krea 2 判定
     if "krea" in low or "krea-2" in meta_str or "krea2" in meta_str:
         return {
             "filename": filename,
@@ -385,13 +494,14 @@ def inspect_safetensors(filepath: str) -> dict:
             "kind_ja": "本体モデル（パーツ分離型 / Krea 2）",
             "family": "KREA2",
             "family_ja": FAMILY_LABEL_JA["KREA2"],
+            "is_edit_model": False,
             "target_folder": "diffusion_models",
             "has_clip": False,
             "has_vae": False,
             "description": f"Krea 2 の画像生成本体（{size_mb} MB）です。頭脳（Qwen3-VL）と現像（VAE）を自動配線して動かします。",
         }
 
-    # 7. Z-Image 判定
+    # 9. Z-Image 判定
     if (has_zimage_keys or any(w in low or w in meta_str for w in ("z_image", "z-image", "zimage"))) and not has_clip_generic:
         return {
             "filename": filename,
@@ -401,13 +511,14 @@ def inspect_safetensors(filepath: str) -> dict:
             "kind_ja": "本体モデル（パーツ分離型 / Z-Image系）",
             "family": "ZIMAGE",
             "family_ja": FAMILY_LABEL_JA["ZIMAGE"],
+            "is_edit_model": False,
             "target_folder": "diffusion_models",
             "has_clip": False,
             "has_vae": False,
             "description": f"Z-Image 系の画像生成本体（{size_mb} MB）です。Qwen3 4B と ae.safetensors を自動配線して動かします。",
         }
 
-    # 8. Lumina 2 判定
+    # 10. Lumina 2 判定
     if (has_lumina_keys or "lumina" in low or "lumina" in meta_str) and not has_clip_generic:
         return {
             "filename": filename,
@@ -417,13 +528,14 @@ def inspect_safetensors(filepath: str) -> dict:
             "kind_ja": "本体モデル（パーツ分離型 / Lumina 2系）",
             "family": "LUMINA2",
             "family_ja": FAMILY_LABEL_JA["LUMINA2"],
+            "is_edit_model": False,
             "target_folder": "diffusion_models",
             "has_clip": False,
             "has_vae": False,
             "description": f"Lumina 2 系の画像生成本体（{size_mb} MB）です。Gemma 2 2B と ae.safetensors を自動配線して動かします。",
         }
 
-    # 9. Qwen-Image 判定
+    # 11. Qwen-Image 判定
     if (has_qwen_img_keys or any(w in low or w in meta_str for w in ("qwen_image", "qwen-image", "qwenimage"))) and not has_clip_generic:
         return {
             "filename": filename,
@@ -433,13 +545,14 @@ def inspect_safetensors(filepath: str) -> dict:
             "kind_ja": "本体モデル（パーツ分離型 / Qwen-Image系）",
             "family": "QWEN",
             "family_ja": FAMILY_LABEL_JA["QWEN"],
+            "is_edit_model": False,
             "target_folder": "diffusion_models",
             "has_clip": False,
             "has_vae": False,
             "description": f"Qwen-Image 系の画像生成本体（{size_mb} MB）です。Qwen2.5-VL 7B と Qwen Image VAE を自動配線して動かします。",
         }
 
-    # 10. FLUX 判定（全部入り vs 分離型）
+    # 12. FLUX 判定（全部入り vs 分離型）
     if has_flux_blocks or "flux" in low:
         if has_clip_generic and has_vae_embedded:
             return {
@@ -450,6 +563,7 @@ def inspect_safetensors(filepath: str) -> dict:
                 "kind_ja": "本体モデル（全部入り / FLUX）",
                 "family": "FLUX",
                 "family_ja": FAMILY_LABEL_JA["FLUX"],
+                "is_edit_model": False,
                 "target_folder": "models",
                 "has_clip": True,
                 "has_vae": True,
@@ -463,13 +577,14 @@ def inspect_safetensors(filepath: str) -> dict:
             "kind_ja": "本体モデル（パーツ分離型 / FLUX）",
             "family": "FLUX",
             "family_ja": FAMILY_LABEL_JA["FLUX"],
+            "is_edit_model": False,
             "target_folder": "diffusion_models",
             "has_clip": False,
             "has_vae": False,
             "description": f"FLUX の画像生成本体（{size_mb} MB）です。T5 / CLIP-L と ae.safetensors を自動配線して動かします。",
         }
 
-    # 11. SD 3 / 3.5 判定（全部入り vs CLIP抜きCheckpoint vs 純粋UNET）
+    # 13. SD 3 / 3.5 判定
     if has_sd3_blocks or "sd3" in low:
         if has_clip_generic and has_vae_embedded:
             return {
@@ -480,6 +595,7 @@ def inspect_safetensors(filepath: str) -> dict:
                 "kind_ja": "本体モデル（全部入り / SD3.5）",
                 "family": "SD3",
                 "family_ja": FAMILY_LABEL_JA["SD3"],
+                "is_edit_model": False,
                 "target_folder": "models",
                 "has_clip": True,
                 "has_vae": True,
@@ -494,6 +610,7 @@ def inspect_safetensors(filepath: str) -> dict:
                 "kind_ja": "本体モデル（CLIP別売り / SD3.5）",
                 "family": "SD3",
                 "family_ja": FAMILY_LABEL_JA["SD3"],
+                "is_edit_model": False,
                 "target_folder": "models",
                 "has_clip": False,
                 "has_vae": True,
@@ -507,13 +624,14 @@ def inspect_safetensors(filepath: str) -> dict:
             "kind_ja": "本体モデル（パーツ分離型 / SD3.5）",
             "family": "SD3",
             "family_ja": FAMILY_LABEL_JA["SD3"],
+            "is_edit_model": False,
             "target_folder": "diffusion_models",
             "has_clip": False,
             "has_vae": False,
             "description": f"SD 3 / 3.5 の本体モデル（{size_mb} MB）です。",
         }
 
-    # 12. 通常の全部入り Checkpoint (SDXL / Illustrious / Pony / NoobAI / SD1.5)
+    # 14. 通常の全部入り Checkpoint (SDXL / Illustrious / Pony / NoobAI / SD1.5)
     if has_sd_unet and has_clip_generic:
         fam = "SDXL" if has_clip_sdxl else "SD1.5"
         return {
@@ -524,13 +642,14 @@ def inspect_safetensors(filepath: str) -> dict:
             "kind_ja": f"本体モデル（全部入り / {fam}）",
             "family": fam,
             "family_ja": FAMILY_LABEL_JA[fam],
+            "is_edit_model": False,
             "target_folder": "models",
             "has_clip": True,
             "has_vae": has_vae_embedded,
             "description": f"{FAMILY_LABEL_JA[fam]} の全部入り本体モデル（{size_mb} MB）です。追加パーツなしでそのまま画像生成できます。",
         }
 
-    # 13. 未分類の CLIP抜き UNET / Diffusion Model 単体
+    # 15. 未分類の分離型モデル
     if has_sd_unet or has_transformer_blocks:
         sample_keys = ", ".join(keys[:4])
         return {
@@ -541,13 +660,14 @@ def inspect_safetensors(filepath: str) -> dict:
             "kind_ja": "本体モデル（パーツ分離型・未登録形式）",
             "family": "AUTO",
             "family_ja": "未登録の分離型モデル",
+            "is_edit_model": False,
             "target_folder": "diffusion_models",
             "has_clip": False,
             "has_vae": has_vae_embedded,
             "description": f"CLIPが含まれていない分離型モデル（{size_mb} MB）ですが、形式を自動特定できませんでした（先頭キー例: {sample_keys}）。",
         }
 
-    # 14. 軽量な Embedding 等
+    # 16. Embedding 等
     if size_mb < 10:
         return {
             "filename": filename,
@@ -557,6 +677,7 @@ def inspect_safetensors(filepath: str) -> dict:
             "kind_ja": "呪文ショートカット (Embedding)",
             "family": "UNKNOWN",
             "family_ja": "補助ファイル",
+            "is_edit_model": False,
             "target_folder": None,
             "has_clip": False,
             "has_vae": False,
@@ -571,6 +692,7 @@ def inspect_safetensors(filepath: str) -> dict:
         "kind_ja": "未判別ファイル",
         "family": "UNKNOWN",
         "family_ja": "不明",
+        "is_edit_model": False,
         "target_folder": None,
         "has_clip": has_clip_generic,
         "has_vae": has_vae_embedded,
@@ -658,7 +780,6 @@ def _find_matching_file(folder_key: str, keywords: list[str], exact_name: str) -
 
 
 def get_missing_parts(info: dict) -> list[dict]:
-    """パーツ分離型 / CLIP別売り型モデルについて、不足している頭脳(CLIP)や現像(VAE)を返す"""
     if not info or info.get("kind") not in ("diffusion_model", "checkpoint_no_clip"):
         return []
     family = info.get("family", "")
@@ -713,7 +834,9 @@ def check_lora_compatibility(model_info: dict | None, lora_info: dict | None) ->
     lf = lora_info.get("family", "UNKNOWN")
     if mf in ("UNKNOWN", "AUTO") or lf in ("UNKNOWN", "AUTO"):
         return ""
-    if mf != lf:
+    # Kontext ⇄ FLUX、Qwen-Edit ⇄ Qwen は互換あり
+    compat_pairs = {("KONTEXT", "FLUX"), ("FLUX", "KONTEXT"), ("QWEN_EDIT", "QWEN"), ("QWEN", "QWEN_EDIT")}
+    if mf != lf and (mf, lf) not in compat_pairs:
         return (
             f"世代が合いません：本体は【{FAMILY_LABEL_JA.get(mf, mf)}】ですが、"
             f"選んだLoRAは【{FAMILY_LABEL_JA.get(lf, lf)}】向けです。"
@@ -757,16 +880,16 @@ def diagnose_error(
     elif "自動配線" in raw or "未対応" in raw:
         cause = raw
         missing = "このモデル形式に対応した Text Encoder（頭脳）・VAE・専用ワークフロー配線が未登録です。"
-        action = "Civitai ページの Base Model 名を確認してください。現在のLCSは SD1.5 / SDXL / Illustrious / Pony / Anima / Krea 2 / FLUX / Z-Image / Qwen-Image / Lumina 2 / SD3.5 に自動対応しています。"
+        action = "現在のLCSは SD1.5 / SDXL / Illustrious / Pony / Anima / Krea 2 / FLUX / FLUX Kontext / Z-Image / Qwen-Image / Qwen-Image-Edit / Lumina 2 / SD3.5 に自動対応しています。"
 
     elif "out of memory" in low or "cuda error: out of memory" in low or "allocation on device" in low:
         cause = "グラフィックボードのメモリ（VRAM）が足りなくなって停止しました。"
-        if model_info and model_info.get("family") in ("KREA2", "QWEN") and vram_gb and vram_gb <= 18:
-            missing = f"このPCのVRAMは {vram_gb}GB ですが、{model_info['family_ja']} の大型モデルは本体＋頭脳で 16〜20GB 近く消費するため容量オーバーしやすいです。"
-            action = "① 画像サイズを 1024×1024 以下に下げる ② それでも厳しければ Anima 系（約5GB）や SDXL / Illustrious / Pony 系（約6.5GB）を使うと快適です。"
+        if model_info and model_info.get("family") in ("KREA2", "QWEN", "QWEN_EDIT", "KONTEXT") and vram_gb and vram_gb <= 18:
+            missing = f"このPCのVRAMは {vram_gb}GB ですが、{model_info['family_ja']} は本体＋頭脳で 16〜20GB 近く消費するため容量オーバーしやすいです。"
+            action = "① 画像サイズを 1024×1024 以下に下げる ② FP8 量子化版を使う ③ それでも厳しければ Anima 系（約5GB）や SDXL / Illustrious / Pony 系（約6.5GB）を使うと快適です。"
         else:
             missing = f"現在のVRAM容量（約 {vram_gb}GB）に対して、モデル＋画像サイズが大きすぎます。"
-            action = "① 設定のメモリ運用モードを「バトンタッチ方式」にする ② 解像度を 1024×1024 や 768×768 に下げる ③ 他の重いアプリを閉じて再試行してください。"
+            action = "① 設定のメモリ運用モードを「バトンタッチ方式」にする ② 解像度を 1024×1024 以下に下げる ③ 他の重いアプリを閉じて再試行してください。"
 
     elif "could not detect model type" in low:
         cause = "「本体モデル」として読み込もうとしたファイルが、本体ではない形式でした。"
@@ -776,7 +899,7 @@ def diagnose_error(
     elif "clip input is invalid" in low or "does not contain a valid clip" in low:
         cause = "このモデルファイルの中に文章を理解する部品（CLIP / Text Encoder）が含まれていません。"
         missing = "対応する頭脳パーツ（Text Encoder）と現像パーツ（VAE）、または全部入り本体モデル（Checkpoint）が不足しています。"
-        action = "「再読込」→「エンジン再起動」を試してください。それでも出ない場合は、Base Model に合った全部入り Checkpoint をお試しください。"
+        action = "「再読込」→「エンジン再起動」を試してください。"
 
     elif ("mat1 and mat2" in low or "size mismatch" in low or "shape" in low) and lora_info:
         cause = "本体モデルと選んだ LoRA の世代（規格）が合っていないため、計算エラーになりました。"
@@ -788,15 +911,15 @@ def diagnose_error(
         missing = "ComfyUI のモデル一覧の再読み込み（再起動）が必要です。"
         action = "左上のランプ →「エンジン再起動」を押して数秒待ってから、もう一度送信してください。"
 
-    elif "cliploader" in low and ("not in list" in low or "対応していません" in raw):
-        cause = "裏で動いている ComfyUI が、この最新モデル形式のテキストエンコーダー種別にまだ対応していません。"
+    elif "referencelatent" in low or "textencodeqwenimageedit" in low or ("cliploader" in low and ("not in list" in low or "対応していません" in raw)):
+        cause = "裏で動いている ComfyUI が、この編集特化モデル（Kontext / Qwen-Image-Edit）用の最新ノードにまだ対応していません。"
         missing = "最新版の ComfyUI 本体が必要です。"
-        action = "セットアップ画面から ComfyUI を最新版へ再導入するか、Anima / SDXL / Illustrious / FLUX 系モデルをお試しください。"
+        action = "左上のランプ →「ComfyUIを自動導入」で最新版へ更新してから、もう一度お試しください。"
 
     elif "int8" in low or "convrot" in low or "quant" in low or "triton" in low:
         cause = "このモデルの特殊な軽量化形式（INT8 / 量子化形式）が、現在の環境の PyTorch / CUDA では動かせませんでした。"
         missing = "通常の FP16 / BF16 / FP8 形式のモデルファイルが必要です。"
-        action = "同じモデルでも「FP8」や「FP16（通常版）」と書かれたファイル、または Anima / SDXL / Illustrious / Pony 系の通常版を使用してください。"
+        action = "同じモデルでも「FP8」や「FP16（通常版）」と書かれたファイルをご使用ください。"
 
     return {
         "what": what_text,
