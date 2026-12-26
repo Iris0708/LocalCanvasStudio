@@ -18,6 +18,7 @@
       --ok: #22c55e;
       --warn: #f59e0b;
       --err: #ef4444;
+      --purple: #a855f7;
     }
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
@@ -60,6 +61,14 @@
       color: #86efac;
       border: 1px solid rgba(34, 197, 94, 0.35);
     }
+    .badge-ai {
+      font-size: 11px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: rgba(168, 85, 247, 0.2);
+      color: #e9d5ff;
+      border: 1px solid rgba(168, 85, 247, 0.45);
+    }
     .btn {
       background: var(--panel-2);
       border: 1px solid var(--border);
@@ -70,6 +79,7 @@
       white-space: nowrap;
     }
     .btn:hover { border-color: #46516a; }
+    .btn:disabled { opacity: 0.5; cursor: not-allowed; }
     .btn-xs {
       padding: 3px 8px;
       font-size: 11px;
@@ -87,6 +97,19 @@
     .btn-danger:hover { background: rgba(239, 68, 68, 0.25); }
     .btn-danger.armed { background: var(--err); border-color: var(--err); color: #fff; font-weight: 700; }
     .btn-active { background: rgba(79, 140, 255, 0.25); border-color: var(--accent); color: #bfd6ff; }
+    .btn-ai {
+      background: rgba(168, 85, 247, 0.18);
+      border: 1px solid rgba(168, 85, 247, 0.5);
+      color: #e9d5ff;
+      font-weight: 600;
+    }
+    .btn-ai:hover { background: rgba(168, 85, 247, 0.3); }
+    .btn-ai.off {
+      background: var(--panel);
+      border-color: var(--border);
+      color: var(--muted);
+      font-weight: 500;
+    }
 
     .draw-toggle {
       display: inline-flex;
@@ -150,6 +173,11 @@
       border-bottom-color: rgba(245, 158, 11, 0.4);
       color: #fde68a;
     }
+    .model-bar.edit {
+      background: rgba(168, 85, 247, 0.12);
+      border-bottom-color: rgba(168, 85, 247, 0.4);
+      color: #e9d5ff;
+    }
     .model-bar.info { color: var(--muted); }
 
     .main {
@@ -196,6 +224,15 @@
       background: rgba(255, 255, 255, 0.16);
       color: #dbeafe;
       user-select: none;
+    }
+    .auto-detect-note {
+      margin-top: 6px;
+      padding: 6px 9px;
+      border-radius: 8px;
+      background: rgba(168, 85, 247, 0.12);
+      border: 1px solid rgba(168, 85, 247, 0.35);
+      font-size: 11.5px;
+      color: #e9d5ff;
     }
     .chat-body {
       white-space: pre-wrap;
@@ -380,23 +417,23 @@
       display: flex;
       flex-direction: column;
       gap: 14px;
-      max-height: 90vh;
+      max-height: 92vh;
       overflow-y: auto;
     }
     .modal.wide { width: min(760px, 100%); }
-    .modal.xl { width: min(900px, 96vw); }
+    .modal.xl { width: min(920px, 96vw); }
     .modal h2 { font-size: 16px; }
     .modal h3 { font-size: 13.5px; color: #9ec0ff; margin-top: 4px; }
     .tabs { display: flex; gap: 6px; border-bottom: 1px solid var(--border); padding-bottom: 8px; }
     .tab-pane { display: none; flex-direction: column; gap: 10px; }
     .tab-pane.active { display: flex; }
     label { font-size: 12px; color: var(--muted); display: flex; flex-direction: column; gap: 4px; }
-    label input[type="text"], label input[type="number"], label select {
+    label input[type="text"], label input[type="number"], label select, .inline-input {
       background: var(--panel-2);
       border: 1px solid var(--border);
       border-radius: 8px;
-      padding: 7px 9px;
-      font-size: 13px;
+      padding: 6px 9px;
+      font-size: 12.5px;
     }
     .progress-wrap { height: 8px; background: var(--panel-2); border-radius: 999px; overflow: hidden; }
     .progress-bar { height: 100%; width: 0%; background: var(--accent); transition: width 0.25s; }
@@ -416,6 +453,18 @@
     .llm-row-info { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; min-width: 0; word-break: break-all; }
     .llm-size { font-size: 11px; color: var(--muted); }
 
+    /* インペイント画面のAI自動選択バー */
+    .ai-mask-bar {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+      padding: 8px 10px;
+      background: rgba(168, 85, 247, 0.1);
+      border: 1px solid rgba(168, 85, 247, 0.35);
+      border-radius: 10px;
+      font-size: 12px;
+    }
     .inpaint-stage {
       position: relative;
       display: flex;
@@ -425,7 +474,7 @@
       border: 1px solid var(--border);
       border-radius: 10px;
       padding: 10px;
-      max-height: 60vh;
+      max-height: 55vh;
       overflow: auto;
     }
     .canvas-stack {
@@ -438,7 +487,7 @@
     .canvas-stack canvas {
       display: block;
       max-width: 100%;
-      max-height: 56vh;
+      max-height: 51vh;
       width: auto;
       height: auto;
       border-radius: 6px;
@@ -498,28 +547,30 @@
         <div class="msg ai">
           ようこそ <b>Local Canvas Studio (LCS)</b> へ。<br>
           ・そのまま話しかけると <b>通常チャット（構図相談・添付画像のアドバイス）</b> ができます。<br>
-          ・描きたいときは <b>「🎨 画像を作成」</b> を ON にして送信してください。<br>
-          ・<b>SD1.5 / SDXL / Illustrious / Pony / Anima / Krea 2 / FLUX / Z-Image / Qwen-Image / Lumina 2 / SD3.5</b> の自動仕分け＆不足パーツ自動取得に対応しています。
-          <div class="meta">※チャットの文字は自分側・LLM側どちらもドラッグ選択＋Ctrl+C、または「📋 コピー」ボタンでコピーできます。</div>
+          ・画像を添付（または <code>Ctrl+V</code>）して <b>「🎨 画像を作成」ON</b> で送れば、<b>塗らなくても AI が髪・服・顔などを自動認識して対話だけで修正</b>できます。<br>
+          ・細かく指定したいときは <b>「🖌️ 部分塗り」</b>（AI自動下塗り＋ブラシ微調整）も使えます。
+          <div class="meta">※編集特化モデル（FLUX.1 Kontext / Qwen-Image-Edit）を入れた場合は自動でネイティブ編集に切り替わります。</div>
         </div>
       </div>
 
       <div class="composer">
         <div class="attach-bar" id="attachBar">
           <img id="attachThumb" src="" alt="添付画像" />
-          <div style="display:flex; flex-direction:column; gap:3px;">
-            <div class="row">
+          <div style="display:flex; flex-direction:column; gap:3px; min-width:160px; flex:1;">
+            <div class="row" style="flex-wrap:wrap;">
               <strong id="attachName">元画像</strong>
-              <span class="mask-badge" id="maskBadge" style="display:none;">🖌️ 部分マスク適用中</span>
+              <span class="mask-badge" id="maskBadge" style="display:none;">🖌️ 手動マスク適用中</span>
+              <span class="badge-ai" id="nativeEditBadge" style="display:none;">✨ 編集特化モデル（マスク不要）</span>
             </div>
-            <span class="meta" style="margin:0;" id="attachHint">作画ONで画像改変、作画OFFで画像についての相談ができます</span>
+            <span class="meta" style="margin:0;" id="attachHint">作画ONで対話だけで要素を自動修正、作画OFFで相談ができます</span>
           </div>
-          <div class="slider-pill" title="小さいほど元画像に近く、大きいほど大きく変化します">
+          <button class="btn btn-ai" id="autoEditToggleBtn" title="塗らずに送信したとき、AIが変更部位と強さを自動設定します">✨ AI自動範囲認識 ON</button>
+          <div class="slider-pill" id="denoiseWrap" title="手動マスク時やAI自動認識OFF時の変化の強さ">
             <span>変化の強さ</span>
-            <input type="range" id="denoiseSlider" min="0.15" max="0.95" step="0.05" value="0.60">
-            <span id="denoiseVal">0.60</span>
+            <input type="range" id="denoiseSlider" min="0.15" max="0.95" step="0.05" value="0.65">
+            <span id="denoiseVal">0.65</span>
           </div>
-          <button class="btn btn-primary" id="openInpaintBtn">🖌️ 部分塗り(インペイント)</button>
+          <button class="btn btn-primary" id="openInpaintBtn">🖌️ 部分塗り</button>
           <button class="btn" id="clearMaskBtn" style="display:none;">マスク解除</button>
           <button class="btn" id="clearAttachBtn">× 画像を外す</button>
         </div>
@@ -573,7 +624,19 @@
   <!-- 部分修正（インペイント）モーダル -->
   <div class="modal-bg" id="inpaintModal">
     <div class="modal xl">
-      <h2>🖌️ 部分修正（インペイント）— 変えたい場所を赤く塗ってください</h2>
+      <h2>🖌️ 部分修正（インペイント）— AI自動下塗り ＆ ブラシ微調整</h2>
+
+      <div class="ai-mask-bar">
+        <strong style="color:#e9d5ff;">✨ AI自動選択:</strong>
+        <button class="btn btn-ai" onclick="runAiAutoMask('hair', '')">髪</button>
+        <button class="btn btn-ai" onclick="runAiAutoMask('clothes', '')">服・衣装</button>
+        <button class="btn btn-ai" onclick="runAiAutoMask('face', '')">顔・表情</button>
+        <button class="btn btn-ai" onclick="runAiAutoMask('background', '')">背景</button>
+        <input type="text" class="inline-input" id="aiMaskCustomInput" placeholder="自由指定（例：髪と服、マフラー）" style="flex:1; min-width:150px;">
+        <button class="btn btn-ai" id="aiMaskCustomBtn">✨ 検出して塗る</button>
+        <span class="meta" id="aiMaskStatus" style="margin:0; width:100%;">ボタンを押すとAIが範囲を赤く自動下塗りします。ズレた箇所だけブラシ/消しゴムで微調整できます。</span>
+      </div>
+
       <div class="row" style="flex-wrap:wrap; justify-content:space-between;">
         <div class="row" style="flex-wrap:wrap;">
           <button class="btn btn-active" id="toolBrushBtn">🖌️ 塗る</button>
@@ -617,7 +680,7 @@
         <button class="btn" style="margin-top:16px;" onclick="swapSize()">⇄</button>
         <label style="flex:1;">高さ (px)<input type="number" id="sizeH" value="1024" min="256" max="2048" step="8"></label>
       </div>
-      <div class="meta">※画像改変(img2img)・部分修正時は元画像の比率に合わせて自動調整されます。</div>
+      <div class="meta">※画像改変・部分修正時は元画像の比率に合わせて自動調整されます。</div>
       <div class="row" style="justify-content:flex-end;">
         <button class="btn btn-primary" id="applySizeBtn">適用</button>
       </div>
@@ -627,9 +690,37 @@
   <!-- モデル・用語ガイドモーダル -->
   <div class="modal-bg" id="guideModal">
     <div class="modal wide">
-      <h2>モデル・用語ガイド（Civitai などで迷ったとき用）</h2>
+      <h2>モデル・編集ガイド</h2>
 
-      <h3>1. 自動対応しているモデル系統と特徴</h3>
+      <h3>1. 対話だけで修正する 3 つのモード（自動切替）</h3>
+      <table class="guide-table">
+        <thead>
+          <tr>
+            <th>モード</th>
+            <th>発動条件</th>
+            <th>特徴・おすすめの使いどころ</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><b>✨ ネイティブ対話編集</b></td>
+            <td><b>FLUX.1 Kontext / Qwen-Image-Edit</b> を選択し、画像を添付してそのまま送信</td>
+            <td><b>一番自然で崩れない。</b> 髪型や服のシルエットが大きく変わってもマスク塗り不要で顔や構図を維持。</td>
+          </tr>
+          <tr>
+            <td><b>✨ AI自動範囲認識</b></td>
+            <td>通常モデル（Anima / SDXL / Krea 2 等）で「AI自動範囲認識 ON」のまま塗らずに送信</td>
+            <td>今のモデルですぐ使える。LLMが指示から部位と変化の強さを自動判断してマスク＆生成。</td>
+          </tr>
+          <tr>
+            <td><b>🖌️ 部分塗り (手動+AI下塗り)</b></td>
+            <td>「🖌️ 部分塗り」を開いて AI自動選択 or ブラシで範囲指定</td>
+            <td>絶対に崩したくない箇所があるときの精密修正向け。</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <h3>2. 自動対応しているモデル系統</h3>
       <table class="guide-table">
         <thead>
           <tr>
@@ -640,47 +731,19 @@
         </thead>
         <tbody>
           <tr>
+            <td><b>✨ 編集特化本体</b></td>
+            <td><b>FLUX.1 Kontext / Qwen-Image-Edit</b></td>
+            <td>対話編集専用。不足パーツ（T5 / CLIP-L / Qwen2.5-VL / VAE）は自動取得可能。</td>
+          </tr>
+          <tr>
             <td><b>全部入り本体</b><br>(Checkpoint)</td>
             <td><b>SDXL / Illustrious / Pony / NoobAI / SD 1.5</b></td>
-            <td>2〜6.5 GB。頭脳(CLIP)と現像(VAE)が内蔵なので追加DL不要でそのまま動く。</td>
+            <td>2〜6.5 GB。頭脳(CLIP)と現像(VAE)が内蔵なのでそのまま動く。</td>
           </tr>
           <tr>
             <td><b>パーツ分離型本体</b><br>(Diffusion Model)</td>
             <td><b>Anima / Krea 2 / FLUX / Z-Image / Qwen-Image / Lumina 2 / SD 3.5</b></td>
-            <td>頭脳(Text Encoder)や現像(VAE)が別売り。不足パーツはLCSが検知してワンクリックで自動DL＆配線します。</td>
-          </tr>
-          <tr>
-            <td><b>LoRA</b><br>（追加パーツ）</td>
-            <td>画風・キャラ・衣装の追加（20〜300 MB）</td>
-            <td>単体では動かず、必ず<b>同じ世代の本体</b>と組み合わせて使う（強さは 0.6〜1.0 が目安）。</td>
-          </tr>
-        </tbody>
-      </table>
-
-      <div class="guide-note">
-        <b>⚠️ 世代（Base Model）の一致に注意：</b><br>
-        Anima 用 LoRA は Anima 系本体と、Illustrious / Pony 用 LoRA は SDXL 系本体と組み合わせます。世代が違う場合は画面上部に警告が出ます。
-      </div>
-
-      <h3>2. 画像修正の使い分け</h3>
-      <table class="guide-table">
-        <thead>
-          <tr>
-            <th>機能</th>
-            <th>向いている用途</th>
-            <th>変化の強さの目安</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr>
-            <td><b>✏️ 全体改変 (img2img)</b></td>
-            <td>写真をアニメ化、昼→夜へ雰囲気変更、全体のタッチ調整</td>
-            <td>少し変える: <b>0.35〜0.50</b><br>大きく改変: <b>0.60〜0.80</b></td>
-          </tr>
-          <tr>
-            <td><b>🖌️ 部分修正 (インペイント)</b></td>
-            <td>髪色・表情・服装・小物だけピンポイントで描き直し</td>
-            <td>しっかり描き直す: <b>0.75〜0.92</b></td>
+            <td>不足パーツはLCSが検知してワンクリックで自動DL＆配線します。</td>
           </tr>
         </tbody>
       </table>
@@ -800,6 +863,7 @@
   <script>
     let currentW = 1024, currentH = 1024;
     let drawMode = false;
+    let autoEditMode = true;
     let appConfig = {};
     let appInitialized = false;
     let isRefreshing = false;
@@ -827,6 +891,16 @@
     const openModal = (id) => $(id).classList.add("open");
     const closeModal = (id) => $(id).classList.remove("open");
     const esc = (s) => String(s || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+
+    function getCurrentModelObj() {
+      const selName = $("ckptSelect").value;
+      return latestModels.find((x) => x.name === selName) || null;
+    }
+
+    function isCurrentModelEditSpecialized() {
+      const m = getCurrentModelObj();
+      return !!(m && m.is_edit_model);
+    }
 
     function saveCopyText(str) {
       return textStore.push(String(str || "")) - 1;
@@ -871,6 +945,7 @@
       const tools = $("drawOnlyTools");
       const input = $("promptInput");
       const sendBtn = $("sendBtn");
+      const isEditSpec = isCurrentModelEditSpecialized();
 
       if (drawMode) {
         btn.className = "draw-toggle active";
@@ -878,20 +953,30 @@
         tools.className = "draw-only-tools";
         input.className = "draw-mode";
         if (attachedImageUrl) {
-          input.placeholder = attachedMaskUrl
-            ? "赤く塗った部分をどう変える？（例：赤いマフラーにして、笑顔にして）"
-            : "添付画像をどう改変する？（例：アニメ調にして、背景を夜の街にして）";
+          if (attachedMaskUrl) {
+            input.placeholder = "赤く塗った部分をどう変える？（例：黒髪ロングにして、白いブラウスに）";
+            sendBtn.textContent = "🖌️ 部分修正";
+          } else if (isEditSpec) {
+            input.placeholder = "どこをどう変える？塗らずに対話だけでOK（例：髪を黒髪ロング、服を清楚系に）";
+            sendBtn.textContent = "✨ 対話編集";
+          } else if (autoEditMode) {
+            input.placeholder = "変えたい要素を対話で指示（例：髪を黒髪ロング、服を清楚系白ブラウスに）";
+            sendBtn.textContent = "✨ AI自動修正";
+          } else {
+            input.placeholder = "添付画像全体の改変指示（例：アニメ調にして、背景を夜の街に）";
+            sendBtn.textContent = "✏️ 画像改変";
+          }
         } else {
           input.placeholder = "描きたい画像の指示（相談した内容なら「この案で描いて！」でもOK）";
+          sendBtn.textContent = "🎨 生成";
         }
-        sendBtn.textContent = attachedMaskUrl ? "🖌️ 部分修正" : (attachedImageUrl ? "✏️ 画像改変" : "🎨 生成");
       } else {
         btn.className = "draw-toggle";
         btn.textContent = "🎨 画像を作成";
         tools.className = "draw-only-tools dim";
         input.className = "";
         input.placeholder = attachedImageUrl
-          ? "添付画像について相談できます（改変したいときは「🎨 画像を作成」をON）"
+          ? "添付画像について相談できます（修正したいときは「🎨 画像を作成」をON）"
           : "構図や雰囲気の相談、雑談など何でもどうぞ（描くときは「🎨 画像を作成」をON）";
         sendBtn.textContent = "送信";
       }
@@ -922,14 +1007,35 @@
         setDrawMode(drawMode);
         return;
       }
+      const isEditSpec = isCurrentModelEditSpecialized();
       bar.className = "attach-bar show";
       $("attachThumb").src = attachedImageUrl;
       $("attachName").textContent = attachedImageName;
       $("maskBadge").style.display = attachedMaskUrl ? "inline-block" : "none";
       $("clearMaskBtn").style.display = attachedMaskUrl ? "inline-block" : "none";
-      $("attachHint").textContent = attachedMaskUrl
-        ? "赤く塗った範囲だけ描き直します（推奨の強さ: 0.75〜0.92）"
-        : "作画ONで画像改変、作画OFFで画像についての相談ができます";
+      $("nativeEditBadge").style.display = (isEditSpec && !attachedMaskUrl) ? "inline-block" : "none";
+
+      const autoBtn = $("autoEditToggleBtn");
+      if (isEditSpec || attachedMaskUrl) {
+        autoBtn.style.display = "none";
+      } else {
+        autoBtn.style.display = "inline-block";
+        autoBtn.className = autoEditMode ? "btn btn-ai" : "btn btn-ai off";
+        autoBtn.textContent = autoEditMode ? "✨ AI自動範囲認識 ON" : "AI自動範囲認識 OFF";
+      }
+
+      // ネイティブ編集時はスライダー不要なので薄くする
+      $("denoiseWrap").style.opacity = (isEditSpec && !attachedMaskUrl) ? "0.45" : "1";
+
+      if (attachedMaskUrl) {
+        $("attachHint").textContent = "赤く塗った範囲を優先して描き直します（推奨の強さ: 0.75〜0.92）";
+      } else if (isEditSpec) {
+        $("attachHint").textContent = "編集特化モデル選択中：塗らずに対話だけで髪・服・背景を自然に書き換えられます";
+      } else if (autoEditMode) {
+        $("attachHint").textContent = "対話おまかせON：塗らずに送信するとAIが変更部位と強さを自動設定します";
+      } else {
+        $("attachHint").textContent = "全体改変(img2img)：下のスライダーの強さで画像全体を書き換えます";
+      }
       $("denoiseVal").textContent = parseFloat($("denoiseSlider").value).toFixed(2);
       setDrawMode(drawMode);
     }
@@ -938,7 +1044,7 @@
       const url = imageStore[idx];
       if (!url) return;
       setDrawMode(true);
-      $("denoiseSlider").value = withInpaint ? "0.80" : "0.55";
+      $("denoiseSlider").value = withInpaint ? "0.80" : "0.65";
       setAttachedImage(url, `生成画像 #${idx + 1}`, withInpaint);
       $("promptInput").focus();
     }
@@ -948,6 +1054,59 @@
       if (url) $("previewBox").innerHTML = `<img src="${url}">`;
     }
 
+    // ===== インペイント（ブラシ＋AI自動下塗り）エディタ =====
+    function drawBinaryMaskOnCanvas(maskDataUrl) {
+      return new Promise((resolve) => {
+        const c = $("inpaintMaskCanvas");
+        const mCtx = c.getContext("2d");
+        const w = c.width;
+        const h = c.height;
+        const mImg = new Image();
+        mImg.onload = () => {
+          const tmp = document.createElement("canvas");
+          tmp.width = w; tmp.height = h;
+          const tCtx = tmp.getContext("2d");
+          tCtx.drawImage(mImg, 0, 0, w, h);
+          const src = tCtx.getImageData(0, 0, w, h);
+          const dst = mCtx.createImageData(w, h);
+          for (let i = 0; i < src.data.length; i += 4) {
+            if (src.data[i] > 30) {
+              dst.data[i] = 255;
+              dst.data[i + 1] = 56;
+              dst.data[i + 2] = 76;
+              dst.data[i + 3] = 255;
+            }
+          }
+          mCtx.putImageData(dst, 0, 0);
+          resolve();
+        };
+        mImg.onerror = () => resolve();
+        mImg.src = maskDataUrl;
+      });
+    }
+
+    async function runAiAutoMask(targetPart, customText) {
+      if (!attachedImageUrl || !window.pywebview || !window.pywebview.api) return;
+      const statusEl = $("aiMaskStatus");
+      statusEl.textContent = "✨ AIが画像を解析して範囲を検出しています…";
+      try {
+        const res = await window.pywebview.api.detect_mask(attachedImageUrl, targetPart, customText || "");
+        if (!res.ok) {
+          statusEl.textContent = `⚠️ ${res.error}`;
+          return;
+        }
+        pushMaskUndo();
+        await drawBinaryMaskOnCanvas(res.mask_data_url);
+        if (res.denoise) {
+          $("denoiseSlider").value = Number(res.denoise).toFixed(2);
+          $("denoiseVal").textContent = Number(res.denoise).toFixed(2);
+        }
+        statusEl.textContent = `✅ ${res.reason}（推奨の変化の強さ: ${Number(res.denoise).toFixed(2)} に自動設定済み）`;
+      } catch (e) {
+        statusEl.textContent = `⚠️ 検出エラー: ${e}`;
+      }
+    }
+
     function openInpaintEditor() {
       if (!attachedImageUrl) return;
       const bgCanvas = $("inpaintBgCanvas");
@@ -955,9 +1114,10 @@
       const bgCtx = bgCanvas.getContext("2d");
       const mCtx = maskCanvas.getContext("2d");
       maskUndoStack = [];
+      $("aiMaskStatus").textContent = "ボタンを押すとAIが範囲を赤く自動下塗りします。ズレた箇所だけブラシ/消しゴムで微調整できます。";
 
       const img = new Image();
-      img.onload = () => {
+      img.onload = async () => {
         const maxSide = 960;
         let w = img.naturalWidth;
         let h = img.naturalHeight;
@@ -975,25 +1135,7 @@
         mCtx.clearRect(0, 0, w, h);
 
         if (attachedMaskUrl) {
-          const mImg = new Image();
-          mImg.onload = () => {
-            const tmp = document.createElement("canvas");
-            tmp.width = w; tmp.height = h;
-            const tCtx = tmp.getContext("2d");
-            tCtx.drawImage(mImg, 0, 0, w, h);
-            const src = tCtx.getImageData(0, 0, w, h);
-            const dst = mCtx.createImageData(w, h);
-            for (let i = 0; i < src.data.length; i += 4) {
-              if (src.data[i] > 30) {
-                dst.data[i] = 255;
-                dst.data[i + 1] = 56;
-                dst.data[i + 2] = 76;
-                dst.data[i + 3] = 255;
-              }
-            }
-            mCtx.putImageData(dst, 0, 0);
-          };
-          mImg.src = attachedMaskUrl;
+          await drawBinaryMaskOnCanvas(attachedMaskUrl);
         }
         openModal("inpaintModal");
       };
@@ -1107,11 +1249,11 @@
 
     function updateModelInfoBar() {
       const bar = $("modelBar");
-      const selName = $("ckptSelect").value;
-      const m = latestModels.find((x) => x.name === selName);
+      const m = getCurrentModelObj();
       if (!m) {
         bar.className = "model-bar";
         bar.innerHTML = "";
+        syncAttachUI();
         return;
       }
 
@@ -1124,6 +1266,7 @@
         bar.innerHTML =
           `<span>⚠️ <b>${esc(m.kind_ja)}</b> — 動かすのに不足パーツがあります：${esc(names)}</span>` +
           `<button class="btn btn-warn" onclick="downloadMissingForCurrent('${esc(m.name)}')">不足パーツを自動ダウンロード</button>`;
+        syncAttachUI();
         return;
       }
 
@@ -1132,19 +1275,34 @@
         bar.innerHTML =
           `<span>⚠️ 新しいフォルダに仕分けされたモデルです。ComfyUIに認識させるため再起動してください。</span>` +
           `<button class="btn btn-warn" onclick="restartFromBar()">エンジン再起動</button>`;
+        syncAttachUI();
         return;
       }
 
-      if (l && m.family && l.family && !["UNKNOWN", "AUTO"].includes(m.family) && !["UNKNOWN", "AUTO"].includes(l.family) && m.family !== l.family) {
+      const compatPairs = new Set(["KONTEXT:FLUX", "FLUX:KONTEXT", "QWEN_EDIT:QWEN", "QWEN:QWEN_EDIT"]);
+      if (
+        l && m.family && l.family &&
+        !["UNKNOWN", "AUTO"].includes(m.family) &&
+        !["UNKNOWN", "AUTO"].includes(l.family) &&
+        m.family !== l.family &&
+        !compatPairs.has(`${m.family}:${l.family}`)
+      ) {
         bar.className = "model-bar show warn";
         bar.innerHTML =
           `<span>⚠️ 世代不一致：本体は <b>${esc(m.family_ja || m.family)}</b> ですが、選んだ LoRA は <b>${esc(l.family_ja || l.family)}</b> 向けです。</span>` +
           `<button class="btn" onclick="$('loraSelect').value=''; syncLoraStrengthUI();">LoRAを「なし」に戻す</button>`;
+        syncAttachUI();
         return;
       }
 
-      bar.className = "model-bar show info";
-      bar.innerHTML = `<span>選択中：<b>${esc(m.kind_ja)}</b>（${esc(m.family_ja || m.family)} / ${m.size_mb || "?"} MB）— ${esc(m.description)}</span>`;
+      if (m.is_edit_model) {
+        bar.className = "model-bar show edit";
+        bar.innerHTML = `<span><b>${esc(m.kind_ja)}</b>（${m.size_mb || "?"} MB）— ${esc(m.description)}</span>`;
+      } else {
+        bar.className = "model-bar show info";
+        bar.innerHTML = `<span>選択中：<b>${esc(m.kind_ja)}</b>（${esc(m.family_ja || m.family)} / ${m.size_mb || "?"} MB）— ${esc(m.description)}</span>`;
+      }
+      syncAttachUI();
     }
 
     async function restartFromBar() {
@@ -1266,7 +1424,7 @@
         const r = await window.pywebview.api.auto_sort_models();
         if (r.ok && r.moved && r.moved.length > 0) {
           const lines = r.moved.map(
-            (m) => `・<b>${esc(m.filename)}</b>（${esc(m.kind_ja)}）<br> → ${esc(m.from)} から <b>${esc(m.to)}</b> へ自動移動しました`
+            (m) => `・<b>${esc(m.filename)}</b>（${esc(m.kind_ja)}）<br>　→ ${esc(m.from)} から <b>${esc(m.to)}</b> へ自動移動しました`
           ).join("<br>");
           addMsg("ai", `<b>📂 モデルを自動判別＆仕分けしました</b><br>${lines}<div class="meta">※新しいフォルダのモデルが認識されない場合は「エンジン再起動」を押してください。</div>`);
         }
@@ -1302,8 +1460,9 @@
             models.forEach((m) => {
               const opt = document.createElement("option");
               opt.value = m.name;
+              const editMark = m.is_edit_model ? "✨" : "";
               const warnMark = (m.missing_parts && m.missing_parts.length) ? " ⚠️不足あり" : "";
-              opt.textContent = `[${m.family}] ${m.name}${warnMark}`;
+              opt.textContent = `${editMark}[${m.family}] ${m.name}${warnMark}`;
               sel.appendChild(opt);
             });
             if (prev && models.some((m) => m.name === prev)) sel.value = prev;
@@ -1313,6 +1472,7 @@
             opt.textContent = "本体モデルなし（「＋ モデル追加」へ）";
             sel.appendChild(opt);
           }
+          updateModelInfoBar();
         }
 
         const loras = st.comfy.loras || [];
@@ -1389,13 +1549,22 @@
       const isDrawing = drawMode;
       const sendImgUrl = attachedImageUrl;
       const sendMaskUrl = attachedMaskUrl;
-      const sendDenoise = parseFloat($("denoiseSlider").value || "0.60");
+      const sendDenoise = parseFloat($("denoiseSlider").value || "0.65");
+      const isEditSpec = isCurrentModelEditSpecialized();
 
       let tagLabel = "";
       if (isDrawing) {
-        tagLabel = sendMaskUrl
-          ? `🖌️ 部分修正 (強さ ${sendDenoise.toFixed(2)})`
-          : (sendImgUrl ? `✏️ 画像改変 (強さ ${sendDenoise.toFixed(2)})` : "🎨 画像を作成");
+        if (sendMaskUrl) {
+          tagLabel = `🖌️ 部分修正 (強さ ${sendDenoise.toFixed(2)})`;
+        } else if (sendImgUrl && isEditSpec) {
+          tagLabel = "✨ ネイティブ対話編集";
+        } else if (sendImgUrl && autoEditMode) {
+          tagLabel = "✨ AI自動範囲認識で修正";
+        } else if (sendImgUrl) {
+          tagLabel = `✏️ 画像改変 (強さ ${sendDenoise.toFixed(2)})`;
+        } else {
+          tagLabel = "🎨 画像を作成";
+        }
       } else if (sendImgUrl) {
         tagLabel = "💬 画像付き相談";
       }
@@ -1413,7 +1582,7 @@
         isDrawing
           ? `<div class="gauge-box">
               <div class="gauge-item">
-                <div class="gauge-head"><span>① LLM 変換</span><span class="llm-msg">開始中…</span></div>
+                <div class="gauge-head"><span>① LLM 解析・変換</span><span class="llm-msg">開始中…</span></div>
                 <div class="gauge-track"><div class="gauge-fill llm-fill"></div></div>
               </div>
               <div class="gauge-item">
@@ -1491,16 +1660,31 @@
             thinkLevel,
             sendImgUrl,
             sendMaskUrl,
-            sendDenoise
+            sendDenoise,
+            autoEditMode
           );
           if (!res.ok) {
             bubble.innerHTML = renderDiagnosisHtml(res.diagnosis, res.error, selectedModel);
           } else {
             if (typeof res.history_count === "number") $("histCount").textContent = res.history_count;
             const idx = imageStore.push(res.image_data_url) - 1;
-            const modeTag = res.edit_mode === "inpaint" ? "部分修正" : (res.edit_mode === "img2img" ? "画像改変" : "新規生成");
+            const modeLabels = {
+              native_edit: "✨ ネイティブ対話編集",
+              auto_inpaint: "✨ AI自動部分修正",
+              inpaint: "🖌️ 部分修正",
+              img2img: "✏️ 画像改変",
+              txt2img: "新規生成",
+            };
+            const modeTag = modeLabels[res.edit_mode] || "生成";
             const loraInfo = res.lora ? ` / LoRA: ${res.lora} (${Number(res.lora_strength).toFixed(2)})` : "";
             const openAttr = appConfig.show_english_prompt ? " open" : "";
+
+            let autoNoteHtml = "";
+            if (res.auto_detect) {
+              const scopeTxt = res.auto_detect.masked ? "AI自動マスク適用" : "全体自然改変";
+              autoNoteHtml = `<div class="auto-detect-note">✨ AI自動認識: ${esc(res.auto_detect.reason)}（${scopeTxt} / 強さ ${Number(res.auto_detect.denoise).toFixed(2)}）</div>`;
+            }
+
             const thinkHtml = res.thinking
               ? `<details class="prompt-detail"><summary>💭 思考プロセスを見る</summary><p>${esc(res.thinking)}</p></details>`
               : "";
@@ -1512,11 +1696,11 @@
               promptCopyBtn = `<button class="btn" onclick="copyFromStore(${pCopyIdx}, this)">📋 プロンプトをコピー</button>`;
             }
             bubble.innerHTML =
-              `${modeTag}しました（${res.width}×${res.height} / ${esc(res.checkpoint)}${esc(loraInfo)}）${thinkHtml}${engHtml}` +
+              `${modeTag}しました（${res.width}×${res.height} / ${esc(res.checkpoint)}${esc(loraInfo)}）${autoNoteHtml}${thinkHtml}${engHtml}` +
               `<img src="${res.image_data_url}" onclick="showPreviewByIndex(${idx})">` +
               `<div class="msg-actions">` +
-                `<button class="btn" onclick="startEditFromStore(${idx}, false)">✏️ この画像を全体修正</button>` +
-                `<button class="btn" onclick="startEditFromStore(${idx}, true)">🖌️ 部分だけ直す</button>` +
+                `<button class="btn btn-ai" onclick="startEditFromStore(${idx}, false)">✨ 対話でさらに修正</button>` +
+                `<button class="btn" onclick="startEditFromStore(${idx}, true)">🖌️ 部分だけ塗って直す</button>` +
                 `${promptCopyBtn}` +
               `</div>`;
             showPreviewByIndex(idx);
@@ -1534,6 +1718,10 @@
 
     // ===== イベント登録 =====
     $("drawToggleBtn").onclick = () => setDrawMode(!drawMode);
+    $("autoEditToggleBtn").onclick = () => {
+      autoEditMode = !autoEditMode;
+      syncAttachUI();
+    };
     $("attachImgBtn").onclick = async () => {
       if (!window.pywebview) return;
       const res = await window.pywebview.api.pick_image_file();
@@ -1547,6 +1735,17 @@
     $("clearMaskBtn").onclick = () => { attachedMaskUrl = ""; syncAttachUI(); };
     $("openInpaintBtn").onclick = openInpaintEditor;
     $("denoiseSlider").oninput = () => { $("denoiseVal").textContent = parseFloat($("denoiseSlider").value).toFixed(2); };
+
+    $("aiMaskCustomBtn").onclick = () => {
+      const txt = $("aiMaskCustomInput").value.trim();
+      runAiAutoMask("auto", txt);
+    };
+    $("aiMaskCustomInput").addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        runAiAutoMask("auto", $("aiMaskCustomInput").value.trim());
+      }
+    });
 
     window.addEventListener("paste", (e) => {
       const items = (e.clipboardData && e.clipboardData.items) || [];
@@ -1651,9 +1850,9 @@
       if (res.imported && res.imported.length > 0) {
         const lines = res.imported.map((item) => {
           const need = (item.missing_parts && item.missing_parts.length)
-            ? `<br> ⚠️ 不足パーツ: ${esc(item.missing_parts.map((p) => p.label).join(" / "))}`
+            ? `<br>　⚠️ 不足パーツ: ${esc(item.missing_parts.map((p) => p.label).join(" / "))}`
             : "";
-          return `・<b>${esc(item.filename)}</b><br> 正体: ${esc(item.kind_ja)}（${esc(item.family_ja)}）<br> 配置先: ${esc(item.to)}<br> 説明: ${esc(item.description)}${need}`;
+          return `・<b>${esc(item.filename)}</b><br>　正体: ${esc(item.kind_ja)}（${esc(item.family_ja)}）<br>　配置先: ${esc(item.to)}<br>　説明: ${esc(item.description)}${need}`;
         }).join("<br><br>");
         addMsg("ai", `<b>✅ ファイルを解析して自動配置しました</b><br><br>${lines}`);
         lastCkptJson = "";
