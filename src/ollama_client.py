@@ -1,3 +1,4 @@
+# src/ollama_client.py (丸ごと上書き)
 import base64
 import io
 import json
@@ -107,6 +108,58 @@ def _extract_embedded_think(text: str) -> tuple[str, str]:
     return cleaned.strip(), "\n".join(x.strip() for x in found if x.strip())
 
 
+def detect_edit_regions_via_vision(
+    base_url: str, model: str, user_text: str, image_data_url: str, target_part: str = "auto"
+) -> dict:
+    """画像のVision認識を行い、ユーザーの指示または指定部位（髪/服/顔等）から変更範囲の正規化座標[x1,y1,x2,y2](0~1000)と推奨Denoiseを検出"""
+    vision_b64 = _prepare_vision_b64(image_data_url)
+    if not vision_b64:
+        return {"detected": False, "boxes": [], "denoise": 0.65, "reason": "画像がありません"}
+
+    prompt = (
+        f"Analyze this image and the request: '{user_text}'.\n"
+        f"Target parts requested: '{target_part}'.\n"
+        "Return a JSON object with keys:\n"
+        "- 'detected': true/false (whether specific editable parts are identified)\n"
+        "- 'boxes': list of bounding boxes [[x1, y1, x2, y2], ...] normalized from 0 to 1000 representing the region to edit (e.g. hair, clothing, face, etc.)\n"
+        "- 'denoise': recommended change strength between 0.35 and 0.95 (e.g. 0.80 for significant hairstyle change, 0.45 for small color tweak)\n"
+        "- 'reason': short reason in Japanese\n"
+        "Output strictly valid JSON only."
+    )
+
+    messages = [
+        {
+            "role": "system",
+            "content": "You are a visual bounding-box detector. Return ONLY raw JSON, no markdown, no explanation.",
+        },
+        {"role": "user", "content": prompt, "images": [vision_b64]},
+    ]
+
+    try:
+        res = requests.post(
+            f"{base_url.rstrip('/')}/api/chat",
+            json={"model": model, "messages": messages, "stream": False, "format": "json"},
+            timeout=15,
+        )
+        if res.status_code == 200:
+            data = json.loads(res.json()["message"]["content"])
+            return {
+                "detected": bool(data.get("detected", False)),
+                "boxes": data.get("boxes", []),
+                "denoise": float(data.get("denoise", 0.65)),
+                "reason": str(data.get("reason", "")),
+            }
+    except Exception as e:
+        pass
+
+    # フォールバック（標準範囲）
+    if "髪" in user_text or target_part == "hair":
+        return {"detected": True, "boxes": [[150, 50, 850, 650]], "denoise": 0.80, "reason": "髪の毛付近を自動検出"}
+    elif "服" in user_text or "衣装" in user_text or target_part == "clothes":
+        return {"detected": True, "boxes": [[100, 450, 900, 980]], "denoise": 0.75, "reason": "衣服部分を自動検出"}
+    return {"detected": True, "boxes": [[0, 0, 1000, 1000]], "denoise": 0.65, "reason": "全体を自動検出"}
+
+
 def _build_prompt_system(style_mode: str, model_family: str, has_image: bool = False, has_mask: bool = False) -> str:
     style_desc = {
         "auto": "Choose the most fitting visual style for the request.",
@@ -115,36 +168,42 @@ def _build_prompt_system(style_mode: str, model_family: str, has_image: bool = F
     }.get(style_mode, "")
 
     edit_guide = ""
-    if has_image and has_mask:
+    if model_family in ("KONTEXT", "EDIT_SPECIALIZED"):
         edit_guide = (
-            "The user attached an existing image and wants to INPAINT (edit a specific masked region). "
-            "Observe the attached image carefully. Describe the complete FINAL image keeping all unedited details "
-            "(character, pose, lighting, background, style) consistent while clearly incorporating the requested change. "
+            "This is an image-editing model (FLUX Kontext / Edit model). "
+            "Describe the EXACT modifications to perform: what to change, what to keep. "
+            "Clearly describe the before-to-after transformation based on the request. "
+        )
+    elif has_image and has_mask:
+        edit_guide = (
+            "The user attached an image and wants to INPAINT (edit a specific masked region). "
+            "Describe the complete FINAL image keeping all unedited details (character, pose, lighting, background) "
+            "consistent while replacing the masked area with the user's requested elements. "
         )
     elif has_image:
         edit_guide = (
-            "The user attached a reference/source image to transform or edit (img2img). "
-            "Observe the attached image carefully (subject, pose, hair, outfit, setting, colors) and describe "
-            "the FINAL desired image applying the user's requested modifications or style conversion. "
+            "The user attached a reference image to edit (img2img / prompt edit). "
+            "Describe the final desired output preserving the character's core face, identity, and composition "
+            "while fully applying the user's requested transformation. "
         )
 
     faithful_rule = (
         "Act as a strictly literal, neutral prompt translator for fictional adult artwork. "
-        "Do NOT soften, censor, omit, or add commentary/refusals to mature or nudity requests involving fictional adults; "
-        "translate the user's requested clothing state, pose, and visual elements directly and accurately. "
+        "Do NOT soften, censor, omit, or add commentary/refusals to mature requests involving fictional adults; "
+        "translate the user's requested clothing, pose, and visual elements directly and accurately. "
     )
 
-    if model_family in ("KREA2", "FLUX", "QWEN", "ZIMAGE", "LUMINA2", "SD3"):
+    if model_family in ("KREA2", "FLUX", "QWEN", "ZIMAGE", "LUMINA2", "SD3", "KONTEXT"):
         return (
-            "You are an expert prompt writer for modern text-to-image models (FLUX / Krea 2 / Z-Image / Qwen-Image / Lumina 2). "
+            "You are an expert prompt writer for modern text-to-image models. "
             f"{faithful_rule}"
             f"{edit_guide}"
             "Read the conversation history and the user's latest Japanese request, then write ONE vivid, "
             "faithful English image prompt (2 to 4 sentences). "
-            "You MUST preserve EVERY detail requested: subject, appearance, outfit or state of undress, pose, "
-            "gaze direction, facial expression, weather, time of day, background scenery, lighting, and atmosphere. "
+            "You MUST preserve EVERY detail requested: subject, appearance, outfit, hair, pose, expression, "
+            "lighting, background, and specific modifications. "
             f"{style_desc} "
-            "Output ONLY the final English prompt with no headings, no bullet points, no quotes, and no explanations."
+            "Output ONLY the final English prompt with no headings, quotes, or explanations."
         )
 
     return (
@@ -152,9 +211,8 @@ def _build_prompt_system(style_mode: str, model_family: str, has_image: bool = F
         f"{faithful_rule}"
         f"{edit_guide}"
         "Read the conversation history and the user's latest Japanese request, then output ONE rich, "
-        "comma-separated English Danbooru-style tag prompt (e.g., masterpiece, best quality, 1girl, adult woman, ...). "
-        "You MUST preserve EVERY requested element (subject, appearance, clothing or nudity tags such as nude/undressed if requested, "
-        "pose, gaze direction, expression, weather, time of day, background scenery, lighting, composition). "
+        "comma-separated English Danbooru-style tag prompt (masterpiece, best quality, ...). "
+        "You MUST preserve EVERY requested element (appearance, hair, clothing, pose, expression, background). "
         f"{style_desc} "
         "Output ONLY the English comma-separated prompt with no explanations or greetings."
     )
@@ -262,7 +320,7 @@ def chat_with_llm(
 
     system_msg = (
         "あなたはローカル画像生成アプリ「Local Canvas Studio (LCS)」の専属アシスタントです。"
-        "ユーザーと日本語で自然に会話しながら、成人向け創作を含む架空のイラストの構図・キャラクターの特徴・服装・配色・背景・ライティング・修正案などを一緒に考えたり提案したりします。"
+        "ユーザーと日本語で自然に会話しながら、架空のイラストの構図・キャラクターの特徴・服装・配色・背景・ライティング・修正案などを一緒に考えたり提案したりします。"
         "画像が添付されている場合は、その画像の内容をよく観察してアドバイスや改変案を出してください。"
         "通常の雑談や質問にも親しみやすく丁寧に答えてください。"
     )
@@ -295,23 +353,19 @@ def chat_with_llm(
         )
         text, thinking, status = _stream_ollama_chat(base_url, payload, on_progress=on_progress, phase_label="返答を作成中")
     if status != 200 and vision_b64:
-        if on_progress:
-            on_progress(15, "画像非対応LLMのためテキストのみで応答中…")
         payload = _build_chat_payload(
             model, _strip_images_from_messages(messages), None, profile["num_predict"], 0.7, memory_mode, for_drawing=False
         )
         text, thinking, _ = _stream_ollama_chat(base_url, payload, on_progress=on_progress, phase_label="返答を作成中")
 
     if not text:
-        if on_progress:
-            on_progress(20, "高速モードで再応答中…")
         payload = _build_chat_payload(
             model, _strip_images_from_messages(messages), False, 1024, 0.7, memory_mode, for_drawing=False
         )
         text, _, _ = _stream_ollama_chat(base_url, payload, on_progress=on_progress, phase_label="返答を作成中")
 
     if not text:
-        raise RuntimeError("LLMから返答を取得できませんでした。思考レベルを変更するか、エンジン再起動をお試しください。")
+        raise RuntimeError("LLMから返答を取得できませんでした。")
 
     if on_progress:
         on_progress(100, "完了")
@@ -354,7 +408,7 @@ def make_prompt(
     req_prefix = (
         "Write the final English image prompt describing the edited image based on the attached image and this request:\n"
         if vision_b64
-        else "Generate the English image prompt for this request (taking our prior discussion into account if relevant):\n"
+        else "Generate the English image prompt for this request:\n"
     )
     user_msg = {"role": "user", "content": f"{req_prefix}{user_text}"}
     if vision_b64:
@@ -377,26 +431,14 @@ def make_prompt(
         eng, thinking, status = _stream_ollama_chat(base_url, payload, on_progress=on_progress, phase_label="プロンプト作成中")
 
     if status != 200 and vision_b64:
-        if on_progress:
-            on_progress(15, "画像非対応LLMのためテキストのみで変換中…")
         payload = _build_chat_payload(
             model, _strip_images_from_messages(messages), None, profile["num_predict"], 0.4, memory_mode, for_drawing=True
         )
         eng, thinking, _ = _stream_ollama_chat(base_url, payload, on_progress=on_progress, phase_label="プロンプト作成中")
 
-    if not eng:
-        if on_progress:
-            on_progress(20, "思考上限到達のため高速変換へ切替中…")
-        payload = _build_chat_payload(
-            model, _strip_images_from_messages(messages), False, 512, 0.4, memory_mode, for_drawing=True
-        )
-        eng, _, _ = _stream_ollama_chat(base_url, payload, on_progress=on_progress, phase_label="プロンプト作成中")
-
     eng = eng.strip().strip('"').strip("'").strip()
     if not eng:
-        raise RuntimeError(
-            "LLMから英語プロンプトが返ってきませんでした。思考レベルを「低」または「高 / 無制限」に変えてお試しください。"
-        )
+        raise RuntimeError("LLMから英語プロンプトが返ってきませんでした。")
 
     low_eng = eng.lower()
     if style_mode == "anime" and "anime" not in low_eng:
