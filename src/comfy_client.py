@@ -7,7 +7,7 @@ import time
 import uuid
 import requests
 import websocket
-from PIL import Image, ImageFilter
+from PIL import Image, ImageDraw, ImageFilter
 
 from model_inspector import (
     scan_local_models,
@@ -15,6 +15,7 @@ from model_inspector import (
     resolve_installed_parts,
     check_lora_compatibility,
     diagnose_error,
+    is_edit_family,
 )
 
 
@@ -29,17 +30,26 @@ def _fetch_model_list(base_url: str, endpoint: str) -> list[str]:
     return []
 
 
-def _fetch_cliploader_types(base_url: str) -> list[str]:
+def _fetch_node_info(base_url: str, node_name: str) -> dict | None:
     try:
-        res = requests.get(f"{base_url.rstrip('/')}/object_info/CLIPLoader", timeout=5)
+        res = requests.get(f"{base_url.rstrip('/')}/object_info/{node_name}", timeout=5)
         if res.status_code == 200:
-            info = res.json().get("CLIPLoader", {})
-            req = info.get("input", {}).get("required", {})
-            type_spec = req.get("type", [])
-            if isinstance(type_spec, list) and type_spec and isinstance(type_spec[0], list):
-                return type_spec[0]
+            data = res.json()
+            if isinstance(data, dict) and node_name in data:
+                return data[node_name]
     except Exception:
         pass
+    return None
+
+
+def _fetch_cliploader_types(base_url: str) -> list[str]:
+    info = _fetch_node_info(base_url, "CLIPLoader")
+    if not info:
+        return []
+    req = info.get("input", {}).get("required", {})
+    type_spec = req.get("type", [])
+    if isinstance(type_spec, list) and type_spec and isinstance(type_spec[0], list):
+        return type_spec[0]
     return []
 
 
@@ -62,23 +72,27 @@ def check_comfy(base_url: str) -> dict:
             if name in seen:
                 continue
             seen.add(name)
+            fam_fallback = detect_family(name)
             info = local["checkpoints"].get(name) or {
                 "filename": name,
                 "kind": "checkpoint",
                 "kind_ja": "本体モデル (Checkpoint)",
-                "family": detect_family(name),
-                "family_ja": detect_family(name),
+                "family": fam_fallback,
+                "family_ja": fam_fallback,
+                "is_edit_model": is_edit_family(fam_fallback),
                 "size_mb": 0,
                 "description": "ComfyUI側で検出された本体モデルです。",
                 "missing_parts": [],
             }
             src_kind = "checkpoint_no_clip" if info.get("kind") == "checkpoint_no_clip" else "checkpoint"
+            fam = info.get("family", fam_fallback)
             models.append({
                 "name": name,
                 "source": src_kind,
-                "family": info.get("family", detect_family(name)),
+                "family": fam,
                 "family_ja": info.get("family_ja", ""),
                 "kind_ja": info.get("kind_ja", "本体モデル"),
+                "is_edit_model": bool(info.get("is_edit_model", is_edit_family(fam))),
                 "description": info.get("description", ""),
                 "size_mb": info.get("size_mb", 0),
                 "missing_parts": info.get("missing_parts", []),
@@ -89,22 +103,26 @@ def check_comfy(base_url: str) -> dict:
             if name in seen:
                 continue
             seen.add(name)
+            fam_fallback = detect_family(name)
             info = local["diffusion_models"].get(name) or {
                 "filename": name,
                 "kind": "diffusion_model",
                 "kind_ja": "本体モデル（パーツ分離型）",
-                "family": detect_family(name),
-                "family_ja": detect_family(name),
+                "family": fam_fallback,
+                "family_ja": fam_fallback,
+                "is_edit_model": is_edit_family(fam_fallback),
                 "size_mb": 0,
                 "description": "パーツ分離型の本体モデルです。",
                 "missing_parts": [],
             }
+            fam = info.get("family", fam_fallback)
             models.append({
                 "name": name,
                 "source": "diffusion_model",
-                "family": info.get("family", detect_family(name)),
+                "family": fam,
                 "family_ja": info.get("family_ja", ""),
                 "kind_ja": info.get("kind_ja", "本体モデル（パーツ分離型）"),
+                "is_edit_model": bool(info.get("is_edit_model", is_edit_family(fam))),
                 "description": info.get("description", ""),
                 "size_mb": info.get("size_mb", 0),
                 "missing_parts": info.get("missing_parts", []),
@@ -134,6 +152,10 @@ def check_comfy(base_url: str) -> dict:
 
 def detect_family(filename: str) -> str:
     low = filename.lower()
+    if "kontext" in low:
+        return "KONTEXT"
+    if "qwen" in low and "edit" in low:
+        return "QWEN_EDIT"
     if "anima" in low or "novaanime" in low or "nova_anime" in low:
         return "ANIMA"
     if "krea" in low:
@@ -174,6 +196,81 @@ def free_memory(base_url: str) -> None:
 def _decode_data_url(data_url: str) -> bytes:
     raw = data_url.split(",", 1)[-1] if "," in data_url else data_url
     return base64.b64decode(raw)
+
+
+def build_mask_from_boxes(
+    image_data_url: str,
+    boxes: list,
+    expand_ratio: float = 0.08,
+    allow_full_fallback: bool = True,
+) -> tuple[str, bool]:
+    """
+    正規化座標 [[x1, y1, x2, y2], ...] (0〜1000) から白黒マスク PNG の Data URL を生成する。
+    戻り値: (mask_data_url, is_full_image)
+      - 全体に近い範囲(85%以上)かつ allow_full_fallback=True なら ("", True) を返し、全体改変(img2img)に委ねる。
+    """
+    if not image_data_url or not boxes:
+        return "", False
+
+    try:
+        orig = Image.open(io.BytesIO(_decode_data_url(image_data_url)))
+        w, h = orig.size
+    except Exception:
+        w, h = 1024, 1024
+
+    mask = Image.new("L", (w, h), 0)
+    draw = ImageDraw.Draw(mask)
+    valid = 0
+
+    for box in boxes:
+        if not isinstance(box, (list, tuple)) or len(box) < 4:
+            continue
+        try:
+            x1, y1, x2, y2 = [float(v) for v in box[:4]]
+        except Exception:
+            continue
+
+        # 0〜1 形式で返ってきた場合も吸収
+        if max(x1, y1, x2, y2) <= 1.0:
+            x1, y1, x2, y2 = x1 * 1000.0, y1 * 1000.0, x2 * 1000.0, y2 * 1000.0
+
+        x1, x2 = min(x1, x2), max(x1, x2)
+        y1, y2 = min(y1, y2), max(y1, y2)
+        if x2 - x1 < 10 or y2 - y1 < 10:
+            continue
+
+        # 髪型・服のシルエット変更が枠内で詰まらないよう少し広げる
+        pad_x = (x2 - x1) * expand_ratio + 24.0
+        pad_y = (y2 - y1) * expand_ratio + 24.0
+        px1 = int(max(0, min(w, (x1 - pad_x) / 1000.0 * w)))
+        py1 = int(max(0, min(h, (y1 - pad_y) / 1000.0 * h)))
+        px2 = int(max(0, min(w, (x2 + pad_x) / 1000.0 * w)))
+        py2 = int(max(0, min(h, (y2 + pad_y) / 1000.0 * h)))
+
+        radius = max(12, int(min(px2 - px1, py2 - py1) * 0.22))
+        if hasattr(draw, "rounded_rectangle"):
+            draw.rounded_rectangle([px1, py1, px2, py2], radius=radius, fill=255)
+        else:
+            draw.rectangle([px1, py1, px2, py2], fill=255)
+        valid += 1
+
+    if valid == 0:
+        return "", False
+
+    # 面積比チェック（ほぼ全体ならマスクなしの img2img の方が自然）
+    hist = mask.histogram()
+    white_pixels = sum(hist[128:])
+    coverage = white_pixels / float(max(1, w * h))
+    if allow_full_fallback and coverage >= 0.85:
+        return "", True
+
+    blur_r = max(8, int(min(w, h) * 0.018))
+    mask = mask.filter(ImageFilter.GaussianBlur(radius=blur_r))
+
+    buf = io.BytesIO()
+    mask.save(buf, format="PNG")
+    b64 = base64.b64encode(buf.getvalue()).decode("ascii")
+    return f"data:image/png;base64,{b64}", False
 
 
 def _prepare_and_upload_edit_image(
@@ -240,28 +337,97 @@ def build_workflow(
     uploaded_image_name: str = "",
     has_mask: bool = False,
     denoise: float = 1.0,
-) -> tuple[dict | None, str]:
-    """あらゆる主要モデル形式（Anima / Krea 2 / FLUX / Z-Image / Qwen-Image / Lumina 2 / SD3.5 / SDXL / Pony / SD1.5）へ自動配線する"""
-    step = 16 if family in ("ANIMA", "FLUX", "KREA2", "QWEN", "ZIMAGE", "LUMINA2", "SD3") else 8
+) -> tuple[dict | None, str, bool]:
+    """
+    あらゆる主要モデル形式へ自動配線する。
+    戻り値: (workflow_dict, error_message, used_native_edit)
+    """
+    step = 16 if family in ("ANIMA", "FLUX", "KONTEXT", "KREA2", "QWEN", "QWEN_EDIT", "ZIMAGE", "LUMINA2", "SD3") else 8
     w = round_dim(width, step)
     h = round_dim(height, step)
     seed = random.randint(1, 2**32 - 1)
     low = model_name.lower()
     actual_denoise = max(0.05, min(1.0, float(denoise))) if uploaded_image_name else 1.0
     neg_default = "worst quality, low quality, blurry, watermark, text, jpeg artifacts, deformed"
+    used_native_edit = False
 
     # 1. モデル系統別の読み込みノード＆生成パラメータ
-    if source == "diffusion_model" and family == "ANIMA":
+    if family == "KONTEXT":
+        steps = 8 if ("turbo" in low or "schnell" in low) else 20
+        cfg = 1.0
+        scheduler = "simple"
+        use_sd3_latent = True
+        use_zero_neg = True
+        use_flux_guidance = True
+        flux_guidance_val = 2.5
+
+        if source == "diffusion_model":
+            parts = resolve_installed_parts("KONTEXT")
+            t5_file = parts.get("t5xxl_fp8_e4m3fn.safetensors", "")
+            clip_l = parts.get("clip_l.safetensors", "")
+            vae_file = parts.get("ae.safetensors", "")
+            if not t5_file or not clip_l or not vae_file:
+                return None, "FLUX Kontext 用の頭脳パーツ（T5 / CLIP-L）またはVAE（ae.safetensors）が見つかりません。", False
+            wf = {
+                "4": {"class_type": "UNETLoader", "inputs": {"unet_name": model_name, "weight_dtype": "default"}},
+                "11": {
+                    "class_type": "DualCLIPLoader",
+                    "inputs": {"clip_name1": t5_file, "clip_name2": clip_l, "type": "flux"},
+                },
+                "12": {"class_type": "VAELoader", "inputs": {"vae_name": vae_file}},
+            }
+            model_ref = ["4", 0]
+            clip_ref = ["11", 0]
+            vae_ref = ["12", 0]
+            lora_model_only = True
+        else:
+            wf = {"4": {"class_type": "CheckpointLoaderSimple", "inputs": {"ckpt_name": model_name}}}
+            model_ref = ["4", 0]
+            clip_ref = ["4", 1]
+            vae_ref = ["4", 2]
+            lora_model_only = False
+
+    elif source == "diffusion_model" and family == "QWEN_EDIT":
+        parts = resolve_installed_parts("QWEN_EDIT")
+        clip_file = parts.get("qwen_2.5_vl_7b_fp8_scaled.safetensors", "")
+        vae_file = parts.get("qwen_image_vae.safetensors", "")
+        if not clip_file or not vae_file:
+            return None, "Qwen-Image-Edit 用の頭脳パーツ（qwen_2.5_vl_7b）またはVAE（qwen_image_vae）が見つかりません。", False
+
+        avail_types = _fetch_cliploader_types(base_url)
+        clip_type = _pick_clip_type(avail_types, ["qwen_image"], "qwen_image")
+        if not clip_type:
+            return None, "ComfyUIのCLIPLoaderが qwen_image に対応していません。", False
+
+        is_fast = "lightning" in low or "turbo" in low
+        steps = 8 if is_fast else 20
+        cfg = 1.0 if is_fast else 4.0
+        scheduler = "simple"
+        wf = {
+            "4": {"class_type": "UNETLoader", "inputs": {"unet_name": model_name, "weight_dtype": "default"}},
+            "11": {"class_type": "CLIPLoader", "inputs": {"clip_name": clip_file, "type": clip_type}},
+            "12": {"class_type": "VAELoader", "inputs": {"vae_name": vae_file}},
+        }
+        model_ref = ["4", 0]
+        clip_ref = ["11", 0]
+        vae_ref = ["12", 0]
+        use_sd3_latent = True
+        use_zero_neg = is_fast
+        use_flux_guidance = False
+        flux_guidance_val = 3.5
+        lora_model_only = True
+
+    elif source == "diffusion_model" and family == "ANIMA":
         parts = resolve_installed_parts("ANIMA")
         clip_file = parts.get("qwen_3_06b_base.safetensors", "")
         vae_file = parts.get("qwen_image_vae.safetensors", "")
         if not clip_file or not vae_file:
-            return None, "Anima 用の頭脳パーツ（qwen_3_06b_base）またはVAE（qwen_image_vae）が見つかりません。"
+            return None, "Anima 用の頭脳パーツ（qwen_3_06b_base）またはVAE（qwen_image_vae）が見つかりません。", False
 
         avail_types = _fetch_cliploader_types(base_url)
         clip_type = _pick_clip_type(avail_types, ["anima", "qwen_image"], "qwen_image")
         if not clip_type:
-            return None, f"ComfyUIのCLIPLoaderが Anima (qwen_image) に対応していません（利用可能: {', '.join(avail_types[:8])}）。"
+            return None, f"ComfyUIのCLIPLoaderが Anima (qwen_image) に対応していません（利用可能: {', '.join(avail_types[:8])}）。", False
 
         is_turbo = "turbo" in low
         steps = 8 if is_turbo else 28
@@ -275,9 +441,10 @@ def build_workflow(
         model_ref = ["4", 0]
         clip_ref = ["11", 0]
         vae_ref = ["12", 0]
-        use_sd3_latent = False  # ComfyUI公式 Anima ワークフロー準拠 (EmptyLatentImage)
+        use_sd3_latent = False
         use_zero_neg = is_turbo
         use_flux_guidance = False
+        flux_guidance_val = 3.5
         lora_model_only = True
         neg_default = "worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts"
 
@@ -286,12 +453,12 @@ def build_workflow(
         clip_file = parts.get("qwen3vl_4b_fp8_scaled.safetensors", "")
         vae_file = parts.get("qwen_image_vae.safetensors", "")
         if not clip_file or not vae_file:
-            return None, "Krea 2 用の頭脳パーツまたはVAEパーツが見つかりません。"
+            return None, "Krea 2 用の頭脳パーツまたはVAEパーツが見つかりません。", False
 
         avail_types = _fetch_cliploader_types(base_url)
         clip_type = _pick_clip_type(avail_types, ["krea2", "qwen_image"], "krea2")
         if not clip_type:
-            return None, f"ComfyUIのCLIPLoaderが krea2 に対応していません（利用可能: {', '.join(avail_types[:8])}）。"
+            return None, f"ComfyUIのCLIPLoaderが krea2 に対応していません（利用可能: {', '.join(avail_types[:8])}）。", False
 
         steps = 8 if "turbo" in low else 28
         cfg = 1.0
@@ -307,6 +474,7 @@ def build_workflow(
         use_sd3_latent = True
         use_zero_neg = True
         use_flux_guidance = False
+        flux_guidance_val = 3.5
         lora_model_only = True
 
     elif source == "diffusion_model" and family == "ZIMAGE":
@@ -314,12 +482,12 @@ def build_workflow(
         clip_file = parts.get("qwen_3_4b.safetensors", "")
         vae_file = parts.get("ae.safetensors", "")
         if not clip_file or not vae_file:
-            return None, "Z-Image 用の頭脳パーツ（qwen_3_4b）またはVAE（ae.safetensors）が見つかりません。"
+            return None, "Z-Image 用の頭脳パーツ（qwen_3_4b）またはVAE（ae.safetensors）が見つかりません。", False
 
         avail_types = _fetch_cliploader_types(base_url)
         clip_type = _pick_clip_type(avail_types, ["lumina2", "qwen_image"], "lumina2")
         if not clip_type:
-            return None, f"ComfyUIのCLIPLoaderが Z-Image (lumina2) に対応していません。"
+            return None, "ComfyUIのCLIPLoaderが Z-Image (lumina2) に対応していません。", False
 
         is_turbo = "turbo" in low
         steps = 9 if is_turbo else 28
@@ -336,6 +504,7 @@ def build_workflow(
         use_sd3_latent = True
         use_zero_neg = is_turbo
         use_flux_guidance = False
+        flux_guidance_val = 3.5
         lora_model_only = True
 
     elif source == "diffusion_model" and family == "QWEN":
@@ -343,12 +512,12 @@ def build_workflow(
         clip_file = parts.get("qwen_2.5_vl_7b_fp8_scaled.safetensors", "")
         vae_file = parts.get("qwen_image_vae.safetensors", "")
         if not clip_file or not vae_file:
-            return None, "Qwen-Image 用の頭脳パーツ（qwen_2.5_vl_7b）またはVAE（qwen_image_vae）が見つかりません。"
+            return None, "Qwen-Image 用の頭脳パーツ（qwen_2.5_vl_7b）またはVAE（qwen_image_vae）が見つかりません。", False
 
         avail_types = _fetch_cliploader_types(base_url)
         clip_type = _pick_clip_type(avail_types, ["qwen_image"], "qwen_image")
         if not clip_type:
-            return None, "ComfyUIのCLIPLoaderが qwen_image に対応していません。"
+            return None, "ComfyUIのCLIPLoaderが qwen_image に対応していません。", False
 
         is_fast = "lightning" in low or "turbo" in low
         steps = 8 if is_fast else 24
@@ -365,6 +534,7 @@ def build_workflow(
         use_sd3_latent = True
         use_zero_neg = is_fast
         use_flux_guidance = False
+        flux_guidance_val = 3.5
         lora_model_only = True
 
     elif source == "diffusion_model" and family == "LUMINA2":
@@ -372,12 +542,12 @@ def build_workflow(
         clip_file = parts.get("gemma_2_2b_fp16.safetensors", "")
         vae_file = parts.get("ae.safetensors", "")
         if not clip_file or not vae_file:
-            return None, "Lumina 2 用の頭脳パーツ（gemma_2_2b）またはVAE（ae.safetensors）が見つかりません。"
+            return None, "Lumina 2 用の頭脳パーツ（gemma_2_2b）またはVAE（ae.safetensors）が見つかりません。", False
 
         avail_types = _fetch_cliploader_types(base_url)
         clip_type = _pick_clip_type(avail_types, ["lumina2"], "lumina2")
         if not clip_type:
-            return None, "ComfyUIのCLIPLoaderが lumina2 に対応していません。"
+            return None, "ComfyUIのCLIPLoaderが lumina2 に対応していません。", False
 
         steps = 24
         cfg = 4.0
@@ -393,6 +563,7 @@ def build_workflow(
         use_sd3_latent = True
         use_zero_neg = False
         use_flux_guidance = False
+        flux_guidance_val = 3.5
         lora_model_only = True
 
     elif source == "diffusion_model" and family == "FLUX":
@@ -401,7 +572,7 @@ def build_workflow(
         clip_l = parts.get("clip_l.safetensors", "")
         vae_file = parts.get("ae.safetensors", "")
         if not t5_file or not clip_l or not vae_file:
-            return None, "FLUX 用の頭脳パーツ（T5 / CLIP-L）またはVAE（ae.safetensors）が見つかりません。"
+            return None, "FLUX 用の頭脳パーツ（T5 / CLIP-L）またはVAE（ae.safetensors）が見つかりません。", False
 
         steps = 4 if "schnell" in low else 20
         cfg = 1.0
@@ -420,6 +591,7 @@ def build_workflow(
         use_sd3_latent = True
         use_zero_neg = True
         use_flux_guidance = "schnell" not in low
+        flux_guidance_val = 3.5
         lora_model_only = True
 
     elif source == "checkpoint_no_clip" and family == "SD3":
@@ -428,7 +600,7 @@ def build_workflow(
         clip_g = parts.get("clip_g.safetensors", "")
         t5_file = parts.get("t5xxl_fp8_e4m3fn.safetensors", "")
         if not (clip_l and clip_g and t5_file):
-            return None, "SD 3.5 用の頭脳パーツ（CLIP-L / CLIP-G / T5-XXL）が見つかりません。"
+            return None, "SD 3.5 用の頭脳パーツ（CLIP-L / CLIP-G / T5-XXL）が見つかりません。", False
 
         steps = 8 if "turbo" in low else 24
         cfg = 1.0 if "turbo" in low else 4.5
@@ -446,16 +618,17 @@ def build_workflow(
         use_sd3_latent = True
         use_zero_neg = "turbo" in low
         use_flux_guidance = False
+        flux_guidance_val = 3.5
         lora_model_only = True
 
     elif source == "diffusion_model":
         return None, (
             f"このパーツ分離型モデル（{model_name} / 系統: {family}）の自動配線はまだ未対応です。"
-            "Anima / Krea 2 / FLUX / Z-Image / Qwen-Image / Lumina 2 / SD3.5 または全部入り Checkpoint（SDXL / Illustrious / Pony / SD1.5）をご使用ください。"
-        )
+            "Anima / Krea 2 / FLUX / FLUX Kontext / Z-Image / Qwen-Image / Qwen-Image-Edit / Lumina 2 / SD3.5 "
+            "または全部入り Checkpoint（SDXL / Illustrious / Pony / SD1.5）をご使用ください。"
+        ), False
 
     else:
-        # 全部入り Checkpoint (SD1.5 / SDXL / Illustrious / Pony / NoobAI / FLUX全部入り / SD3全部入り)
         steps = 20 if family == "FLUX" else 24
         cfg = 1.0 if family == "FLUX" else (4.5 if family == "SD3" else 7.0)
         scheduler = "simple" if family in ("FLUX", "SD3") else "normal"
@@ -468,6 +641,7 @@ def build_workflow(
         use_sd3_latent = family in ("FLUX", "SD3")
         use_zero_neg = family == "FLUX"
         use_flux_guidance = False
+        flux_guidance_val = 3.5
         lora_model_only = False
 
     # 2. LoRA の接続
@@ -493,38 +667,96 @@ def build_workflow(
             model_ref = ["10", 0]
             clip_ref = ["10", 1]
 
-    # 3. プロンプトのエンコード
-    wf["6"] = {"class_type": "CLIPTextEncode", "inputs": {"text": prompt, "clip": clip_ref}}
-    pos_ref = ["6", 0]
-    if use_flux_guidance:
-        wf["13"] = {"class_type": "FluxGuidance", "inputs": {"conditioning": ["6", 0], "guidance": 3.5}}
-        pos_ref = ["13", 0]
-
-    if use_zero_neg:
-        wf["7"] = {"class_type": "ConditioningZeroOut", "inputs": {"conditioning": ["6", 0]}}
-    else:
-        wf["7"] = {
-            "class_type": "CLIPTextEncode",
-            "inputs": {"text": neg_default, "clip": clip_ref},
-        }
-
-    # 4. Latent 入力（新規生成 / img2img / インペイント）
-    if uploaded_image_name:
+    # 3. 編集特化モデル（Kontext / Qwen-Image-Edit）のネイティブ編集配線（マスクなしの対話編集時）
+    if uploaded_image_name and not has_mask and family == "KONTEXT" and _fetch_node_info(base_url, "ReferenceLatent"):
+        used_native_edit = True
         wf["20"] = {"class_type": "LoadImage", "inputs": {"image": uploaded_image_name}}
         wf["21"] = {"class_type": "VAEEncode", "inputs": {"pixels": ["20", 0], "vae": vae_ref}}
-        latent_ref = ["21", 0]
-        if has_mask:
-            wf["22"] = {
-                "class_type": "SetLatentNoiseMask",
-                "inputs": {"samples": ["21", 0], "mask": ["20", 1]},
-            }
-            latent_ref = ["22", 0]
-    else:
-        wf["5"] = {
-            "class_type": "EmptySD3LatentImage" if use_sd3_latent else "EmptyLatentImage",
-            "inputs": {"width": w, "height": h, "batch_size": 1},
+        wf["6"] = {"class_type": "CLIPTextEncode", "inputs": {"text": prompt, "clip": clip_ref}}
+        wf["23"] = {
+            "class_type": "ReferenceLatent",
+            "inputs": {"conditioning": ["6", 0], "latent": ["21", 0]},
         }
+        wf["13"] = {"class_type": "FluxGuidance", "inputs": {"conditioning": ["23", 0], "guidance": flux_guidance_val}}
+        wf["7"] = {"class_type": "ConditioningZeroOut", "inputs": {"conditioning": ["6", 0]}}
+        wf["5"] = {"class_type": "EmptySD3LatentImage", "inputs": {"width": w, "height": h, "batch_size": 1}}
+        pos_ref = ["13", 0]
+        neg_ref = ["7", 0]
         latent_ref = ["5", 0]
+        actual_denoise = 1.0
+
+    elif uploaded_image_name and not has_mask and family == "QWEN_EDIT":
+        qedit_node = _fetch_node_info(base_url, "TextEncodeQwenImageEdit")
+        ref_node = _fetch_node_info(base_url, "ReferenceLatent")
+        if qedit_node:
+            used_native_edit = True
+            wf["20"] = {"class_type": "LoadImage", "inputs": {"image": uploaded_image_name}}
+            q_inputs = {"clip": clip_ref, "prompt": prompt}
+            all_keys = set(qedit_node.get("input", {}).get("required", {}).keys()) | set(
+                qedit_node.get("input", {}).get("optional", {}).keys()
+            )
+            if "vae" in all_keys:
+                q_inputs["vae"] = vae_ref
+            if "image" in all_keys:
+                q_inputs["image"] = ["20", 0]
+            wf["6"] = {"class_type": "TextEncodeQwenImageEdit", "inputs": q_inputs}
+            if use_zero_neg:
+                wf["7"] = {"class_type": "ConditioningZeroOut", "inputs": {"conditioning": ["6", 0]}}
+            else:
+                neg_inputs = dict(q_inputs)
+                neg_inputs["prompt"] = ""
+                wf["7"] = {"class_type": "TextEncodeQwenImageEdit", "inputs": neg_inputs}
+            wf["5"] = {"class_type": "EmptySD3LatentImage", "inputs": {"width": w, "height": h, "batch_size": 1}}
+            pos_ref = ["6", 0]
+            neg_ref = ["7", 0]
+            latent_ref = ["5", 0]
+            actual_denoise = 1.0
+        elif ref_node:
+            used_native_edit = True
+            wf["20"] = {"class_type": "LoadImage", "inputs": {"image": uploaded_image_name}}
+            wf["21"] = {"class_type": "VAEEncode", "inputs": {"pixels": ["20", 0], "vae": vae_ref}}
+            wf["6"] = {"class_type": "CLIPTextEncode", "inputs": {"text": prompt, "clip": clip_ref}}
+            wf["23"] = {"class_type": "ReferenceLatent", "inputs": {"conditioning": ["6", 0], "latent": ["21", 0]}}
+            wf["7"] = {"class_type": "ConditioningZeroOut", "inputs": {"conditioning": ["6", 0]}}
+            wf["5"] = {"class_type": "EmptySD3LatentImage", "inputs": {"width": w, "height": h, "batch_size": 1}}
+            pos_ref = ["23", 0]
+            neg_ref = ["7", 0]
+            latent_ref = ["5", 0]
+            actual_denoise = 1.0
+
+    # 4. 通常生成 / 汎用 img2img / インペイント（手動・AI自動マスク両対応）
+    if not used_native_edit:
+        wf["6"] = {"class_type": "CLIPTextEncode", "inputs": {"text": prompt, "clip": clip_ref}}
+        pos_ref = ["6", 0]
+        if use_flux_guidance:
+            wf["13"] = {"class_type": "FluxGuidance", "inputs": {"conditioning": ["6", 0], "guidance": flux_guidance_val}}
+            pos_ref = ["13", 0]
+
+        if use_zero_neg:
+            wf["7"] = {"class_type": "ConditioningZeroOut", "inputs": {"conditioning": ["6", 0]}}
+        else:
+            wf["7"] = {
+                "class_type": "CLIPTextEncode",
+                "inputs": {"text": neg_default, "clip": clip_ref},
+            }
+        neg_ref = ["7", 0]
+
+        if uploaded_image_name:
+            wf["20"] = {"class_type": "LoadImage", "inputs": {"image": uploaded_image_name}}
+            wf["21"] = {"class_type": "VAEEncode", "inputs": {"pixels": ["20", 0], "vae": vae_ref}}
+            latent_ref = ["21", 0]
+            if has_mask:
+                wf["22"] = {
+                    "class_type": "SetLatentNoiseMask",
+                    "inputs": {"samples": ["21", 0], "mask": ["20", 1]},
+                }
+                latent_ref = ["22", 0]
+        else:
+            wf["5"] = {
+                "class_type": "EmptySD3LatentImage" if use_sd3_latent else "EmptyLatentImage",
+                "inputs": {"width": w, "height": h, "batch_size": 1},
+            }
+            latent_ref = ["5", 0]
 
     # 5. KSampler → VAEDecode → SaveImage
     wf["3"] = {
@@ -538,13 +770,13 @@ def build_workflow(
             "denoise": actual_denoise,
             "model": model_ref,
             "positive": pos_ref,
-            "negative": ["7", 0],
+            "negative": neg_ref,
             "latent_image": latent_ref,
         },
     }
     wf["8"] = {"class_type": "VAEDecode", "inputs": {"samples": ["3", 0], "vae": vae_ref}}
     wf["9"] = {"class_type": "SaveImage", "inputs": {"filename_prefix": "LCS", "images": ["8", 0]}}
-    return wf, ""
+    return wf, "", used_native_edit
 
 
 def _extract_raw_error(entry: dict) -> str:
@@ -578,6 +810,7 @@ def generate_image(
     init_image_data_url: str = "",
     mask_data_url: str = "",
     denoise: float = 0.65,
+    auto_masked: bool = False,
     on_progress=None,
 ) -> dict:
     local = scan_local_models()
@@ -592,7 +825,7 @@ def generate_image(
         source = "checkpoint"
 
     family = model_info.get("family", detect_family(model_name)) if model_info else detect_family(model_name)
-    step = 16 if family in ("ANIMA", "FLUX", "KREA2", "QWEN", "ZIMAGE", "LUMINA2", "SD3") else 8
+    step = 16 if family in ("ANIMA", "FLUX", "KONTEXT", "KREA2", "QWEN", "QWEN_EDIT", "ZIMAGE", "LUMINA2", "SD3") else 8
 
     missing = get_missing_parts(model_info) if model_info else []
     if missing:
@@ -624,7 +857,7 @@ def generate_image(
             base_url, init_image_data_url, mask_data_url, step=step
         )
 
-    wf, wf_err = build_workflow(
+    wf, wf_err, used_native_edit = build_workflow(
         base_url,
         model_name,
         source,
@@ -673,6 +906,7 @@ def generate_image(
             "20": "元画像を読み込み中…",
             "21": "元画像を解析(VAE Encode)中…",
             "22": "部分修正マスクを適用中…",
+            "23": "元画像の構造を参照設定中…",
             "5": "キャンバス準備中…",
             "6": "プロンプト解析中…",
             "7": "ネガティブ解析中…",
@@ -736,7 +970,8 @@ def generate_image(
             }
             img_bytes = requests.get(f"{base_url.rstrip('/')}/view", params=params, timeout=30).content
 
-            if base_rgb_img is not None and mask_gray_img is not None:
+            # インペイント時はマスク外を元画像そのままに保つ仕上げ合成を行い劣化を防止
+            if base_rgb_img is not None and mask_gray_img is not None and not used_native_edit:
                 try:
                     gen_img = Image.open(io.BytesIO(img_bytes)).convert("RGB")
                     if gen_img.size != base_rgb_img.size:
@@ -755,13 +990,23 @@ def generate_image(
             b64 = base64.b64encode(img_bytes).decode("ascii")
             if on_progress:
                 on_progress(100, "完了")
+
+            if used_native_edit:
+                edit_mode = "native_edit"
+            elif mask_gray_img is not None:
+                edit_mode = "auto_inpaint" if auto_masked else "inpaint"
+            elif base_rgb_img is not None:
+                edit_mode = "img2img"
+            else:
+                edit_mode = "txt2img"
+
             return {
                 "ok": True,
                 "image_data_url": f"data:image/png;base64,{b64}",
                 "saved_path": save_path,
                 "width": out_w,
                 "height": out_h,
-                "edit_mode": "inpaint" if mask_gray_img is not None else ("img2img" if base_rgb_img is not None else "txt2img"),
+                "edit_mode": edit_mode,
             }
 
     diag = diagnose_error("ComfyUI returned no images", model_info, lora_info, vram_gb)
