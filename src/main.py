@@ -108,7 +108,6 @@ class LCSApi:
         return res
 
     def detect_mask(self, image_data_url: str, target_part: str = "auto", user_text: str = "") -> dict:
-        """ブラシ画面から呼び出す AI 自動範囲選択（髪・服・顔・背景・自由指示）"""
         if not image_data_url:
             return {"ok": False, "error": "対象の画像がありません。"}
         cfg = load_config()
@@ -340,6 +339,7 @@ class LCSApi:
         mask_data_url: str = "",
         denoise: float = 0.65,
         auto_edit: bool = True,
+        hires_fix: bool | None = None,
     ) -> dict:
         cfg = load_config()
         ollama_info = check_ollama(cfg["ollama_url"])
@@ -372,6 +372,7 @@ class LCSApi:
         use_lora = (lora or "").strip()
         use_strength = float(lora_strength) if lora_strength is not None else 0.8
         use_denoise = float(denoise) if denoise is not None else 0.65
+        use_hires = bool(cfg.get("hires_fix", True) if hires_fix is None else hires_fix)
 
         gen_state.update({
             "busy": True,
@@ -406,7 +407,6 @@ class LCSApi:
             auto_masked = False
             auto_detect_info = None
 
-            # 画像添付あり・手動マスクなし・通常モデル・AI自動範囲認識ON → Vision LLMで部位＆強さを自動検出
             if init_image_data_url and not effective_mask and not edit_specialized and auto_edit:
                 on_llm(6, "AIが画像から変更部位を自動検出中…")
                 det = detect_edit_regions_via_vision(
@@ -438,7 +438,6 @@ class LCSApi:
                         "is_full": is_full,
                     }
 
-            # 編集特化モデル（Kontext / Qwen-Image-Edit）には編集向け英語プロンプト形式を使う
             prompt_family = "KONTEXT" if (edit_specialized and init_image_data_url and not effective_mask) else model_family
             prompt_res = make_prompt(
                 cfg["ollama_url"],
@@ -471,6 +470,7 @@ class LCSApi:
                 mask_data_url=effective_mask,
                 denoise=effective_denoise,
                 auto_masked=auto_masked,
+                hires_fix=use_hires,
                 on_progress=on_img,
             )
             if memory_mode == "handoff":
