@@ -438,6 +438,28 @@
     .progress-wrap { height: 8px; background: var(--panel-2); border-radius: 999px; overflow: hidden; }
     .progress-bar { height: 100%; width: 0%; background: var(--accent); transition: width 0.25s; }
 
+    /* サイズ設定モーダル用 */
+    .size-section {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      padding: 10px;
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+    }
+    .size-section-title { font-size: 11.5px; color: #9ec0ff; font-weight: 600; }
+    .size-chip-row { display: flex; flex-wrap: wrap; gap: 6px; }
+    .ratio-info {
+      font-size: 11.5px;
+      color: var(--muted);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
     .llm-list { display: flex; flex-direction: column; gap: 6px; max-height: 180px; overflow-y: auto; }
     .llm-row {
       display: flex;
@@ -453,7 +475,6 @@
     .llm-row-info { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; min-width: 0; word-break: break-all; }
     .llm-size { font-size: 11px; color: var(--muted); }
 
-    /* インペイント画面のAI自動選択バー */
     .ai-mask-bar {
       display: flex;
       align-items: center;
@@ -548,7 +569,7 @@
           ようこそ <b>Local Canvas Studio (LCS)</b> へ。<br>
           ・そのまま話しかけると <b>通常チャット（構図相談・添付画像のアドバイス）</b> ができます。<br>
           ・画像を添付（または <code>Ctrl+V</code>）して <b>「🎨 画像を作成」ON</b> で送れば、<b>塗らなくても AI が髪・服・顔などを自動認識して対話だけで修正</b>できます。<br>
-          ・細かく指定したいときは <b>「🖌️ 部分塗り」</b>（AI自動下塗り＋ブラシ微調整）も使えます。
+          ・解像度は <b>FHD / WQHD / 4K（最大4096×4096）</b>・アスペクト比固定／自由入力に対応しています。
           <div class="meta">※編集特化モデル（FLUX.1 Kontext / Qwen-Image-Edit）を入れた場合は自動でネイティブ編集に切り替わります。</div>
         </div>
       </div>
@@ -664,25 +685,66 @@
     </div>
   </div>
 
-  <!-- サイズ設定モーダル -->
+  <!-- サイズ・アスペクト比設定モーダル -->
   <div class="modal-bg" id="sizeModal">
-    <div class="modal" style="width:min(380px,100%);">
-      <h2>解像度・比率の指定</h2>
-      <div class="row" style="flex-wrap:wrap;">
-        <button class="btn" onclick="setSize(1024,1024)">1:1 (1024×1024)</button>
-        <button class="btn" onclick="setSize(1344,768)">16:9 (1344×768)</button>
-        <button class="btn" onclick="setSize(768,1344)">9:16 (768×1344)</button>
-        <button class="btn" onclick="setSize(1152,896)">4:3 (1152×896)</button>
-        <button class="btn" onclick="setSize(896,1152)">3:4 (896×1152)</button>
+    <div class="modal" style="width:min(520px,100%);">
+      <h2>解像度・アスペクト比の設定（最大 4096×4096）</h2>
+
+      <div class="size-section">
+        <div class="size-section-title">① アスペクト比だけ変える（今の長辺解像度を維持＆比率固定ON）</div>
+        <div class="size-chip-row">
+          <button class="btn" onclick="applyAspectRatio(1, 1)">1:1 (正方形)</button>
+          <button class="btn" onclick="applyAspectRatio(16, 9)">16:9 (横長)</button>
+          <button class="btn" onclick="applyAspectRatio(9, 16)">9:16 (縦長)</button>
+          <button class="btn" onclick="applyAspectRatio(4, 3)">4:3</button>
+          <button class="btn" onclick="applyAspectRatio(3, 4)">3:4</button>
+          <button class="btn" onclick="applyAspectRatio(21, 9)">21:9 (ウルトラワイド)</button>
+          <button class="btn" onclick="applyAspectRatio(9, 21)">9:21 (縦長スマホ)</button>
+        </div>
       </div>
-      <div class="row">
-        <label style="flex:1;">幅 (px)<input type="number" id="sizeW" value="1024" min="256" max="2048" step="8"></label>
-        <button class="btn" style="margin-top:16px;" onclick="swapSize()">⇄</button>
-        <label style="flex:1;">高さ (px)<input type="number" id="sizeH" value="1024" min="256" max="2048" step="8"></label>
+
+      <div class="size-section">
+        <div class="size-section-title">② よく使う解像度プリセット（ワンクリック）</div>
+        <div class="size-chip-row">
+          <button class="btn" onclick="applyPresetSize(1024, 1024)">標準 1024×1024</button>
+          <button class="btn" onclick="applyPresetSize(1344, 768)">高速16:9 (1344×768)</button>
+          <button class="btn" onclick="applyPresetSize(1920, 1080)">FHD (1920×1080)</button>
+          <button class="btn" onclick="applyPresetSize(1080, 1920)">縦FHD (1080×1920)</button>
+          <button class="btn" onclick="applyPresetSize(2560, 1440)">WQHD (2560×1440)</button>
+          <button class="btn" onclick="applyPresetSize(3840, 2160)">4K (3840×2160)</button>
+          <button class="btn" onclick="applyPresetSize(2160, 3840)">縦4K (2160×3840)</button>
+        </div>
       </div>
-      <div class="meta">※画像改変・部分修正時は元画像の比率に合わせて自動調整されます。</div>
+
+      <div class="size-section">
+        <div class="ratio-info">
+          <span class="size-section-title">③ 数値で直接指定（256 〜 4096 px）</span>
+          <button class="btn btn-active" id="lockRatioBtn" title="ONのときは片方を変えるともう片方も自動で比率維持されます">🔒 比率を固定中</button>
+        </div>
+        <div class="row" style="margin-top:4px;">
+          <label style="flex:1;">幅 (px)
+            <input type="number" id="sizeW" value="1024" min="256" max="4096" step="1">
+          </label>
+          <button class="btn" style="margin-top:16px;" onclick="swapSize()" title="幅と高さを入れ替え">⇄</button>
+          <label style="flex:1;">高さ (px)
+            <input type="number" id="sizeH" value="1024" min="256" max="4096" step="1">
+          </label>
+        </div>
+        <div class="ratio-info" style="margin-top:4px;">
+          <span id="ratioLiveText">現在の比率: 1 : 1（1.00）</span>
+          <span id="sizeQualityHint">標準サイズ（1段階生成）</span>
+        </div>
+      </div>
+
+      <label style="flex-direction:row; align-items:center; gap:8px; cursor:pointer;">
+        <input type="checkbox" id="hiresFixCheck" checked>
+        <span>✨ 高解像度2段階仕上げ（Hires.fix）を使う（1344px超で構図崩れ＆VRAM不足を自動防止）</span>
+      </label>
+
+      <div class="meta" style="margin:0;">※FHD・WQHD・4Kもきっちり指定ピクセルで保存されます。画像改変・部分修正時は元画像の比率に自動調整されます。</div>
       <div class="row" style="justify-content:flex-end;">
-        <button class="btn btn-primary" id="applySizeBtn">適用</button>
+        <button class="btn" onclick="closeModal('sizeModal')">キャンセル</button>
+        <button class="btn btn-primary" id="applySizeBtn">適用して保存</button>
       </div>
     </div>
   </div>
@@ -831,9 +893,9 @@
         </label>
         <label>デフォルトの思考モード
           <select id="cfgThinkLevel">
-            <option value="low">低（高速・思考OFF / 最大512トークン）</option>
-            <option value="medium">標準（思考ON / 最大1536トークン）</option>
-            <option value="high">高（じっくり・思考ON / 最大4096トークン）</option>
+            <option value="low">低（高速・思考OFF / 最大768トークン）</option>
+            <option value="medium">標準（思考ON / 最大2048トークン）</option>
+            <option value="high">高（じっくり・思考ON / 最大6144トークン）</option>
             <option value="unlimited">無制限（思考ON / トークン上限なし）</option>
           </select>
         </label>
@@ -862,6 +924,10 @@
 
   <script>
     let currentW = 1024, currentH = 1024;
+    let ratioLocked = true;
+    let lockedRatio = 1.0; // width / height
+    let hiresFixEnabled = true;
+
     let drawMode = false;
     let autoEditMode = true;
     let appConfig = {};
@@ -891,6 +957,103 @@
     const openModal = (id) => $(id).classList.add("open");
     const closeModal = (id) => $(id).classList.remove("open");
     const esc = (s) => String(s || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    const clampDim = (v) => Math.max(256, Math.min(4096, Math.round(Number(v) || 1024)));
+
+    function gcd(a, b) {
+      a = Math.abs(Math.round(a));
+      b = Math.abs(Math.round(b));
+      while (b) { const t = b; b = a % b; a = t; }
+      return a || 1;
+    }
+
+    function updateSizeModalStatus() {
+      const w = parseInt($("sizeW").value, 10) || currentW;
+      const h = parseInt($("sizeH").value, 10) || currentH;
+      const g = gcd(w, h);
+      const rw = Math.round(w / g);
+      const rh = Math.round(h / g);
+      const ratioStr = (rw <= 32 && rh <= 32) ? `${rw}:${rh}` : `${(w / h).toFixed(2)}:1`;
+      $("ratioLiveText").textContent = `現在の比率: ${ratioStr}（${(w / h).toFixed(2)}）`;
+
+      const longSide = Math.max(w, h);
+      const hiresOn = $("hiresFixCheck").checked;
+      if (longSide > 2048) {
+        $("sizeQualityHint").textContent = hiresOn
+          ? "超高解像度（2段階生成 → 指定サイズ精密仕上げ）"
+          : "超高解像度（安全上限で生成 → 指定サイズ仕上げ）";
+      } else if (longSide > 1344) {
+        $("sizeQualityHint").textContent = hiresOn
+          ? "高解像度（2段階 Hires.fix で構図崩れ防止）"
+          : "高解像度（1段階直接生成）";
+      } else {
+        $("sizeQualityHint").textContent = "標準サイズ（1段階生成）";
+      }
+    }
+
+    function syncRatioLockUI() {
+      const btn = $("lockRatioBtn");
+      if (ratioLocked) {
+        btn.className = "btn btn-active";
+        btn.textContent = "🔒 比率を固定中";
+      } else {
+        btn.className = "btn";
+        btn.textContent = "🔓 比率フリー（自由入力）";
+      }
+    }
+
+    function setSize(w, h, updateLockRatio = true) {
+      currentW = clampDim(w);
+      currentH = clampDim(h);
+      $("sizeW").value = currentW;
+      $("sizeH").value = currentH;
+      $("sizeLabel").textContent = `${currentW}×${currentH}`;
+      if (updateLockRatio && currentH > 0) {
+        lockedRatio = currentW / currentH;
+      }
+      updateSizeModalStatus();
+    }
+
+    function applyPresetSize(w, h) {
+      $("sizeW").value = clampDim(w);
+      $("sizeH").value = clampDim(h);
+      lockedRatio = clampDim(w) / clampDim(h);
+      ratioLocked = true;
+      syncRatioLockUI();
+      updateSizeModalStatus();
+    }
+
+    function applyAspectRatio(rw, rh) {
+      const curW = parseInt($("sizeW").value, 10) || currentW;
+      const curH = parseInt($("sizeH").value, 10) || currentH;
+      const longSide = Math.max(256, Math.min(4096, Math.max(curW, curH)));
+      let nw, nh;
+      if (rw >= rh) {
+        nw = longSide;
+        nh = clampDim(longSide * (rh / rw));
+      } else {
+        nh = longSide;
+        nw = clampDim(longSide * (rw / rh));
+      }
+      $("sizeW").value = nw;
+      $("sizeH").value = nh;
+      lockedRatio = rw / rh;
+      ratioLocked = true;
+      syncRatioLockUI();
+      updateSizeModalStatus();
+    }
+
+    function swapSize() {
+      const w = clampDim($("sizeW").value || currentW);
+      const h = clampDim($("sizeH").value || currentH);
+      $("sizeW").value = h;
+      $("sizeH").value = w;
+      if (lockedRatio > 0) {
+        lockedRatio = 1.0 / lockedRatio;
+      } else {
+        lockedRatio = h / w;
+      }
+      updateSizeModalStatus();
+    }
 
     function getCurrentModelObj() {
       const selName = $("ckptSelect").value;
@@ -1024,7 +1187,6 @@
         autoBtn.textContent = autoEditMode ? "✨ AI自動範囲認識 ON" : "AI自動範囲認識 OFF";
       }
 
-      // ネイティブ編集時はスライダー不要なので薄くする
       $("denoiseWrap").style.opacity = (isEditSpec && !attachedMaskUrl) ? "0.45" : "1";
 
       if (attachedMaskUrl) {
@@ -1054,7 +1216,6 @@
       if (url) $("previewBox").innerHTML = `<img src="${url}">`;
     }
 
-    // ===== インペイント（ブラシ＋AI自動下塗り）エディタ =====
     function drawBinaryMaskOnCanvas(maskDataUrl) {
       return new Promise((resolve) => {
         const c = $("inpaintMaskCanvas");
@@ -1210,16 +1371,6 @@
       setDrawMode(true);
       $("promptInput").value = "今相談した内容でイラストを描いて";
       sendPrompt();
-    }
-
-    function setSize(w, h) {
-      currentW = w; currentH = h;
-      $("sizeW").value = w; $("sizeH").value = h;
-      $("sizeLabel").textContent = `${w}×${h}`;
-    }
-
-    function swapSize() {
-      setSize(parseInt($("sizeH").value || 1024, 10), parseInt($("sizeW").value || 1024, 10));
     }
 
     function syncLoraStrengthUI() {
@@ -1523,7 +1674,9 @@
       if (!window.pywebview || !window.pywebview.api) return;
       try {
         appConfig = await window.pywebview.api.get_config();
-        setSize(appConfig.default_width || 1024, appConfig.default_height || 1024);
+        setSize(appConfig.default_width || 1024, appConfig.default_height || 1024, true);
+        hiresFixEnabled = appConfig.hires_fix !== false;
+        $("hiresFixCheck").checked = hiresFixEnabled;
         $("styleSelect").value = appConfig.style_mode || "auto";
         $("thinkLevelSelect").value = appConfig.think_level || "medium";
         $("cfgThinkLevel").value = appConfig.think_level || "medium";
@@ -1563,7 +1716,7 @@
         } else if (sendImgUrl) {
           tagLabel = `✏️ 画像改変 (強さ ${sendDenoise.toFixed(2)})`;
         } else {
-          tagLabel = "🎨 画像を作成";
+          tagLabel = `🎨 画像を作成 (${currentW}×${currentH})`;
         }
       } else if (sendImgUrl) {
         tagLabel = "💬 画像付き相談";
@@ -1661,7 +1814,8 @@
             sendImgUrl,
             sendMaskUrl,
             sendDenoise,
-            autoEditMode
+            autoEditMode,
+            hiresFixEnabled
           );
           if (!res.ok) {
             bubble.innerHTML = renderDiagnosisHtml(res.diagnosis, res.error, selectedModel);
@@ -1676,6 +1830,7 @@
               txt2img: "新規生成",
             };
             const modeTag = modeLabels[res.edit_mode] || "生成";
+            const hiresTag = res.used_hires ? " / ✨2段階仕上げ" : "";
             const loraInfo = res.lora ? ` / LoRA: ${res.lora} (${Number(res.lora_strength).toFixed(2)})` : "";
             const openAttr = appConfig.show_english_prompt ? " open" : "";
 
@@ -1696,7 +1851,7 @@
               promptCopyBtn = `<button class="btn" onclick="copyFromStore(${pCopyIdx}, this)">📋 プロンプトをコピー</button>`;
             }
             bubble.innerHTML =
-              `${modeTag}しました（${res.width}×${res.height} / ${esc(res.checkpoint)}${esc(loraInfo)}）${autoNoteHtml}${thinkHtml}${engHtml}` +
+              `${modeTag}しました（${res.width}×${res.height}${hiresTag} / ${esc(res.checkpoint)}${esc(loraInfo)}）${autoNoteHtml}${thinkHtml}${engHtml}` +
               `<img src="${res.image_data_url}" onclick="showPreviewByIndex(${idx})">` +
               `<div class="msg-actions">` +
                 `<button class="btn btn-ai" onclick="startEditFromStore(${idx}, false)">✨ 対話でさらに修正</button>` +
@@ -1811,6 +1966,60 @@
       closeModal("inpaintModal");
     };
 
+    // サイズ・比率ロック連動イベント
+    $("lockRatioBtn").onclick = () => {
+      ratioLocked = !ratioLocked;
+      if (ratioLocked) {
+        const w = clampDim($("sizeW").value || currentW);
+        const h = clampDim($("sizeH").value || currentH);
+        lockedRatio = w / h;
+      }
+      syncRatioLockUI();
+      updateSizeModalStatus();
+    };
+    $("sizeW").addEventListener("input", () => {
+      const w = parseInt($("sizeW").value, 10);
+      if (ratioLocked && Number.isFinite(w) && w >= 64 && lockedRatio > 0) {
+        $("sizeH").value = clampDim(w / lockedRatio);
+      }
+      updateSizeModalStatus();
+    });
+    $("sizeH").addEventListener("input", () => {
+      const h = parseInt($("sizeH").value, 10);
+      if (ratioLocked && Number.isFinite(h) && h >= 64 && lockedRatio > 0) {
+        $("sizeW").value = clampDim(h * lockedRatio);
+      }
+      updateSizeModalStatus();
+    });
+    $("hiresFixCheck").onchange = updateSizeModalStatus;
+
+    $("sizeChipBtn").onclick = () => {
+      $("sizeW").value = currentW;
+      $("sizeH").value = currentH;
+      $("hiresFixCheck").checked = hiresFixEnabled;
+      if (ratioLocked && currentH > 0) lockedRatio = currentW / currentH;
+      syncRatioLockUI();
+      updateSizeModalStatus();
+      openModal("sizeModal");
+    };
+    $("applySizeBtn").onclick = async () => {
+      const w = clampDim($("sizeW").value || 1024);
+      const h = clampDim($("sizeH").value || 1024);
+      hiresFixEnabled = $("hiresFixCheck").checked;
+      setSize(w, h, ratioLocked);
+      closeModal("sizeModal");
+      if (window.pywebview && window.pywebview.api) {
+        await window.pywebview.api.update_config({
+          default_width: currentW,
+          default_height: currentH,
+          hires_fix: hiresFixEnabled,
+        });
+        appConfig.default_width = currentW;
+        appConfig.default_height = currentH;
+        appConfig.hires_fix = hiresFixEnabled;
+      }
+    };
+
     $("llmQuickSelect").onchange = async () => {
       const val = $("llmQuickSelect").value;
       appConfig.ollama_model = val;
@@ -1880,11 +2089,6 @@
     $("guideBtn").onclick = () => openModal("guideModal");
     $("loraSelect").onchange = syncLoraStrengthUI;
     $("loraStrength").oninput = syncLoraStrengthUI;
-    $("sizeChipBtn").onclick = () => openModal("sizeModal");
-    $("applySizeBtn").onclick = () => {
-      setSize(parseInt($("sizeW").value || 1024, 10), parseInt($("sizeH").value || 1024, 10));
-      closeModal("sizeModal");
-    };
     $("settingsBtn").onclick = async () => { await refreshStatus(); await loadCfg(); openModal("settingsModal"); };
     $("saveSettingsBtn").onclick = async () => {
       const next = {
@@ -1896,6 +2100,7 @@
         comfy_url: $("cfgComfyUrl").value.trim(),
         default_width: currentW,
         default_height: currentH,
+        hires_fix: hiresFixEnabled,
         style_mode: $("styleSelect").value,
         lora_strength: parseFloat($("loraStrength").value || "0.8"),
       };
@@ -1925,6 +2130,7 @@
       if (!window.pywebview || !window.pywebview.api) return;
       appInitialized = true;
       setDrawMode(false);
+      syncRatioLockUI();
       await loadCfg();
       await runAutoSort();
       await refreshStatus();
