@@ -177,9 +177,64 @@ def detect_family(filename: str) -> str:
     return "AUTO"
 
 
-def round_dim(value: int, step: int = 8) -> int:
-    value = max(256, min(2048, int(value)))
-    return max(256, (value // step) * step)
+def round_dim(value: int, step: int = 8, max_val: int = 4096) -> int:
+    value = max(256, min(max_val, int(value)))
+    rounded = int(round(value / float(step))) * step
+    return max(256, min((max_val // step) * step, rounded))
+
+
+def _safe_diffusion_max_side(family: str, vram_gb: float) -> int:
+    """VRAM容量とモデル系統に応じて、1枚の拡散生成がOOMしない安全な長辺上限を返す"""
+    if vram_gb and vram_gb <= 10.5:
+        return 1536
+    if family in ("KREA2", "QWEN", "QWEN_EDIT", "KONTEXT", "FLUX", "SD3"):
+        return 1920
+    return 2048
+
+
+def _plan_generation_dims(
+    target_w: int,
+    target_h: int,
+    step: int,
+    family: str,
+    vram_gb: float,
+    hires_fix: bool,
+) -> tuple[int, int, int, int, bool]:
+    """
+    指定解像度から、1段階目(base_w, base_h)・2段階目(gen_w, gen_h)・Hires.fix実施有無を決定する。
+    """
+    safe_max = _safe_diffusion_max_side(family, vram_gb)
+    if max(target_w, target_h) > safe_max:
+        scale = safe_max / float(max(target_w, target_h))
+        gen_w = round_dim(int(round(target_w * scale)), step, max_val=safe_max)
+        gen_h = round_dim(int(round(target_h * scale)), step, max_val=safe_max)
+    else:
+        gen_w = round_dim(target_w, step, max_val=safe_max)
+        gen_h = round_dim(target_h, step, max_val=safe_max)
+
+    if not hires_fix:
+        return gen_w, gen_h, gen_w, gen_h, False
+
+    # 高解像度（長辺1344px超 または 総画素数が約137万px超）は2段階仕上げで構図崩れを防止
+    trigger_long = 1024 if family == "SD1.5" else 1344
+    trigger_area = (768 * 768) if family == "SD1.5" else (1344 * 1024)
+    if max(gen_w, gen_h) <= trigger_long and (gen_w * gen_h) <= trigger_area:
+        return gen_w, gen_h, gen_w, gen_h, False
+
+    base_long_cap = 896 if family == "SD1.5" else 1280
+    base_area_cap = (768 * 768) if family == "SD1.5" else (1024 * 1024)
+    s_long = base_long_cap / float(max(gen_w, gen_h))
+    s_area = (base_area_cap / float(gen_w * gen_h)) ** 0.5
+    s = min(1.0, s_long, s_area)
+
+    base_w = round_dim(int(round(gen_w * s)), step, max_val=safe_max)
+    base_h = round_dim(int(round(gen_h * s)), step, max_val=safe_max)
+
+    # 1段階目と2段階目の差が小さすぎる場合は1段階でそのまま生成
+    if gen_w < int(base_w * 1.12) and gen_h < int(base_h * 1.12):
+        return gen_w, gen_h, gen_w, gen_h, False
+
+    return base_w, base_h, gen_w, gen_h, True
 
 
 def free_memory(base_url: str) -> None:
@@ -204,11 +259,6 @@ def build_mask_from_boxes(
     expand_ratio: float = 0.08,
     allow_full_fallback: bool = True,
 ) -> tuple[str, bool]:
-    """
-    正規化座標 [[x1, y1, x2, y2], ...] (0〜1000) から白黒マスク PNG の Data URL を生成する。
-    戻り値: (mask_data_url, is_full_image)
-      - 全体に近い範囲(85%以上)かつ allow_full_fallback=True なら ("", True) を返し、全体改変(img2img)に委ねる。
-    """
     if not image_data_url or not boxes:
         return "", False
 
@@ -230,7 +280,6 @@ def build_mask_from_boxes(
         except Exception:
             continue
 
-        # 0〜1 形式で返ってきた場合も吸収
         if max(x1, y1, x2, y2) <= 1.0:
             x1, y1, x2, y2 = x1 * 1000.0, y1 * 1000.0, x2 * 1000.0, y2 * 1000.0
 
@@ -239,7 +288,6 @@ def build_mask_from_boxes(
         if x2 - x1 < 10 or y2 - y1 < 10:
             continue
 
-        # 髪型・服のシルエット変更が枠内で詰まらないよう少し広げる
         pad_x = (x2 - x1) * expand_ratio + 24.0
         pad_y = (y2 - y1) * expand_ratio + 24.0
         px1 = int(max(0, min(w, (x1 - pad_x) / 1000.0 * w)))
@@ -257,7 +305,6 @@ def build_mask_from_boxes(
     if valid == 0:
         return "", False
 
-    # 面積比チェック（ほぼ全体ならマスクなしの img2img の方が自然）
     hist = mask.histogram()
     white_pixels = sum(hist[128:])
     coverage = white_pixels / float(max(1, w * h))
@@ -278,15 +325,24 @@ def _prepare_and_upload_edit_image(
     init_image_data_url: str,
     mask_data_url: str,
     step: int,
-    max_side: int = 1280,
-) -> tuple[str, Image.Image, Image.Image | None, int, int]:
+    max_side: int = 2048,
+) -> tuple[str, Image.Image, Image.Image | None, int, int, int, int]:
+    """
+    元画像（＋マスク）をComfyUIへアップロードする。
+    戻り値: (uploaded_name, resized_rgb, mask_gray, gen_w, gen_h, exact_w, exact_h)
+    """
     orig = Image.open(io.BytesIO(_decode_data_url(init_image_data_url))).convert("RGB")
     ow, oh = orig.size
+    exact_w = max(256, min(4096, ow))
+    exact_h = max(256, min(4096, oh))
+
     scale = min(1.0, max_side / float(max(ow, oh)))
     if max(ow, oh) < 512:
         scale = 768.0 / float(max(ow, oh))
-    tw = round_dim(int(round(ow * scale)), step)
-    th = round_dim(int(round(oh * scale)), step)
+        exact_w = int(round(ow * scale))
+        exact_h = int(round(oh * scale))
+    tw = round_dim(int(round(ow * scale)), step, max_val=max_side)
+    th = round_dim(int(round(oh * scale)), step, max_val=max_side)
     resized_rgb = orig.resize((tw, th), Image.LANCZOS)
 
     mask_gray = None
@@ -312,7 +368,7 @@ def _prepare_and_upload_edit_image(
     )
     res.raise_for_status()
     uploaded_name = res.json().get("name", fname)
-    return uploaded_name, resized_rgb, mask_gray, tw, th
+    return uploaded_name, resized_rgb, mask_gray, tw, th, exact_w, exact_h
 
 
 def _pick_clip_type(avail_types: list[str], preferred: list[str], fallback: str) -> str:
@@ -329,22 +385,22 @@ def build_workflow(
     model_name: str,
     source: str,
     prompt: str,
-    width: int,
-    height: int,
+    base_w: int,
+    base_h: int,
+    gen_w: int,
+    gen_h: int,
     family: str,
     lora: str = "",
     lora_strength: float = 0.8,
     uploaded_image_name: str = "",
     has_mask: bool = False,
     denoise: float = 1.0,
+    use_hires_pass: bool = False,
 ) -> tuple[dict | None, str, bool]:
     """
-    あらゆる主要モデル形式へ自動配線する。
+    あらゆる主要モデル形式へ自動配線する（高解像度2段階仕上げ Hires.fix 対応）。
     戻り値: (workflow_dict, error_message, used_native_edit)
     """
-    step = 16 if family in ("ANIMA", "FLUX", "KONTEXT", "KREA2", "QWEN", "QWEN_EDIT", "ZIMAGE", "LUMINA2", "SD3") else 8
-    w = round_dim(width, step)
-    h = round_dim(height, step)
     seed = random.randint(1, 2**32 - 1)
     low = model_name.lower()
     actual_denoise = max(0.05, min(1.0, float(denoise))) if uploaded_image_name else 1.0
@@ -667,7 +723,7 @@ def build_workflow(
             model_ref = ["10", 0]
             clip_ref = ["10", 1]
 
-    # 3. 編集特化モデル（Kontext / Qwen-Image-Edit）のネイティブ編集配線（マスクなしの対話編集時）
+    # 3. 編集特化モデル（Kontext / Qwen-Image-Edit）のネイティブ編集配線
     if uploaded_image_name and not has_mask and family == "KONTEXT" and _fetch_node_info(base_url, "ReferenceLatent"):
         used_native_edit = True
         wf["20"] = {"class_type": "LoadImage", "inputs": {"image": uploaded_image_name}}
@@ -679,7 +735,7 @@ def build_workflow(
         }
         wf["13"] = {"class_type": "FluxGuidance", "inputs": {"conditioning": ["23", 0], "guidance": flux_guidance_val}}
         wf["7"] = {"class_type": "ConditioningZeroOut", "inputs": {"conditioning": ["6", 0]}}
-        wf["5"] = {"class_type": "EmptySD3LatentImage", "inputs": {"width": w, "height": h, "batch_size": 1}}
+        wf["5"] = {"class_type": "EmptySD3LatentImage", "inputs": {"width": gen_w, "height": gen_h, "batch_size": 1}}
         pos_ref = ["13", 0]
         neg_ref = ["7", 0]
         latent_ref = ["5", 0]
@@ -706,7 +762,7 @@ def build_workflow(
                 neg_inputs = dict(q_inputs)
                 neg_inputs["prompt"] = ""
                 wf["7"] = {"class_type": "TextEncodeQwenImageEdit", "inputs": neg_inputs}
-            wf["5"] = {"class_type": "EmptySD3LatentImage", "inputs": {"width": w, "height": h, "batch_size": 1}}
+            wf["5"] = {"class_type": "EmptySD3LatentImage", "inputs": {"width": gen_w, "height": gen_h, "batch_size": 1}}
             pos_ref = ["6", 0]
             neg_ref = ["7", 0]
             latent_ref = ["5", 0]
@@ -718,13 +774,13 @@ def build_workflow(
             wf["6"] = {"class_type": "CLIPTextEncode", "inputs": {"text": prompt, "clip": clip_ref}}
             wf["23"] = {"class_type": "ReferenceLatent", "inputs": {"conditioning": ["6", 0], "latent": ["21", 0]}}
             wf["7"] = {"class_type": "ConditioningZeroOut", "inputs": {"conditioning": ["6", 0]}}
-            wf["5"] = {"class_type": "EmptySD3LatentImage", "inputs": {"width": w, "height": h, "batch_size": 1}}
+            wf["5"] = {"class_type": "EmptySD3LatentImage", "inputs": {"width": gen_w, "height": gen_h, "batch_size": 1}}
             pos_ref = ["23", 0]
             neg_ref = ["7", 0]
             latent_ref = ["5", 0]
             actual_denoise = 1.0
 
-    # 4. 通常生成 / 汎用 img2img / インペイント（手動・AI自動マスク両対応）
+    # 4. 通常生成 / 汎用 img2img / インペイント
     if not used_native_edit:
         wf["6"] = {"class_type": "CLIPTextEncode", "inputs": {"text": prompt, "clip": clip_ref}}
         pos_ref = ["6", 0]
@@ -752,13 +808,15 @@ def build_workflow(
                 }
                 latent_ref = ["22", 0]
         else:
+            canvas_w = base_w if use_hires_pass else gen_w
+            canvas_h = base_h if use_hires_pass else gen_h
             wf["5"] = {
                 "class_type": "EmptySD3LatentImage" if use_sd3_latent else "EmptyLatentImage",
-                "inputs": {"width": w, "height": h, "batch_size": 1},
+                "inputs": {"width": canvas_w, "height": canvas_h, "batch_size": 1},
             }
             latent_ref = ["5", 0]
 
-    # 5. KSampler → VAEDecode → SaveImage
+    # 5. KSampler（1段階目）→ VAEDecode
     wf["3"] = {
         "class_type": "KSampler",
         "inputs": {
@@ -775,7 +833,46 @@ def build_workflow(
         },
     }
     wf["8"] = {"class_type": "VAEDecode", "inputs": {"samples": ["3", 0], "vae": vae_ref}}
-    wf["9"] = {"class_type": "SaveImage", "inputs": {"filename_prefix": "LCS", "images": ["8", 0]}}
+
+    # 6. 高解像度2段階仕上げ（Hires.fix：新規生成かつ拡大が必要なときのみ接続）
+    if use_hires_pass and not uploaded_image_name:
+        hires_steps = max(8, steps) if steps <= 10 else max(14, int(round(steps * 0.65)))
+        hires_denoise = 0.45 if steps <= 10 else 0.42
+        wf["30"] = {
+            "class_type": "ImageScale",
+            "inputs": {
+                "image": ["8", 0],
+                "upscale_method": "lanczos",
+                "width": gen_w,
+                "height": gen_h,
+                "crop": "disabled",
+            },
+        }
+        wf["31"] = {
+            "class_type": "VAEEncode",
+            "inputs": {"pixels": ["30", 0], "vae": vae_ref},
+        }
+        wf["32"] = {
+            "class_type": "KSampler",
+            "inputs": {
+                "seed": seed + 1,
+                "steps": hires_steps,
+                "cfg": cfg,
+                "sampler_name": "euler",
+                "scheduler": scheduler,
+                "denoise": hires_denoise,
+                "model": model_ref,
+                "positive": pos_ref,
+                "negative": neg_ref,
+                "latent_image": ["31", 0],
+            },
+        }
+        wf["33"] = {"class_type": "VAEDecode", "inputs": {"samples": ["32", 0], "vae": vae_ref}}
+        final_img_ref = ["33", 0]
+    else:
+        final_img_ref = ["8", 0]
+
+    wf["9"] = {"class_type": "SaveImage", "inputs": {"filename_prefix": "LCS", "images": final_img_ref}}
     return wf, "", used_native_edit
 
 
@@ -811,6 +908,7 @@ def generate_image(
     mask_data_url: str = "",
     denoise: float = 0.65,
     auto_masked: bool = False,
+    hires_fix: bool = True,
     on_progress=None,
 ) -> dict:
     local = scan_local_models()
@@ -847,14 +945,21 @@ def generate_image(
     uploaded_name = ""
     base_rgb_img = None
     mask_gray_img = None
-    out_w = round_dim(width, step)
-    out_h = round_dim(height, step)
+    target_w = max(256, min(4096, int(width)))
+    target_h = max(256, min(4096, int(height)))
+    safe_max = _safe_diffusion_max_side(family, vram_gb)
 
     if init_image_data_url:
         if on_progress:
             on_progress(4, "元画像（・マスク）をComfyUIへ送信中…")
-        uploaded_name, base_rgb_img, mask_gray_img, out_w, out_h = _prepare_and_upload_edit_image(
-            base_url, init_image_data_url, mask_data_url, step=step
+        uploaded_name, base_rgb_img, mask_gray_img, gen_w, gen_h, target_w, target_h = _prepare_and_upload_edit_image(
+            base_url, init_image_data_url, mask_data_url, step=step, max_side=safe_max
+        )
+        base_w, base_h = gen_w, gen_h
+        use_hires_pass = False
+    else:
+        base_w, base_h, gen_w, gen_h, use_hires_pass = _plan_generation_dims(
+            target_w, target_h, step, family, vram_gb, hires_fix=bool(hires_fix)
         )
 
     wf, wf_err, used_native_edit = build_workflow(
@@ -862,14 +967,17 @@ def generate_image(
         model_name,
         source,
         prompt,
-        out_w,
-        out_h,
+        base_w,
+        base_h,
+        gen_w,
+        gen_h,
         family,
         lora=lora,
         lora_strength=lora_strength,
         uploaded_image_name=uploaded_name,
         has_mask=bool(mask_gray_img),
         denoise=denoise,
+        use_hires_pass=use_hires_pass,
     )
     if not wf:
         diag = diagnose_error(wf_err, model_info, lora_info, vram_gb)
@@ -880,6 +988,7 @@ def generate_image(
         on_progress(6, "ComfyUIへ接続中…")
 
     ws = websocket.create_connection(_to_ws_url(base_url, client_id), timeout=None)
+    active_node = ""
     try:
         res = requests.post(
             f"{base_url.rstrip('/')}/prompt",
@@ -911,8 +1020,12 @@ def generate_image(
             "6": "プロンプト解析中…",
             "7": "ネガティブ解析中…",
             "13": "ガイダンス設定中…",
-            "3": "画像生成中…",
-            "8": "画像を現像(VAE)中…",
+            "3": f"1段階目生成中 ({base_w}×{base_h})…" if use_hires_pass else f"画像生成中 ({gen_w}×{gen_h})…",
+            "8": "1段階目を現像中…" if use_hires_pass else "画像を現像(VAE)中…",
+            "30": f"高解像度へ拡大中 ({gen_w}×{gen_h})…",
+            "31": "高解像度画像を再エンコード中…",
+            "32": f"2段階目・高解像度仕上げ中 ({gen_w}×{gen_h})…",
+            "33": "高解像度画像を現像(VAE)中…",
             "9": "画像を保存中…",
         }
 
@@ -929,17 +1042,38 @@ def generate_image(
                     node = mdata.get("node")
                     if node is None:
                         break
+                    active_node = str(node)
                     if on_progress:
-                        pct = 10 if str(node) in ("4", "11", "12") else 16 if str(node) != "8" else 92
-                        on_progress(pct, node_labels.get(str(node), f"ノード {node} 実行中…"))
+                        if active_node in ("4", "11", "12"):
+                            pct = 10
+                        elif active_node == "30":
+                            pct = 55
+                        elif active_node == "31":
+                            pct = 57
+                        elif active_node == "33":
+                            pct = 94
+                        elif active_node == "8":
+                            pct = 53 if use_hires_pass else 92
+                        else:
+                            pct = 15
+                        on_progress(pct, node_labels.get(active_node, f"ノード {active_node} 実行中…"))
 
             elif mtype == "progress":
                 if mdata.get("prompt_id") == prompt_id or not mdata.get("prompt_id"):
                     val = int(mdata.get("value", 0))
                     mx = max(1, int(mdata.get("max", 1)))
-                    pct = int(val * 100 / mx)
+                    ratio = val / float(mx)
+                    if use_hires_pass and active_node == "3":
+                        pct = int(15 + ratio * 37)
+                        label = f"1段階目 {val}/{mx} ({int(ratio * 100)}%)"
+                    elif use_hires_pass and active_node == "32":
+                        pct = int(58 + ratio * 35)
+                        label = f"2段階仕上げ {val}/{mx} ({int(ratio * 100)}%)"
+                    else:
+                        pct = int(ratio * 100)
+                        label = f"ステップ {val} / {mx} ({pct}%)"
                     if on_progress:
-                        on_progress(pct, f"ステップ {val} / {mx} ({pct}%)")
+                        on_progress(pct, label)
 
             elif mtype == "execution_error":
                 if mdata.get("prompt_id") == prompt_id:
@@ -970,18 +1104,22 @@ def generate_image(
             }
             img_bytes = requests.get(f"{base_url.rstrip('/')}/view", params=params, timeout=30).content
 
-            # インペイント時はマスク外を元画像そのままに保つ仕上げ合成を行い劣化を防止
-            if base_rgb_img is not None and mask_gray_img is not None and not used_native_edit:
-                try:
-                    gen_img = Image.open(io.BytesIO(img_bytes)).convert("RGB")
-                    if gen_img.size != base_rgb_img.size:
-                        gen_img = gen_img.resize(base_rgb_img.size, Image.LANCZOS)
-                    blended = Image.composite(gen_img, base_rgb_img, mask_gray_img)
-                    out_buf = io.BytesIO()
-                    blended.save(out_buf, format="PNG")
-                    img_bytes = out_buf.getvalue()
-                except Exception:
-                    pass
+            # インペイント仕上げ合成 ＆ 指定サイズ（例: 1920x1080 / 3840x2160）への厳密仕上げ
+            try:
+                final_img = Image.open(io.BytesIO(img_bytes)).convert("RGB")
+                if base_rgb_img is not None and mask_gray_img is not None and not used_native_edit:
+                    if final_img.size != base_rgb_img.size:
+                        final_img = final_img.resize(base_rgb_img.size, Image.LANCZOS)
+                    final_img = Image.composite(final_img, base_rgb_img, mask_gray_img)
+
+                if final_img.size != (target_w, target_h):
+                    final_img = final_img.resize((target_w, target_h), Image.LANCZOS)
+
+                out_buf = io.BytesIO()
+                final_img.save(out_buf, format="PNG")
+                img_bytes = out_buf.getvalue()
+            except Exception:
+                pass
 
             os.makedirs(outputs_dir, exist_ok=True)
             save_path = os.path.join(outputs_dir, f"lcs_{int(time.time())}.png")
@@ -1004,8 +1142,11 @@ def generate_image(
                 "ok": True,
                 "image_data_url": f"data:image/png;base64,{b64}",
                 "saved_path": save_path,
-                "width": out_w,
-                "height": out_h,
+                "width": target_w,
+                "height": target_h,
+                "gen_width": gen_w,
+                "gen_height": gen_h,
+                "used_hires": use_hires_pass,
                 "edit_mode": edit_mode,
             }
 
