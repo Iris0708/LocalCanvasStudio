@@ -101,6 +101,20 @@
     .btn-xs:hover { background: rgba(255, 255, 255, 0.16); }
     .btn-primary { background: var(--accent); border-color: var(--accent); font-weight: 600; }
     .btn-primary:hover { background: var(--accent-hover); }
+    .btn-save {
+      background: rgba(34, 197, 94, 0.18);
+      border-color: rgba(34, 197, 94, 0.55);
+      color: #bbf7d0;
+      font-weight: 600;
+    }
+    .btn-save:hover { background: rgba(34, 197, 94, 0.30); }
+    .btn-save.saved {
+      background: rgba(34, 197, 94, 0.10);
+      border-color: rgba(34, 197, 94, 0.35);
+      color: #86efac;
+      opacity: 0.85;
+      cursor: default;
+    }
     .btn-stop {
       background: #dc2626;
       border-color: #ef4444;
@@ -503,7 +517,7 @@
       padding: 14px;
       display: flex;
       flex-direction: column;
-      gap: 12px;
+      gap: 10px;
       background: #13161c;
     }
     .preview-box {
@@ -801,9 +815,9 @@
         <div class="msg ai">
           ようこそ <b>Local Canvas Studio (LCS)</b> へ。<br>
           ・そのまま話しかけると <b>通常チャット</b>、<b>「🎨 画像を作成」ON</b> で <b>新規生成・編集</b> ができます。<br>
-          ・<b>処理中の右下のボタンは赤い「■ 停止」</b> に変わり、思考ループや生成を途中で止められます。<br>
+          ・生成画像は自動保存されず、<b>「💾 保存」を押した画像だけ</b> が保存されます（同じトーク画面にある間は過去の画像もいつでも保存できます）。<br>
           ・<b>「👤 キャラ図鑑」</b> や <b>「🖼️ 2枚合成」</b> の中で、AI 高精度切り抜きを <b>ボタン 1 回</b> で導入できます（コマンド操作不要）。
-          <div class="meta">※解像度は FHD / WQHD / 4K（最大4096×4096）・比率固定／自由入力に対応。</div>
+          <div class="meta">※処理中は右下のボタンが赤い「■ 停止」に変わり、途中で中断できます。解像度は FHD / WQHD / 4K（最大4096×4096）対応。</div>
         </div>
       </div>
 
@@ -886,11 +900,15 @@
     </section>
 
     <aside class="preview-col">
-      <div class="row" style="justify-content:space-between;">
-        <strong style="font-size:13px;">最新プレビュー</strong>
-        <button class="btn" id="outputsFolderBtn">保存先を開く</button>
+      <div class="row" style="justify-content:space-between; flex-wrap:wrap; gap:6px;">
+        <strong style="font-size:13px;" id="previewTitle">プレビュー</strong>
+        <div class="row" style="gap:6px;">
+          <button class="btn btn-save" id="previewSaveBtn" style="display:none;">💾 保存</button>
+          <button class="btn" id="outputsFolderBtn">保存先を開く</button>
+        </div>
       </div>
       <div class="preview-box" id="previewBox">ここに生成した画像が大きく表示されます</div>
+      <div class="meta" id="previewSaveNote" style="margin:0; line-height:1.4;">※画像は自動保存されません。残したい画像だけ「💾 保存」を押してください。</div>
     </aside>
   </div>
 
@@ -1191,10 +1209,10 @@
         </tbody>
       </table>
 
-      <h3>2. マイキャラ図鑑・AI切り抜き・停止ボタン</h3>
+      <h3>2. 手動保存・AI切り抜き・停止ボタン</h3>
       <div class="guide-note">
+        ・<b>💾 選んだ画像だけ保存：</b> 生成しただけではファイルが増えません。各画像の下または右プレビューの「💾 保存」を押したものだけ <code>lcs_data\outputs</code> へ保存されます（同じトーク画面にある間は過去画像もいつでも保存できます）。<br>
         ・<b>✨ AI高精度切り抜き：</b> コマンド操作は不要です。「キャラ図鑑」「2枚合成」「セットアップ」内のボタン 1 回で <code>lcs_data</code> フォルダ内に導入できます（安全な CPU 版を使用）。<br>
-        ・<b>👤 キャラ図鑑：</b> 生成画像や添付画像、手元の写真・イラストから外見特徴タグを自動抽出して保存できます。<br>
         ・<b>■ 停止ボタン：</b> 応答・生成中は右下のボタンが赤い「■ 停止」に変わります。途中で止めると会話履歴は更新されず、指示文をワンクリックで入力欄に戻せます。
       </div>
 
@@ -1353,8 +1371,13 @@
     let cancelRequested = false;
     let activeBubble = null;
 
+    // トーク内の生成画像キャッシュ＆手動保存状態
     const imageStore = [];
+    const imageSavedMap = {}; // idx -> saved filename
+    const imageSavingSet = new Set();
+    let currentPreviewIdx = -1;
     const textStore = [];
+
     let attachedImageUrl = "";
     let attachedImageName = "";
     let attachedMaskUrl = "";
@@ -1395,6 +1418,78 @@
     const closeModal = (id) => $(id).classList.remove("open");
     const esc = (s) => String(s || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
     const clampDim = (v) => Math.max(256, Math.min(4096, Math.round(Number(v) || 1024)));
+
+    // ===== 💾 生成画像の手動保存 UI =====
+    function syncSaveButtonsForIdx(idx) {
+      const savedName = imageSavedMap[idx] || "";
+      const isSaving = imageSavingSet.has(idx);
+
+      document.querySelectorAll(`[data-save-idx="${idx}"]`).forEach((btn) => {
+        if (isSaving) {
+          btn.disabled = true;
+          btn.className = "btn btn-save";
+          btn.textContent = "保存中…";
+        } else if (savedName) {
+          btn.disabled = true;
+          btn.className = "btn btn-save saved";
+          btn.textContent = "✓ 保存済み";
+          btn.title = `保存済み: ${savedName}`;
+        } else {
+          btn.disabled = false;
+          btn.className = "btn btn-save";
+          btn.textContent = "💾 保存";
+          btn.title = "この画像を保存先フォルダへ保存";
+        }
+      });
+
+      if (currentPreviewIdx === idx) {
+        const pBtn = $("previewSaveBtn");
+        const pNote = $("previewSaveNote");
+        pBtn.style.display = "inline-block";
+        if (isSaving) {
+          pBtn.disabled = true;
+          pBtn.className = "btn btn-save";
+          pBtn.textContent = "保存中…";
+          pNote.textContent = "保存中…";
+        } else if (savedName) {
+          pBtn.disabled = true;
+          pBtn.className = "btn btn-save saved";
+          pBtn.textContent = "✓ 保存済み";
+          pBtn.title = `保存済み: ${savedName}`;
+          pNote.textContent = `✅ 保存済み: ${savedName}`;
+        } else {
+          pBtn.disabled = false;
+          pBtn.className = "btn btn-save";
+          pBtn.textContent = "💾 保存";
+          pBtn.title = "この画像を保存先フォルダへ保存";
+          pNote.textContent = "未保存（同じトーク画面にある間はいつでも保存できます）";
+        }
+      }
+    }
+
+    async function saveImageFromStore(idx) {
+      const url = imageStore[idx];
+      if (!url || !window.pywebview || !window.pywebview.api) return;
+      if (imageSavedMap[idx] || imageSavingSet.has(idx)) return;
+
+      imageSavingSet.add(idx);
+      syncSaveButtonsForIdx(idx);
+
+      try {
+        const res = await window.pywebview.api.save_image(url, "");
+        if (res && res.ok) {
+          imageSavedMap[idx] = res.filename || "saved.png";
+        } else {
+          const err = (res && res.error) ? res.error : "保存に失敗しました";
+          $("previewSaveNote").textContent = `⚠️ ${err}`;
+        }
+      } catch (e) {
+        $("previewSaveNote").textContent = `⚠️ 保存エラー: ${e}`;
+      } finally {
+        imageSavingSet.delete(idx);
+        syncSaveButtonsForIdx(idx);
+      }
+    }
 
     // ===== ✨ AI背景切り抜き ワンクリック導入 UI =====
     const CUTOUT_BAR_IDS = ["charCutoutBar", "composeCutoutBar", "setupCutoutBar"];
@@ -1440,7 +1535,6 @@
       prevCutoutReady = isReady;
       prevCutoutBusy = isBusyInst;
 
-      // 3か所のバーをまとめて更新（DOM再利用でチラつき・クリック抜けを防止）
       CUTOUT_BAR_IDS.forEach((cid) => {
         const el = ensureCutoutBarDOM(cid);
         if (!el) return;
@@ -1506,7 +1600,6 @@
         }
       });
 
-      // 許容度スライダーの自動折りたたみ（状態が切り替わったタイミングだけ自動開閉）
       if (wasReady !== isReady) {
         const charDet = $("charTolDetails");
         const compDet = $("composeTolDetails");
@@ -1525,7 +1618,6 @@
         }
       }
 
-      // 導入完了を検知したら、開いているプレビューを自動で切り抜き直す
       const finishedInstall =
         (wasBusy && !isBusyInst && (isReady || rembgReady)) ||
         (wasReady === false && isReady);
@@ -1919,7 +2011,11 @@
 
     function showPreviewByIndex(idx) {
       const url = imageStore[idx];
-      if (url) $("previewBox").innerHTML = `<img src="${url}">`;
+      if (!url) return;
+      currentPreviewIdx = idx;
+      $("previewTitle").textContent = `プレビュー (#${idx + 1})`;
+      $("previewBox").innerHTML = `<img src="${url}">`;
+      syncSaveButtonsForIdx(idx);
     }
 
     // ===== 👤 マイキャラ図鑑 =====
@@ -3102,8 +3198,9 @@
             }
             bubble.innerHTML =
               `${modeTag}しました（${res.width}×${res.height}${esc(extraStr)} / ${esc(res.checkpoint)}${esc(loraInfo)}）${autoNoteHtml}${thinkHtml}${engHtml}` +
-              `<img src="${res.image_data_url}" onclick="showPreviewByIndex(${idx})">` +
+              `<img src="${res.image_data_url}" onclick="showPreviewByIndex(${idx})" title="クリックで右プレビューに表示">` +
               `<div class="msg-actions">` +
+                `<button class="btn btn-save" data-save-idx="${idx}" onclick="saveImageFromStore(${idx})">💾 保存</button>` +
                 `<button class="btn btn-ai" onclick="startEditFromStore(${idx}, false)">✨ 対話でさらに修正</button>` +
                 `<button class="btn" onclick="startEditFromStore(${idx}, true)">🖌️ 部分だけ塗って直す</button>` +
                 `<button class="btn btn-fusion" onclick="saveCharFromStore(${idx})">👤 キャラ保存</button>` +
@@ -3141,6 +3238,10 @@
         if (!isBusy) sendPrompt();
       }
     });
+
+    $("previewSaveBtn").onclick = () => {
+      if (currentPreviewIdx >= 0) saveImageFromStore(currentPreviewIdx);
+    };
 
     $("drawToggleBtn").onclick = () => setDrawMode(!drawMode);
     $("charSelect").onchange = syncAttachUI;
@@ -3354,7 +3455,6 @@
           $("cropStitchCheck").checked = true;
           $("denoiseSlider").value = "0.28";
         } else {
-          // 別ポーズ融合では保存キャラ・手元画像を問わず元背景のみを送り、切り抜き跡の混入を防ぐ
           attachedImageUrl = compBgUrl;
           attachedImageName = "2枚合成（別ポーズ融合）";
           attachedMaskUrl = res.blend_mask_data_url;
@@ -3540,6 +3640,15 @@
         await window.pywebview.api.reset_chat();
       }
       $("histCount").textContent = "0";
+      imageStore.length = 0;
+      textStore.length = 0;
+      Object.keys(imageSavedMap).forEach((k) => delete imageSavedMap[k]);
+      imageSavingSet.clear();
+      currentPreviewIdx = -1;
+      $("previewTitle").textContent = "プレビュー";
+      $("previewSaveBtn").style.display = "none";
+      $("previewBox").innerHTML = "ここに生成した画像が大きく表示されます";
+      $("previewSaveNote").textContent = "※画像は自動保存されません。残したい画像だけ「💾 保存」を押してください。";
       clearAttachment();
       $("timeline").innerHTML =
         `<div class="msg ai">新しい会話を始めました（記憶リセット済み）。<br>相談はそのまま送信、描くときは <b>「🎨 画像を作成」</b> を ON にしてください。</div>`;
