@@ -53,6 +53,8 @@
       border-radius: 999px;
       background: rgba(79, 140, 255, 0.18);
       color: #9ec0ff;
+      border: 1px solid rgba(79, 140, 255, 0.35);
+      cursor: pointer;
     }
     .badge-ok {
       font-size: 10.5px;
@@ -224,6 +226,45 @@
     }
     .model-bar.info { color: var(--muted); }
 
+    /* 選択中キャラバー（チャット・新規生成・融合すべてに適用） */
+    .active-char-bar {
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+      padding: 7px 11px;
+      border-radius: 10px;
+      background: rgba(79, 140, 255, 0.11);
+      border: 1px solid rgba(79, 140, 255, 0.42);
+      font-size: 12px;
+    }
+    .active-char-bar.show { display: flex; }
+    .active-char-bar img {
+      width: 36px;
+      height: 36px;
+      object-fit: cover;
+      border-radius: 7px;
+      border: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+
+    /* 空間融合案内バー */
+    .spatial-tip-bar {
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+      padding: 7px 11px;
+      border-radius: 10px;
+      background: rgba(20, 184, 166, 0.11);
+      border: 1px solid rgba(20, 184, 166, 0.42);
+      font-size: 12px;
+      color: #ccfbf1;
+    }
+    .spatial-tip-bar.show { display: flex; }
+
     /* AI背景切り抜き ワンクリック導入バー */
     .cutout-bar {
       display: flex;
@@ -274,27 +315,21 @@
       padding: 6px 8px;
       white-space: pre-wrap;
       word-break: break-word;
-      user-select: text;
-      -webkit-user-select: text;
     }
-    .cutout-details {
-      font-size: 11.5px;
-      color: var(--muted);
-    }
-    .cutout-details summary {
-      cursor: pointer;
-      user-select: none;
-      color: #cbd5e1;
-      display: inline-block;
-      padding: 2px 0;
-    }
-    .cutout-details-body {
-      margin-top: 6px;
+    .cutout-details { font-size: 11.5px; color: var(--muted); }
+    .cutout-details summary { cursor: pointer; user-select: none; color: #cbd5e1; display: inline-block; padding: 2px 0; }
+    .cutout-details-body { margin-top: 6px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+    .pack-card {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
       display: flex;
-      align-items: center;
-      gap: 8px;
-      flex-wrap: wrap;
+      flex-direction: column;
+      gap: 6px;
     }
+    .pack-card-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
 
     .main {
       flex: 1;
@@ -358,13 +393,7 @@
       color: #fca5a5;
       font-size: 13px;
     }
-    .chat-body {
-      white-space: pre-wrap;
-      word-break: break-word;
-      user-select: text;
-      -webkit-user-select: text;
-      cursor: text;
-    }
+    .chat-body { white-space: pre-wrap; word-break: break-word; cursor: text; }
     .meta { margin-top: 6px; font-size: 11px; color: var(--muted); }
 
     .prompt-detail { margin-top: 6px; font-size: 11.5px; color: var(--muted); }
@@ -379,39 +408,18 @@
       line-height: 1.45;
       white-space: pre-wrap;
       word-break: break-word;
-      user-select: text;
-      -webkit-user-select: text;
       cursor: text;
     }
     .msg-actions { margin-top: 8px; display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
     .msg.user .msg-actions { justify-content: flex-end; margin-top: 6px; }
 
-    .diag-card { display: flex; flex-direction: column; gap: 8px; font-size: 12.8px; user-select: text; -webkit-user-select: text; }
+    .diag-card { display: flex; flex-direction: column; gap: 8px; font-size: 12.8px; }
     .diag-title { font-weight: 700; color: #fca5a5; font-size: 13.5px; }
-    .diag-row {
-      background: var(--panel-2);
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      padding: 8px 10px;
-      white-space: pre-wrap;
-      user-select: text;
-      -webkit-user-select: text;
-    }
+    .diag-row { background: var(--panel-2); border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; white-space: pre-wrap; }
     .diag-label { font-size: 11px; font-weight: 700; color: #9ec0ff; margin-bottom: 3px; display: block; }
     .diag-raw { font-size: 11px; color: var(--muted); margin-top: 4px; }
     .diag-raw summary { cursor: pointer; user-select: none; }
-    .diag-raw pre {
-      margin-top: 6px;
-      padding: 8px;
-      background: #0d1016;
-      border-radius: 6px;
-      white-space: pre-wrap;
-      word-break: break-all;
-      font-family: Consolas, monospace;
-      font-size: 11px;
-      user-select: text;
-      -webkit-user-select: text;
-    }
+    .diag-raw pre { margin-top: 6px; padding: 8px; background: #0d1016; border-radius: 6px; white-space: pre-wrap; word-break: break-all; font-family: Consolas, monospace; font-size: 11px; }
 
     .gauge-box { min-width: 300px; display: flex; flex-direction: column; gap: 10px; }
     .gauge-item { display: flex; flex-direction: column; gap: 4px; }
@@ -440,13 +448,7 @@
       font-size: 12px;
     }
     .attach-bar.show { display: flex; }
-    .attach-bar img {
-      width: 48px;
-      height: 48px;
-      object-fit: cover;
-      border-radius: 6px;
-      border: 1px solid var(--border);
-    }
+    .attach-bar img { width: 48px; height: 48px; object-fit: cover; border-radius: 6px; border: 1px solid var(--border); }
     .mask-badge {
       font-size: 11px;
       padding: 2px 8px;
@@ -545,7 +547,7 @@
     }
     .modal-bg.open { display: grid; }
     .modal {
-      width: min(580px, 100%);
+      width: min(600px, 100%);
       background: var(--panel);
       border: 1px solid var(--border);
       border-radius: 14px;
@@ -556,8 +558,8 @@
       max-height: 92vh;
       overflow-y: auto;
     }
-    .modal.wide { width: min(780px, 100%); }
-    .modal.xl { width: min(960px, 96vw); }
+    .modal.wide { width: min(800px, 100%); }
+    .modal.xl { width: min(980px, 96vw); }
     .modal h2 { font-size: 16px; }
     .modal h3 { font-size: 13.5px; color: #9ec0ff; margin-top: 4px; }
     .tabs { display: flex; gap: 6px; border-bottom: 1px solid var(--border); padding-bottom: 8px; }
@@ -585,17 +587,9 @@
     }
     .size-section-title { font-size: 11.5px; color: #9ec0ff; font-weight: 600; }
     .size-chip-row { display: flex; flex-wrap: wrap; gap: 6px; }
-    .ratio-info {
-      font-size: 11.5px;
-      color: var(--muted);
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      flex-wrap: wrap;
-      gap: 8px;
-    }
+    .ratio-info { font-size: 11.5px; color: var(--muted); display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
 
-    .llm-list { display: flex; flex-direction: column; gap: 6px; max-height: 180px; overflow-y: auto; }
+    .llm-list { display: flex; flex-direction: column; gap: 6px; max-height: 170px; overflow-y: auto; }
     .llm-row {
       display: flex;
       align-items: center;
@@ -658,45 +652,14 @@
       background: rgba(0, 0, 0, 0.65);
       color: #dbeafe;
     }
-    .char-grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
-      gap: 10px;
-      max-height: 360px;
-      overflow-y: auto;
-    }
-    .char-card {
-      background: var(--panel-2);
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 10px;
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-    }
+    .char-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; max-height: 340px; overflow-y: auto; }
+    .char-card { background: var(--panel-2); border: 1px solid var(--border); border-radius: 10px; padding: 10px; display: flex; flex-direction: column; gap: 8px; }
     .char-card-head { display: flex; gap: 10px; align-items: flex-start; }
-    .char-card-head img {
-      width: 64px;
-      height: 64px;
-      object-fit: cover;
-      border-radius: 8px;
-      border: 1px solid var(--border);
-      flex-shrink: 0;
-    }
+    .char-card-head img { width: 64px; height: 64px; object-fit: cover; border-radius: 8px; border: 1px solid var(--border); flex-shrink: 0; }
     .char-card-meta { min-width: 0; flex: 1; }
     .char-card-name { font-weight: 700; font-size: 13px; word-break: break-word; }
     .char-card-sum { font-size: 11px; color: var(--muted); line-height: 1.4; margin-top: 2px; }
-    .char-card-tags {
-      font-size: 10.5px;
-      color: #cbd5e1;
-      background: var(--panel);
-      border: 1px solid var(--border);
-      border-radius: 6px;
-      padding: 4px 6px;
-      max-height: 46px;
-      overflow: hidden;
-      word-break: break-word;
-    }
+    .char-card-tags { font-size: 10.5px; color: #cbd5e1; background: var(--panel); border: 1px solid var(--border); border-radius: 6px; padding: 4px 6px; max-height: 46px; overflow: hidden; word-break: break-word; }
     .char-card-actions { display: flex; gap: 5px; flex-wrap: wrap; }
 
     .compose-stage {
@@ -707,18 +670,11 @@
       border: 1px solid var(--border);
       border-radius: 10px;
       padding: 10px;
-      min-height: 260px;
-      max-height: 54vh;
+      min-height: 250px;
+      max-height: 50vh;
       overflow: hidden;
     }
-    #composeCanvas {
-      max-width: 100%;
-      max-height: 50vh;
-      border-radius: 6px;
-      cursor: grab;
-      touch-action: none;
-      display: block;
-    }
+    #composeCanvas { max-width: 100%; max-height: 46vh; border-radius: 6px; cursor: grab; touch-action: none; display: block; }
     #composeCanvas:active { cursor: grabbing; }
 
     .ai-mask-bar {
@@ -744,41 +700,28 @@
       max-height: 55vh;
       overflow: auto;
     }
-    .canvas-stack {
-      position: relative;
-      display: inline-block;
-      line-height: 0;
-      user-select: none;
-      touch-action: none;
-    }
-    .canvas-stack canvas {
-      display: block;
-      max-width: 100%;
-      max-height: 51vh;
-      width: auto;
-      height: auto;
-      border-radius: 6px;
-    }
-    #inpaintMaskCanvas {
-      position: absolute;
-      inset: 0;
-      width: 100%;
-      height: 100%;
-      cursor: crosshair;
-      opacity: 0.6;
-    }
+    .canvas-stack { position: relative; display: inline-block; line-height: 0; user-select: none; touch-action: none; }
+    .canvas-stack canvas { display: block; max-width: 100%; max-height: 51vh; width: auto; height: auto; border-radius: 6px; }
+    #inpaintMaskCanvas { position: absolute; inset: 0; width: 100%; height: 100%; cursor: crosshair; opacity: 0.6; }
 
-    .guide-table { width: 100%; border-collapse: collapse; font-size: 12.5px; line-height: 1.5; }
-    .guide-table th, .guide-table td { border: 1px solid var(--border); padding: 8px 10px; text-align: left; vertical-align: top; }
-    .guide-table th { background: var(--panel-2); color: #c9d8f5; font-weight: 600; white-space: nowrap; }
-    .guide-note {
-      background: rgba(79, 140, 255, 0.1);
-      border: 1px solid rgba(79, 140, 255, 0.35);
+    .patch-card {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
       border-radius: 10px;
-      padding: 10px 12px;
-      font-size: 12.5px;
-      line-height: 1.55;
-      color: var(--text);
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .patch-card ul { padding-left: 18px; font-size: 12.5px; line-height: 1.6; color: #dbeafe; }
+    .patch-raw {
+      margin-top: 6px;
+      padding: 8px 10px;
+      background: #0d1016;
+      border-radius: 8px;
+      font-size: 12px;
+      white-space: pre-wrap;
+      color: #cbd5e1;
     }
   </style>
 </head>
@@ -786,7 +729,7 @@
   <header>
     <div class="row">
       <div class="brand">Local Canvas Studio</div>
-      <span class="badge">LCS</span>
+      <span class="badge" id="versionBadge" title="パッチノート・アップデートを確認">v1.5.0</span>
       <button class="status-pill" id="statusBtn">
         <span class="dot" id="statusDot"></span>
         <span id="statusText">確認中…</span>
@@ -802,7 +745,7 @@
       <button class="btn" id="reloadBtn">再読込</button>
       <button class="btn" id="modelsFolderBtn">モデルフォルダ</button>
       <button class="btn" id="lorasFolderBtn">LoRAフォルダ</button>
-      <button class="btn" id="guideBtn">❓ ガイド</button>
+      <button class="btn" id="patchBtn" title="変更履歴・アップデート確認">📋 パッチノート</button>
       <button class="btn" id="settingsBtn">⚙ 設定</button>
     </div>
   </header>
@@ -815,54 +758,79 @@
         <div class="msg ai">
           ようこそ <b>Local Canvas Studio (LCS)</b> へ。<br>
           ・そのまま話しかけると <b>通常チャット</b>、<b>「🎨 画像を作成」ON</b> で <b>新規生成・編集</b> ができます。<br>
-          ・生成画像は自動保存されず、<b>「💾 保存」を押した画像だけ</b> が保存されます（同じトーク画面にある間は過去の画像もいつでも保存できます）。<br>
-          ・<b>「👤 キャラ図鑑」</b> や <b>「🖼️ 2枚合成」</b> の中で、AI 高精度切り抜きを <b>ボタン 1 回</b> で導入できます（コマンド操作不要）。
-          <div class="meta">※処理中は右下のボタンが赤い「■ 停止」に変わり、途中で中断できます。解像度は FHD / WQHD / 4K（最大4096×4096）対応。</div>
+          ・<b>👤 キャラ図鑑</b> でキャラを選ぶと、<b>通常チャットでもLLMが特徴を把握</b>し、そのまま新規生成や2枚合成へ使えます。<br>
+          ・<b>✨ 空間融合</b> を ON にすると、リアル写真へキャラを影・寄りかかり・映り込みごと馴染ませられます（キャラ未選択でイチから生成／登録キャラ2枚参照の両対応）。<br>
+          ・生成画像は自動保存されず、<b>「💾 保存」を押した画像だけ</b> 保存されます。
+          <div class="meta">※処理中は右下のボタンが赤い「■ 停止」に変わり、途中で中断できます。</div>
         </div>
       </div>
 
       <div class="composer">
+        <!-- 選択中キャラバー -->
+        <div class="active-char-bar" id="activeCharBar">
+          <div class="row" style="gap:9px; min-width:0; flex:1;">
+            <img id="activeCharThumb" src="" alt="選択中キャラ" />
+            <div style="min-width:0;">
+              <div class="row" style="gap:6px; flex-wrap:wrap;">
+                <strong id="activeCharName">選択中キャラ</strong>
+                <span class="badge-ok">チャット＆生成に適用中</span>
+              </div>
+              <div class="meta" id="activeCharSummary" style="margin:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;"></div>
+            </div>
+          </div>
+          <div class="row">
+            <button class="btn btn-xs" id="activeCharEditBtn">図鑑で開く</button>
+            <button class="btn btn-xs" id="activeCharClearBtn">選択解除</button>
+          </div>
+        </div>
+
+        <!-- 空間融合案内バー -->
+        <div class="spatial-tip-bar" id="spatialTipBar">
+          <span id="spatialTipText">✨ 空間融合モード ON：風景写真へ影・寄りかかり・映り込みごと馴染ませます。</span>
+          <div class="row" id="spatialTipActions"></div>
+        </div>
+
         <div class="attach-bar" id="attachBar">
           <img id="attachThumb" src="" alt="添付画像" />
           <div style="display:flex; flex-direction:column; gap:3px; min-width:160px; flex:1;">
             <div class="row" style="flex-wrap:wrap;">
               <strong id="attachName">元画像</strong>
               <span class="mask-badge" id="maskBadge" style="display:none;">🖌️ マスク適用中</span>
-              <span class="badge-fusion" id="compBadge" style="display:none;">🖼️ 2枚合成セット済</span>
-              <span class="badge-fusion" id="fusionBadge" style="display:none;">✨ リアル×アニメ融合</span>
-              <span class="badge-ai" id="nativeEditBadge" style="display:none;">✨ 編集特化モデル（マスク不要）</span>
+              <span class="badge-fusion" id="compBadge" style="display:none;">🖼️ 仮配置セット済</span>
+              <span class="badge-fusion" id="fusionBadge" style="display:none;">✨ 空間融合</span>
+              <span class="badge-ai" id="nativeEditBadge" style="display:none;">✨ 編集特化モデル</span>
             </div>
             <span class="meta" style="margin:0;" id="attachHint">作画ONで編集・合成、作画OFFで画像について相談ができます</span>
           </div>
-          <button class="btn btn-ai" id="autoEditToggleBtn" title="塗らずに送信したとき、AIが変更部位と強さを自動設定します">✨ AI自動範囲認識 ON</button>
-          <button class="btn btn-fusion off" id="fusionToggleBtn" title="現実の写真の塗った場所へアニメキャラを立たせるモード（背景消去＋強さ1.00）">✨ リアル×アニメ融合</button>
-          <div class="slider-pill" id="denoiseWrap" title="手動マスク時や全体改変時の変化の強さ（背景消去時は1.00推奨）">
+          <button class="btn btn-ai" id="autoEditToggleBtn">✨ AI自動範囲認識 ON</button>
+          <div class="slider-pill" id="denoiseWrap">
             <span>変化の強さ</span>
             <input type="range" id="denoiseSlider" min="0.15" max="1.00" step="0.05" value="0.65">
             <span id="denoiseVal">0.65</span>
           </div>
           <div class="row" id="inpaintOptsWrap" style="display:none; flex-wrap:wrap; gap:6px;">
-            <label class="check-pill" title="手すりや柵など元背景の線をノイズで消してからキャラを描き込みます">
+            <label class="check-pill">
               <input type="checkbox" id="eraseBgCheck">
               <span>塗った背景を消去</span>
             </label>
-            <label class="check-pill" title="塗った周辺だけ切り抜いて高精細に描画し元解像度へ戻します">
+            <label class="check-pill">
               <input type="checkbox" id="cropStitchCheck" checked>
               <span>切り出し高精細</span>
             </label>
           </div>
           <button class="btn btn-primary" id="openInpaintBtn">🖌️ 部分塗り</button>
           <button class="btn btn-fusion" id="openComposeBtn">🖼️ キャラを配置</button>
-          <button class="btn" id="saveAttachCharBtn" title="この添付画像をキャラ図鑑に登録">👤 キャラ保存</button>
+          <button class="btn" id="saveAttachCharBtn">👤 キャラ保存</button>
           <button class="btn" id="clearMaskBtn" style="display:none;">マスク解除</button>
           <button class="btn" id="clearAttachBtn">× 画像を外す</button>
         </div>
 
         <div class="composer-tools">
-          <button class="draw-toggle" id="drawToggleBtn" title="ONにすると画像生成モードになります">🎨 画像を作成</button>
-          <button class="btn" id="attachImgBtn" title="手元の写真やイラストを添付（Ctrl+V貼り付けも可）">📎 画像添付</button>
-          <button class="btn" id="quickComposeBtn" title="背景写真にキャラを切り抜いて配置する2枚合成エディタを開く">🖼️ 2枚合成</button>
-          <select class="top-select" id="charSelect" style="max-width:170px;" title="保存済みキャラクターを適用">
+          <button class="draw-toggle" id="drawToggleBtn">🎨 画像を作成</button>
+          <button class="btn btn-fusion off" id="spatialToggleBtn" title="リアル写真へキャラを影・寄りかかり・映り込みごと空間融合します">✨ 空間融合</button>
+          <button class="btn" id="attachImgBtn" title="風景写真やイラストを添付（Ctrl+V貼り付けも可）">📎 画像添付</button>
+          <button class="btn" id="quickComposeBtn" title="仮配置・色味補正合成・別ポーズ合成を開く">🖼️ 2枚合成</button>
+          <select class="top-select" id="charSelect" style="max-width:170px;" title="チャット＆生成で使うキャラクター">
             <option value="">キャラ: なし</option>
           </select>
           <select class="top-select" id="llmQuickSelect" style="max-width:200px;" title="使用する対話用LLM">
@@ -881,7 +849,7 @@
               <option value="photo">画風: 写真調</option>
               <option value="anime">画風: アニメ調</option>
             </select>
-            <select class="top-select" id="loraSelect" style="max-width:180px;" title="追加パーツ (LoRA)">
+            <select class="top-select" id="loraSelect" style="max-width:180px;">
               <option value="">LoRA: なし</option>
             </select>
             <div class="lora-strength-wrap disabled" id="loraStrengthWrap">
@@ -893,7 +861,7 @@
           <span class="meta" id="genState"></span>
         </div>
         <div class="composer-input-row">
-          <textarea id="promptInput" placeholder="構図や雰囲気の相談、雑談など何でもどうぞ（描くときは「🎨 画像を作成」をON）"></textarea>
+          <textarea id="promptInput" placeholder="構図や雰囲気の相談、選択キャラへの質問など何でもどうぞ（描くときは「🎨 画像を作成」をON）"></textarea>
           <button class="btn btn-primary" id="sendBtn" style="padding:0 18px; min-width:96px;">送信</button>
         </div>
       </div>
@@ -923,8 +891,14 @@
         </div>
       </div>
 
-      <!-- AI背景切り抜きワンクリック導入バー -->
       <div class="cutout-bar" id="charCutoutBar"></div>
+
+      <div class="row" style="flex-wrap:wrap; align-items:center; gap:8px;">
+        <span class="meta" style="margin:0;">切り抜き対象:</span>
+        <button class="btn btn-active" id="charModeAnimeBtn" type="button">🎨 イラスト・アニメ用</button>
+        <button class="btn" id="charModePhotoBtn" type="button">📷 実写・写真用</button>
+        <span class="meta" id="charModeHint" style="margin:0;">アニメ・イラストのキャラ向け（初回の実写用は自動取得）</span>
+      </div>
 
       <div class="char-editor" id="charEditorCard">
         <div class="row" style="justify-content:space-between; flex-wrap:wrap;">
@@ -955,20 +929,19 @@
                 <span id="charTolVal">38</span>
               </div>
               <button class="btn" id="charRecutBtn">切り抜き再計算</button>
-              <span class="meta" style="margin:0;">※AI切り抜き未導入時や単色背景の微調整で使います。</span>
             </div>
           </details>
         </div>
         <div class="row" style="flex-wrap:wrap;">
           <label style="flex:1; min-width:180px;">キャラ名
-            <input type="text" id="charNameInput" placeholder="例：黒髪ツインテの子">
+            <input type="text" id="charNameInput" placeholder="例：ホワイト">
           </label>
           <label style="flex:2; min-width:240px;">日本語メモ（どんな見た目か）
-            <input type="text" id="charSummaryInput" placeholder="例：黒髪ロング、青い瞳、白いブラウス">
+            <input type="text" id="charSummaryInput" placeholder="例：茶色のロングヘア、白いドレス">
           </label>
         </div>
-        <label>英語特徴タグ（prompt_tags / 別ポーズや別シーンで再現するための特徴）
-          <textarea id="charTagsInput" rows="2" placeholder="例：1girl, black hair, long hair, blue eyes, white blouse, pleated skirt"></textarea>
+        <label>英語特徴タグ（prompt_tags / チャット相談・別ポーズ・空間融合で再現）
+          <textarea id="charTagsInput" rows="2"></textarea>
         </label>
         <div class="row" style="justify-content:space-between; flex-wrap:wrap;">
           <span class="meta" id="charEditorStatus" style="margin:0;">「✨ AIで特徴を抽出＆切り抜き」を押すと自動入力されます。</span>
@@ -990,11 +963,11 @@
     </div>
   </div>
 
-  <!-- 🖼️ 2枚合成（キャラ切り抜き配置＆馴染ませ）エディタ -->
+  <!-- 🖼️ 2枚合成（空間融合 / 劣化ゼロ色味影合成 / 単色生成→切り抜き合成） -->
   <div class="modal-bg" id="composeModal">
     <div class="modal xl">
       <div class="row" style="justify-content:space-between; flex-wrap:wrap;">
-        <h2>🖼️ 2枚合成 — 背景写真にキャラを配置</h2>
+        <h2>🖼️ 2枚合成 — 背景写真にキャラを配置・空間融合</h2>
         <div class="row" style="flex-wrap:wrap;">
           <button class="btn" id="composePickBgBtn">背景写真を選ぶ</button>
           <select class="top-select" id="composeCharSelect" style="max-width:190px;">
@@ -1004,15 +977,21 @@
         </div>
       </div>
 
-      <!-- AI背景切り抜きワンクリック導入バー -->
       <div class="cutout-bar" id="composeCutoutBar"></div>
+
+      <div class="row" style="flex-wrap:wrap; align-items:center; gap:8px;">
+        <span class="meta" style="margin:0;">切り抜き対象:</span>
+        <button class="btn btn-active" id="compModeAnimeBtn" type="button">🎨 イラスト用</button>
+        <button class="btn" id="compModePhotoBtn" type="button">📷 実写・写真用</button>
+      </div>
 
       <div class="row" style="flex-wrap:wrap; justify-content:space-between; background:var(--panel-2); padding:8px 10px; border-radius:10px; border:1px solid var(--border);">
         <div class="row" style="flex-wrap:wrap;">
-          <button class="btn btn-fusion" id="composeModeBlendBtn">A. そのまま馴染ませ（ポーズ維持）</button>
-          <button class="btn" id="composeModeReposeBtn">B. 別ポーズで描き込み（融合再描画）</button>
+          <button class="btn btn-fusion" id="composeTabSpatialBtn" type="button">✨ 空間融合（影・寄りかかり・映り込み）</button>
+          <button class="btn" id="composeTabDirectBtn" type="button">⚡ そのままくっきり合成（劣化ゼロ）</button>
+          <button class="btn" id="composeTabReposeBtn" type="button">🔄 別ポーズ生成→切り抜き合成</button>
         </div>
-        <span class="meta" id="composeModeHint" style="margin:0;">キャラの顔・絵柄・ポーズを保って、輪郭と光・影だけ弱く馴染ませます。</span>
+        <span class="meta" id="composeModeHint" style="margin:0;"></span>
       </div>
 
       <div class="compose-stage">
@@ -1030,28 +1009,36 @@
           <button class="btn" id="composeFlipBtn">⇄ 左右反転</button>
           <label class="check-pill">
             <input type="checkbox" id="composeShadowCheck" checked>
-            <span>足元の影を敷く</span>
+            <span>接地影</span>
+          </label>
+          <label class="check-pill">
+            <input type="checkbox" id="composeColorMatchCheck" checked>
+            <span>色味補正</span>
+          </label>
+          <label class="check-pill">
+            <input type="checkbox" id="composeLightWrapCheck" checked>
+            <span>光回り込み</span>
           </label>
         </div>
-        <span class="meta" id="composeStatus" style="margin:0;">※キャラをドラッグして位置移動、マウスホイールで拡大縮小できます。</span>
+        <span class="meta" id="composeStatus" style="margin:0;">※ドラッグで移動、ホイールで拡大縮小できます。</span>
       </div>
 
       <details class="cutout-details" id="composeTolDetails" open>
         <summary>詳細調整（簡易切り抜き用・透過許容度）</summary>
         <div class="cutout-details-body">
-          <div class="slider-pill" title="手元の通常画像から切り抜く際の許容度">
+          <div class="slider-pill">
             <span>透過許容度</span>
             <input type="range" id="composeTolSlider" min="10" max="90" step="2" value="38">
             <span id="composeTolVal">38</span>
           </div>
           <button class="btn" id="composeRecutBtn">再切り抜き</button>
-          <span class="meta" style="margin:0;">※AI切り抜き未導入時や単色背景の微調整で使います。</span>
         </div>
       </details>
 
       <div class="row" style="justify-content:flex-end;">
         <button class="btn" onclick="closeModal('composeModal')">キャンセル</button>
-        <button class="btn btn-primary" id="applyComposeBtn">この配置で適用する</button>
+        <button class="btn btn-fusion" id="applyComposeDirectBtn" style="display:none;">⚡ 今すぐ合成画像を出力</button>
+        <button class="btn btn-primary" id="applyComposeBtn">この配置を入力欄にセット</button>
       </div>
     </div>
   </div>
@@ -1060,7 +1047,6 @@
   <div class="modal-bg" id="inpaintModal">
     <div class="modal xl">
       <h2>🖌️ 部分修正（インペイント）— AI自動下塗り ＆ ブラシ微調整</h2>
-
       <div class="ai-mask-bar">
         <strong style="color:#e9d5ff;">✨ AI自動選択:</strong>
         <button class="btn btn-ai" onclick="runAiAutoMask('hair', '')">髪</button>
@@ -1069,9 +1055,8 @@
         <button class="btn btn-ai" onclick="runAiAutoMask('background', '')">背景</button>
         <input type="text" class="inline-input" id="aiMaskCustomInput" placeholder="自由指定（例：髪と服、マフラー）" style="flex:1; min-width:150px;">
         <button class="btn btn-ai" id="aiMaskCustomBtn">✨ 検出して塗る</button>
-        <span class="meta" id="aiMaskStatus" style="margin:0; width:100%;">ボタンを押すとAIが範囲を赤く自動下塗りします。ズレた箇所だけブラシ/消しゴムで微調整できます。</span>
+        <span class="meta" id="aiMaskStatus" style="margin:0; width:100%;">ボタンを押すとAIが範囲を赤く自動下塗りします。</span>
       </div>
-
       <div class="row" style="flex-wrap:wrap; justify-content:space-between;">
         <div class="row" style="flex-wrap:wrap;">
           <button class="btn btn-active" id="toolBrushBtn">🖌️ 塗る</button>
@@ -1085,15 +1070,8 @@
           <button class="btn" id="resetMaskBtn">全消去</button>
         </div>
         <div class="row" style="flex-wrap:wrap;">
-          <button class="btn btn-fusion off" id="inpaintFusionBtn" title="風景写真にアニメキャラを新しく描き込むための最適設定（背景消去＋強さ1.00）">✨ リアル×アニメ融合設定</button>
-          <label class="check-pill">
-            <input type="checkbox" id="inpaintEraseBgCheck">
-            <span>塗った背景を消去</span>
-          </label>
-          <label class="check-pill">
-            <input type="checkbox" id="inpaintCropStitchCheck" checked>
-            <span>切り出し高精細</span>
-          </label>
+          <label class="check-pill"><input type="checkbox" id="inpaintEraseBgCheck"><span>塗った背景を消去</span></label>
+          <label class="check-pill"><input type="checkbox" id="inpaintCropStitchCheck" checked><span>切り出し高精細</span></label>
         </div>
       </div>
       <div class="inpaint-stage">
@@ -1102,12 +1080,9 @@
           <canvas id="inpaintMaskCanvas"></canvas>
         </div>
       </div>
-      <div class="row" style="justify-content:space-between; flex-wrap:wrap;">
-        <span class="meta" style="margin:0;">※風景写真にキャラを新しく立たせるときは人型に少し広めに塗り、「✨ リアル×アニメ融合設定」をONにしてください。</span>
-        <div class="row">
-          <button class="btn" onclick="closeModal('inpaintModal')">キャンセル</button>
-          <button class="btn btn-primary" id="applyMaskBtn">この範囲で適用する</button>
-        </div>
+      <div class="row" style="justify-content:flex-end;">
+        <button class="btn" onclick="closeModal('inpaintModal')">キャンセル</button>
+        <button class="btn btn-primary" id="applyMaskBtn">この範囲で適用する</button>
       </div>
     </div>
   </div>
@@ -1116,59 +1091,49 @@
   <div class="modal-bg" id="sizeModal">
     <div class="modal" style="width:min(520px,100%);">
       <h2>解像度・アスペクト比の設定（最大 4096×4096）</h2>
-
       <div class="size-section">
-        <div class="size-section-title">① アスペクト比だけ変える（今の長辺解像度を維持＆比率固定ON）</div>
+        <div class="size-section-title">① アスペクト比だけ変える</div>
         <div class="size-chip-row">
-          <button class="btn" onclick="applyAspectRatio(1, 1)">1:1 (正方形)</button>
-          <button class="btn" onclick="applyAspectRatio(16, 9)">16:9 (横長)</button>
-          <button class="btn" onclick="applyAspectRatio(9, 16)">9:16 (縦長)</button>
+          <button class="btn" onclick="applyAspectRatio(1, 1)">1:1</button>
+          <button class="btn" onclick="applyAspectRatio(16, 9)">16:9</button>
+          <button class="btn" onclick="applyAspectRatio(9, 16)">9:16</button>
           <button class="btn" onclick="applyAspectRatio(4, 3)">4:3</button>
           <button class="btn" onclick="applyAspectRatio(3, 4)">3:4</button>
-          <button class="btn" onclick="applyAspectRatio(21, 9)">21:9 (ウルトラワイド)</button>
-          <button class="btn" onclick="applyAspectRatio(9, 21)">9:21 (縦長スマホ)</button>
+          <button class="btn" onclick="applyAspectRatio(21, 9)">21:9</button>
+          <button class="btn" onclick="applyAspectRatio(9, 21)">9:21</button>
         </div>
       </div>
-
       <div class="size-section">
-        <div class="size-section-title">② よく使う解像度プリセット（ワンクリック）</div>
+        <div class="size-section-title">② よく使う解像度プリセット</div>
         <div class="size-chip-row">
-          <button class="btn" onclick="applyPresetSize(1024, 1024)">標準 1024×1024</button>
-          <button class="btn" onclick="applyPresetSize(1344, 768)">高速16:9 (1344×768)</button>
-          <button class="btn" onclick="applyPresetSize(1920, 1080)">FHD (1920×1080)</button>
-          <button class="btn" onclick="applyPresetSize(1080, 1920)">縦FHD (1080×1920)</button>
-          <button class="btn" onclick="applyPresetSize(2560, 1440)">WQHD (2560×1440)</button>
-          <button class="btn" onclick="applyPresetSize(3840, 2160)">4K (3840×2160)</button>
-          <button class="btn" onclick="applyPresetSize(2160, 3840)">縦4K (2160×3840)</button>
+          <button class="btn" onclick="applyPresetSize(1024, 1024)">1024×1024</button>
+          <button class="btn" onclick="applyPresetSize(1344, 768)">1344×768</button>
+          <button class="btn" onclick="applyPresetSize(1920, 1080)">FHD</button>
+          <button class="btn" onclick="applyPresetSize(1080, 1920)">縦FHD</button>
+          <button class="btn" onclick="applyPresetSize(2560, 1440)">WQHD</button>
+          <button class="btn" onclick="applyPresetSize(3840, 2160)">4K</button>
+          <button class="btn" onclick="applyPresetSize(2160, 3840)">縦4K</button>
         </div>
       </div>
-
       <div class="size-section">
         <div class="ratio-info">
-          <span class="size-section-title">③ 数値で直接指定（256 〜 4096 px）</span>
-          <button class="btn btn-active" id="lockRatioBtn" title="ONのときは片方を変えるともう片方も自動で比率維持されます">🔒 比率を固定中</button>
+          <span class="size-section-title">③ 数値指定（256 〜 4096 px）</span>
+          <button class="btn btn-active" id="lockRatioBtn">🔒 比率を固定中</button>
         </div>
         <div class="row" style="margin-top:4px;">
-          <label style="flex:1;">幅 (px)
-            <input type="number" id="sizeW" value="1024" min="256" max="4096" step="1">
-          </label>
-          <button class="btn" style="margin-top:16px;" onclick="swapSize()" title="幅と高さを入れ替え">⇄</button>
-          <label style="flex:1;">高さ (px)
-            <input type="number" id="sizeH" value="1024" min="256" max="4096" step="1">
-          </label>
+          <label style="flex:1;">幅 (px)<input type="number" id="sizeW" value="1024" min="256" max="4096"></label>
+          <button class="btn" style="margin-top:16px;" onclick="swapSize()">⇄</button>
+          <label style="flex:1;">高さ (px)<input type="number" id="sizeH" value="1024" min="256" max="4096"></label>
         </div>
         <div class="ratio-info" style="margin-top:4px;">
-          <span id="ratioLiveText">現在の比率: 1 : 1（1.00）</span>
-          <span id="sizeQualityHint">標準サイズ（1段階生成）</span>
+          <span id="ratioLiveText">現在の比率: 1 : 1</span>
+          <span id="sizeQualityHint">標準サイズ</span>
         </div>
       </div>
-
       <label style="flex-direction:row; align-items:center; gap:8px; cursor:pointer;">
         <input type="checkbox" id="hiresFixCheck" checked>
-        <span>✨ 高解像度2段階仕上げ（Hires.fix）を使う（1344px超で構図崩れ＆VRAM不足を自動抑制）</span>
+        <span>✨ 高解像度2段階仕上げ（Hires.fix）を使う</span>
       </label>
-
-      <div class="meta" style="margin:0;">※FHD・WQHD・4Kも指定ピクセルで保存されます。画像改変・部分修正時は元画像の比率に自動調整されます。</div>
       <div class="row" style="justify-content:flex-end;">
         <button class="btn" onclick="closeModal('sizeModal')">キャンセル</button>
         <button class="btn btn-primary" id="applySizeBtn">適用して保存</button>
@@ -1176,59 +1141,10 @@
     </div>
   </div>
 
-  <!-- モデル・用語ガイドモーダル -->
-  <div class="modal-bg" id="guideModal">
-    <div class="modal wide">
-      <h2>モデル・合成・編集ガイド</h2>
-
-      <h3>1. リアル写真×アニメキャラ融合のやり方</h3>
-      <table class="guide-table">
-        <thead>
-          <tr>
-            <th>方法</th>
-            <th>手順・特徴</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr>
-            <td><b>🖼️ 2枚合成（ポーズ維持）</b></td>
-            <td>背景写真を添付 →「キャラを配置」→ <b>A. そのまま馴染ませ</b>。顔・絵柄・ポーズを保って、輪郭と光・影だけ弱く馴染ませます。</td>
-          </tr>
-          <tr>
-            <td><b>🖼️ 2枚合成（別ポーズ）</b></td>
-            <td>保存キャラを配置 → <b>B. 別ポーズで描き込み</b>。元背景の枠内を消去して強さ 1.00 で新しいポーズを描き込みます。</td>
-          </tr>
-          <tr>
-            <td><b>🖌️ 部分塗り（融合設定）</b></td>
-            <td>風景写真の立たせたい場所を人型に塗り、<b>「✨ リアル×アニメ融合設定」</b>（背景消去＋切り出し高精細＋強さ 1.00）を ON にして生成。</td>
-          </tr>
-          <tr>
-            <td><b>✨ ネイティブ対話編集</b></td>
-            <td><b>FLUX.1 Kontext / Qwen-Image-Edit</b> を選んだ場合はマスク塗り不要で自然に対話編集できます。</td>
-          </tr>
-        </tbody>
-      </table>
-
-      <h3>2. 手動保存・AI切り抜き・停止ボタン</h3>
-      <div class="guide-note">
-        ・<b>💾 選んだ画像だけ保存：</b> 生成しただけではファイルが増えません。各画像の下または右プレビューの「💾 保存」を押したものだけ <code>lcs_data\outputs</code> へ保存されます（同じトーク画面にある間は過去画像もいつでも保存できます）。<br>
-        ・<b>✨ AI高精度切り抜き：</b> コマンド操作は不要です。「キャラ図鑑」「2枚合成」「セットアップ」内のボタン 1 回で <code>lcs_data</code> フォルダ内に導入できます（安全な CPU 版を使用）。<br>
-        ・<b>■ 停止ボタン：</b> 応答・生成中は右下のボタンが赤い「■ 停止」に変わります。途中で止めると会話履歴は更新されず、指示文をワンクリックで入力欄に戻せます。
-      </div>
-
-      <div class="row" style="justify-content:flex-end;">
-        <button class="btn" id="guideOpenModelsBtn">モデルフォルダを開く</button>
-        <button class="btn" id="guideOpenLorasBtn">LoRAフォルダを開く</button>
-        <button class="btn" id="guideOpenCharsBtn">キャラフォルダを開く</button>
-        <button class="btn btn-primary" onclick="closeModal('guideModal')">閉じる</button>
-      </div>
-    </div>
-  </div>
-
-  <!-- セットアップモーダル -->
+  <!-- セットアップモーダル（エンジン・LLM・編集特化モデル・AI切り抜き） -->
   <div class="modal-bg" id="setupModal">
-    <div class="modal">
-      <h2>LCS 環境・セットアップ / LLM管理</h2>
+    <div class="modal wide">
+      <h2>LCS 環境・セットアップ / モデル管理</h2>
       <div id="setupStatusDetail" style="font-size:13px; color:var(--muted); line-height:1.6;"></div>
       <div class="row" style="flex-wrap:wrap;">
         <button class="btn btn-primary" id="installOllamaBtn">Ollamaを自動導入</button>
@@ -1237,25 +1153,38 @@
         <button class="btn" id="openLorasInSetupBtn">LoRAフォルダを開く</button>
         <button class="btn" id="restartEnginesBtn">エンジン再起動</button>
       </div>
+
       <hr style="border-color:var(--border);">
       <div style="display:flex; flex-direction:column; gap:6px;">
-        <strong style="font-size:12.5px;">AI 背景切り抜きエンジン（キャラ図鑑・2枚合成用）</strong>
+        <strong style="font-size:12.5px;">AI 背景切り抜きエンジン（イラスト用 / 実写用）</strong>
         <div class="cutout-bar" id="setupCutoutBar"></div>
       </div>
+
       <hr style="border-color:var(--border);">
-      <label>対話用LLMをダウンロード（ソフト内から取得）
+      <div style="display:flex; flex-direction:column; gap:8px;">
+        <div class="row" style="justify-content:space-between; flex-wrap:wrap;">
+          <strong style="font-size:12.5px;">✨ 空間融合向け・編集特化モデル（ワンクリック導入・両方切替可）</strong>
+          <button class="btn btn-danger" id="cancelPackBtn" style="display:none;">■ ダウンロード停止</button>
+        </div>
+        <div id="editPacksWrap" style="display:flex; flex-direction:column; gap:8px;"></div>
+        <div class="progress-wrap" id="packProgWrap" style="display:none;"><div class="progress-bar" id="packProgBar"></div></div>
+        <div class="meta" id="packMsg" style="margin:0;"></div>
+      </div>
+
+      <hr style="border-color:var(--border);">
+      <label>対話用LLMをダウンロード
         <div class="row">
           <select id="llmPreset" style="flex:1;">
-            <option value="huihui_ai/qwen3.5-abliterated:9b" selected>qwen3.5-abliterated:9b（規制解除・約6.6GB・画像認識＆通りやすい）</option>
-            <option value="huihui_ai/gemma-4-abliterated:12b">gemma-4-abliterated:12b（規制解除・約7.6GB・高表現）</option>
-            <option value="huihui_ai/gemma-4-abliterated:e4b">gemma-4-abliterated:e4b（規制解除・約9.6GB・高速）</option>
-            <option value="gemma4:e4b">gemma4:e4b（公式標準・軽量・画像認識あり）</option>
-            <option value="gemma4:12b">gemma4:12b（公式標準・12〜16GB向け）</option>
+            <option value="huihui_ai/qwen3.5-abliterated:9b" selected>qwen3.5-abliterated:9b（規制解除・約6.6GB・画像認識）</option>
+            <option value="huihui_ai/gemma-4-abliterated:12b">gemma-4-abliterated:12b（規制解除・約7.6GB）</option>
+            <option value="huihui_ai/gemma-4-abliterated:e4b">gemma-4-abliterated:e4b（規制解除・約9.6GB）</option>
+            <option value="gemma4:e4b">gemma4:e4b（公式標準）</option>
+            <option value="gemma4:12b">gemma4:12b（公式標準）</option>
           </select>
           <button class="btn btn-primary" id="pullLlmBtn">取得</button>
         </div>
       </label>
-      <label>または任意のモデル名を入力して取得
+      <label>任意のモデル名を入力して取得
         <div class="row">
           <input type="text" id="llmCustom" placeholder="例: huihui_ai/qwen3.5-abliterated:9b" style="flex:1;">
           <button class="btn" id="pullCustomBtn">取得</button>
@@ -1266,17 +1195,45 @@
 
       <hr style="border-color:var(--border);">
       <div style="display:flex; flex-direction:column; gap:6px;">
-        <div class="row" style="justify-content:space-between;">
-          <strong style="font-size:12.5px;">取得済み LLM 一覧（不要なモデルの削除）</strong>
-          <span class="meta" style="margin:0;">※削除ボタンは2回押しで実行</span>
-        </div>
-        <div class="llm-list" id="installedLlmList">
-          <div class="meta">読み込み中…</div>
-        </div>
+        <strong style="font-size:12.5px;">取得済み LLM 一覧（削除は2回押し）</strong>
+        <div class="llm-list" id="installedLlmList"></div>
       </div>
 
       <div class="row" style="justify-content:flex-end;">
         <button class="btn" onclick="closeModal('setupModal')">閉じる</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 📋 パッチノート & 🔄 自動アップデートモーダル -->
+  <div class="modal-bg" id="patchModal">
+    <div class="modal wide">
+      <div class="row" style="justify-content:space-between; flex-wrap:wrap;">
+        <h2>📋 パッチノート &amp; アップデート（現在 <span id="patchCurVer">v1.5.0</span>）</h2>
+        <div class="row">
+          <button class="btn btn-primary" id="checkUpdateBtn">🔄 最新版を確認</button>
+          <button class="btn" id="openReleasePageBtn" style="display:none;">GitHub Release</button>
+        </div>
+      </div>
+
+      <div class="pack-card" id="updateStatusCard">
+        <div class="row" style="justify-content:space-between; flex-wrap:wrap;">
+          <strong id="updateStatusTitle">アップデート状態を確認できます</strong>
+          <span class="meta" id="updateAssetInfo" style="margin:0;"></span>
+        </div>
+        <div class="meta" id="updateStatusMsg" style="margin:0;">「最新版を確認」を押すと GitHub Releases から更新を確認します（lcs_data は保持されます）。</div>
+        <div class="progress-wrap" id="updateProgWrap" style="display:none;"><div class="progress-bar" id="updateProgBar"></div></div>
+        <div class="cutout-err" id="updateErrBox" style="display:none;"></div>
+        <div class="row" style="flex-wrap:wrap;">
+          <button class="btn btn-ai" id="downloadUpdateBtn" style="display:none;">⬇ アップデートをダウンロード</button>
+          <button class="btn btn-save" id="applyUpdateBtn" style="display:none;">🚀 再起動してアップデート適用</button>
+        </div>
+      </div>
+
+      <div id="patchNotesList" style="display:flex; flex-direction:column; gap:10px;"></div>
+
+      <div class="row" style="justify-content:flex-end;">
+        <button class="btn btn-primary" id="closePatchModalBtn">閉じる</button>
       </div>
     </div>
   </div>
@@ -1287,7 +1244,7 @@
       <h2>詳細設定</h2>
       <div class="tabs">
         <button class="btn" onclick="switchTab('tab1')">基本・メモリ</button>
-        <button class="btn" onclick="switchTab('tab2')">表示・拡張</button>
+        <button class="btn" onclick="switchTab('tab2')">表示・更新</button>
         <button class="btn" onclick="switchTab('tab3')">接続（上級）</button>
       </div>
       <div class="tab-pane active" id="tab1">
@@ -1298,17 +1255,17 @@
             <option value="hybrid">混合・自動オフロード任せ</option>
           </select>
         </label>
-        <label>使用する対話用LLM（導入済みから選択）
+        <label>使用する対話用LLM
           <select id="cfgOllamaModelSelect">
-            <option value="">自動選択（規制解除版・軽量モデル優先）</option>
+            <option value="">自動選択</option>
           </select>
         </label>
         <label>デフォルトの思考モード
           <select id="cfgThinkLevel">
-            <option value="low">低（高速・思考OFF / 最大768トークン）</option>
-            <option value="medium">標準（思考ON / 最大2048トークン）</option>
-            <option value="high">高（じっくり・思考ON / 最大6144トークン）</option>
-            <option value="unlimited">無制限（思考ON / トークン上限なし）</option>
+            <option value="low">低（高速）</option>
+            <option value="medium">標準</option>
+            <option value="high">高（じっくり）</option>
+            <option value="unlimited">無制限</option>
           </select>
         </label>
       </div>
@@ -1317,13 +1274,15 @@
           <input type="checkbox" id="cfgShowEng">
           裏で作った英語プロンプトを最初から開いて表示する
         </label>
-        <div class="meta">どのフォルダに .safetensors を入れても「再読込」で自動判別＆仕分けされます。</div>
+        <label>自動アップデート用 GitHub リポジトリ（ユーザー名/リポジトリ名）
+          <input type="text" id="cfgGithubRepo" placeholder="Iris0708/LocalCanvasStudio">
+        </label>
       </div>
       <div class="tab-pane" id="tab3">
-        <label>Ollama の宛先（通常は変更不要・LCS専用）
+        <label>Ollama の宛先
           <input type="text" id="cfgOllamaUrl">
         </label>
-        <label>ComfyUI の宛先（通常は変更不要・LCS専用）
+        <label>ComfyUI の宛先
           <input type="text" id="cfgComfyUrl">
         </label>
       </div>
@@ -1336,82 +1295,43 @@
 
   <script>
     let currentW = 1024, currentH = 1024;
-    let ratioLocked = true;
-    let lockedRatio = 1.0;
-    let hiresFixEnabled = true;
+    let ratioLocked = true, lockedRatio = 1.0, hiresFixEnabled = true;
 
-    let drawMode = false;
-    let autoEditMode = true;
-    let realAnimeFusion = false;
-    let compositeMode = ""; // "", "blend", "repose"
-    let appConfig = {};
-    let appInitialized = false;
-    let isRefreshing = false;
-    let lastCkptJson = "";
-    let lastLoraJson = "";
-    let lastLlmUiKey = "";
-    let lastCharUiKey = "";
-    let latestModels = [];
-    let latestLoras = [];
-    let latestCharacters = [];
-    let latestOllamaModels = [];
-    let latestOllamaDetails = [];
-    let currentSelectedLlm = "";
+    let drawMode = false, autoEditMode = true, spatialFusionMode = false;
+    let compositeMode = ""; // "", "blend", "repose", "spatial", "spatial_placed", "repose_cutout"
+    let composeParams = null;
 
-    // AI背景切り抜きエンジン状態
-    let latestCutoutStatus = null;
-    let prevCutoutReady = null;
-    let prevCutoutBusy = false;
-    let cutoutPollTimer = null;
-    let isRecuttingChar = false;
-    let isRecuttingCompose = false;
+    let appConfig = {}, appInitialized = false, isRefreshing = false;
+    let lastCkptJson = "", lastLoraJson = "", lastLlmUiKey = "", lastCharUiKey = "";
+    let latestModels = [], latestLoras = [], latestCharacters = [];
+    let latestOllamaModels = [], latestOllamaDetails = [], currentSelectedLlm = "";
 
-    // 処理中・停止管理
-    let isBusy = false;
-    let cancelRequested = false;
-    let activeBubble = null;
+    let latestCutoutStatus = null, prevCutoutBusy = false, cutoutPollTimer = null;
+    let cutoutMode = "anime"; // "anime" | "photo"
+    let isRecuttingChar = false, isRecuttingCompose = false;
 
-    // トーク内の生成画像キャッシュ＆手動保存状態
-    const imageStore = [];
-    const imageSavedMap = {}; // idx -> saved filename
-    const imageSavingSet = new Set();
+    let latestEditPacks = [], packPollTimer = null, prevPackBusy = false;
+    let latestUpdateState = null, updatePollTimer = null;
+    let patchShownOnBoot = false;
+
+    let isBusy = false, cancelRequested = false, activeBubble = null;
+
+    const imageStore = [], imageSavedMap = {}, imageSavingSet = new Set(), textStore = [];
     let currentPreviewIdx = -1;
-    const textStore = [];
 
-    let attachedImageUrl = "";
-    let attachedImageName = "";
-    let attachedMaskUrl = "";
+    let attachedImageUrl = "", attachedImageName = "", attachedMaskUrl = "";
 
-    // 部分塗り（インペイント）状態
-    let paintTool = "brush";
-    let isDrawingMask = false;
-    let lastPt = null;
-    let maskUndoStack = [];
+    let paintTool = "brush", isDrawingMask = false, lastPt = null, maskUndoStack = [];
 
-    // マイキャラ編集ドラフト状態
-    let charDraftId = "";
-    let charDraftOrigUrl = "";
-    let charDraftCutUrl = "";
-    let charDraftSubjectBox = null;
-    let charCutDirty = false;
-    let isAnalyzingChar = false;
+    let charDraftId = "", charDraftOrigUrl = "", charDraftCutUrl = "", charDraftSubjectBox = null;
+    let charCutDirty = false, isAnalyzingChar = false;
 
-    // 2枚合成エディタ状態
-    let compBgUrl = "";
-    let compRawCharUrl = "";
-    let compCutCharUrl = "";
-    let compCharId = "";
-    let compMode = "blend"; // "blend" | "repose"
-    let compXRatio = 0.5;
-    let compYRatio = 0.58;
-    let compScaleRatio = 0.65;
-    let compFlipH = false;
-    let compShadow = true;
-    let compBgImg = null;
-    let compCharTrimmed = null;
-    let isDraggingComp = false;
-    let compDragOffX = 0;
-    let compDragOffY = 0;
+    let compBgUrl = "", compRawCharUrl = "", compCutCharUrl = "";
+    let compBlendMaskUrl = "", compReposeMaskUrl = "";
+    let compCharId = "", compTab = "spatial"; // "spatial" | "direct" | "repose"
+    let compXRatio = 0.5, compYRatio = 0.58, compScaleRatio = 0.65;
+    let compFlipH = false, compShadow = true, compColorMatch = true, compLightWrap = true;
+    let compBgImg = null, compCharTrimmed = null, isDraggingComp = false, compDragOffX = 0, compDragOffY = 0;
 
     const $ = (id) => document.getElementById(id);
     const openModal = (id) => $(id).classList.add("open");
@@ -1419,91 +1339,125 @@
     const esc = (s) => String(s || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
     const clampDim = (v) => Math.max(256, Math.min(4096, Math.round(Number(v) || 1024)));
 
-    // ===== 💾 生成画像の手動保存 UI =====
-    function syncSaveButtonsForIdx(idx) {
-      const savedName = imageSavedMap[idx] || "";
-      const isSaving = imageSavingSet.has(idx);
+    function gcd(a, b) {
+      a = Math.abs(Math.round(a)); b = Math.abs(Math.round(b));
+      while (b) { const t = b; b = a % b; a = t; }
+      return a || 1;
+    }
 
-      document.querySelectorAll(`[data-save-idx="${idx}"]`).forEach((btn) => {
-        if (isSaving) {
-          btn.disabled = true;
-          btn.className = "btn btn-save";
-          btn.textContent = "保存中…";
-        } else if (savedName) {
-          btn.disabled = true;
-          btn.className = "btn btn-save saved";
-          btn.textContent = "✓ 保存済み";
-          btn.title = `保存済み: ${savedName}`;
-        } else {
-          btn.disabled = false;
-          btn.className = "btn btn-save";
-          btn.textContent = "💾 保存";
-          btn.title = "この画像を保存先フォルダへ保存";
-        }
-      });
+    function getCurrentModelObj() {
+      const selName = $("ckptSelect").value;
+      return latestModels.find((x) => x.name === selName) || null;
+    }
+    function isCurrentModelEditSpecialized() {
+      const m = getCurrentModelObj();
+      return !!(m && m.is_edit_model);
+    }
 
-      if (currentPreviewIdx === idx) {
-        const pBtn = $("previewSaveBtn");
-        const pNote = $("previewSaveNote");
-        pBtn.style.display = "inline-block";
-        if (isSaving) {
-          pBtn.disabled = true;
-          pBtn.className = "btn btn-save";
-          pBtn.textContent = "保存中…";
-          pNote.textContent = "保存中…";
-        } else if (savedName) {
-          pBtn.disabled = true;
-          pBtn.className = "btn btn-save saved";
-          pBtn.textContent = "✓ 保存済み";
-          pBtn.title = `保存済み: ${savedName}`;
-          pNote.textContent = `✅ 保存済み: ${savedName}`;
+    // ===== 選択中キャラバー同期 =====
+    function syncActiveCharBar() {
+      const cid = $("charSelect").value || "";
+      const bar = $("activeCharBar");
+      if (!cid) {
+        bar.className = "active-char-bar";
+        syncSpatialTipBar();
+        return;
+      }
+      const ch = latestCharacters.find((x) => x.id === cid);
+      if (!ch) {
+        bar.className = "active-char-bar";
+        syncSpatialTipBar();
+        return;
+      }
+      bar.className = "active-char-bar show";
+      $("activeCharThumb").src = ch.thumb_data_url || "";
+      $("activeCharName").textContent = `👤 ${ch.name}`;
+      $("activeCharSummary").textContent = ch.summary_ja || ch.prompt_tags || "登録済みキャラクター";
+      syncSpatialTipBar();
+    }
+
+    function syncSpatialTipBar() {
+      const bar = $("spatialTipBar");
+      const actions = $("spatialTipActions");
+      actions.innerHTML = "";
+      if (!spatialFusionMode) {
+        bar.className = "spatial-tip-bar";
+        return;
+      }
+      bar.className = "spatial-tip-bar show";
+      const isEditSpec = isCurrentModelEditSpecialized();
+      const cid = $("charSelect").value || "";
+      const ch = cid ? latestCharacters.find((x) => x.id === cid) : null;
+
+      if (isEditSpec) {
+        $("spatialTipText").textContent = ch
+          ? `✨ 空間融合 ON（2枚参照）：背景写真に「${ch.name}」を影・寄りかかり・映り込みごと溶け込ませます。`
+          : "✨ 空間融合 ON（イチから生成）：風景写真へ影・寄りかかり・映り込み付きのアニメキャラを直接描き込みます。";
+      } else {
+        $("spatialTipText").textContent = "⚠️ 現在のモデルは編集特化ではありません。空間融合を使うと影や映り込みが綺麗になります。";
+        const kontextPack = latestEditPacks.find((p) => p.id === "kontext");
+        const qwenPack = latestEditPacks.find((p) => p.id === "qwen_edit");
+        const installedPack = [kontextPack, qwenPack].find((p) => p && p.installed);
+        if (installedPack) {
+          const swBtn = document.createElement("button");
+          swBtn.className = "btn btn-xs btn-fusion";
+          swBtn.textContent = `${installedPack.name} に切替`;
+          swBtn.onclick = () => switchToModelByFilename(installedPack.model_filename);
+          actions.appendChild(swBtn);
         } else {
-          pBtn.disabled = false;
-          pBtn.className = "btn btn-save";
-          pBtn.textContent = "💾 保存";
-          pBtn.title = "この画像を保存先フォルダへ保存";
-          pNote.textContent = "未保存（同じトーク画面にある間はいつでも保存できます）";
+          const dlBtn = document.createElement("button");
+          dlBtn.className = "btn btn-xs btn-ai";
+          dlBtn.textContent = "編集モデルを導入";
+          dlBtn.onclick = () => { refreshStatus(); openModal("setupModal"); };
+          actions.appendChild(dlBtn);
         }
       }
     }
 
-    async function saveImageFromStore(idx) {
-      const url = imageStore[idx];
-      if (!url || !window.pywebview || !window.pywebview.api) return;
-      if (imageSavedMap[idx] || imageSavingSet.has(idx)) return;
-
-      imageSavingSet.add(idx);
-      syncSaveButtonsForIdx(idx);
-
-      try {
-        const res = await window.pywebview.api.save_image(url, "");
-        if (res && res.ok) {
-          imageSavedMap[idx] = res.filename || "saved.png";
-        } else {
-          const err = (res && res.error) ? res.error : "保存に失敗しました";
-          $("previewSaveNote").textContent = `⚠️ ${err}`;
-        }
-      } catch (e) {
-        $("previewSaveNote").textContent = `⚠️ 保存エラー: ${e}`;
-      } finally {
-        imageSavingSet.delete(idx);
-        syncSaveButtonsForIdx(idx);
+    function switchToModelByFilename(filename) {
+      if (!filename) return;
+      const match = latestModels.find((m) => m.name === filename || m.name.endsWith(filename));
+      if (match) {
+        $("ckptSelect").value = match.name;
+        updateModelInfoBar();
+        syncSpatialTipBar();
       }
     }
 
-    // ===== ✨ AI背景切り抜き ワンクリック導入 UI =====
+    // ===== 切り抜きモード切替（イラスト用 / 実写用） =====
+    function syncCutoutModeButtons() {
+      const isPhoto = cutoutMode === "photo";
+      $("charModeAnimeBtn").className = isPhoto ? "btn" : "btn btn-active";
+      $("charModePhotoBtn").className = isPhoto ? "btn btn-active" : "btn";
+      $("compModeAnimeBtn").className = isPhoto ? "btn" : "btn btn-active";
+      $("compModePhotoBtn").className = isPhoto ? "btn btn-active" : "btn";
+      $("charModeHint").textContent = isPhoto
+        ? "実写の人物・車・動物・小物向け（初回実行時に実写用モデルを自動取得）"
+        : "アニメ・イラストのキャラ向け（初回の実写用は自動取得）";
+    }
+
+    async function setCutoutMode(mode) {
+      const next = mode === "photo" ? "photo" : "anime";
+      if (cutoutMode === next) return;
+      cutoutMode = next;
+      syncCutoutModeButtons();
+      if ($("charModal").classList.contains("open") && $("charEditorCard").classList.contains("show") && charDraftOrigUrl) {
+        await refreshCharCutoutPreview(false);
+      }
+      if ($("composeModal").classList.contains("open") && compRawCharUrl) {
+        await recutComposeChar(false);
+      }
+    }
+
+    // ===== AI背景切り抜き ワンクリック導入バー（残存バグ修正版） =====
     const CUTOUT_BAR_IDS = ["charCutoutBar", "composeCutoutBar", "setupCutoutBar"];
-
     function ensureCutoutBarDOM(containerId) {
       const el = $(containerId);
       if (!el || el.dataset.inited === "1") return el;
       el.dataset.inited = "1";
       el.innerHTML =
         `<div class="cutout-bar-head">` +
-          `<div class="cutout-bar-text">` +
-            `<strong class="cb-title"></strong>` +
-            `<span class="cb-msg"></span>` +
-          `</div>` +
+          `<div class="cutout-bar-text"><strong class="cb-title"></strong><span class="cb-msg"></span></div>` +
           `<div class="row" style="flex-wrap:wrap; gap:6px;">` +
             `<button class="btn btn-ai cb-install-btn" type="button">✨ AI切り抜きをワンクリック導入</button>` +
             `<button class="btn cb-setup-btn" type="button" style="display:none;">セットアップを開く</button>` +
@@ -1513,26 +1467,19 @@
         `<div class="cutout-err cb-err" style="display:none;"></div>`;
       el.querySelector(".cb-install-btn").onclick = triggerCutoutInstall;
       el.querySelector(".cb-setup-btn").onclick = () => {
-        closeModal("charModal");
-        closeModal("composeModal");
-        lastLlmUiKey = "";
-        refreshStatus();
-        openModal("setupModal");
+        closeModal("charModal"); closeModal("composeModal"); refreshStatus(); openModal("setupModal");
       };
       return el;
     }
 
     function applyCutoutStatusUI(st) {
       if (!st || typeof st !== "object") return;
-      const wasReady = prevCutoutReady;
       const wasBusy = prevCutoutBusy;
       const isReady = !!st.ready;
       const isBusyInst = !!st.busy;
-      const rembgReady = !!st.rembg_ready;
       const hasEnginePy = !!st.has_engine_python;
 
       latestCutoutStatus = st;
-      prevCutoutReady = isReady;
       prevCutoutBusy = isBusyInst;
 
       CUTOUT_BAR_IDS.forEach((cid) => {
@@ -1549,8 +1496,8 @@
         let barClass = "cutout-bar";
         if (isReady) {
           barClass += " ready";
-          titleEl.textContent = "✅ AI高精度切り抜き: 利用可能（アニメ用モデル準備済み）";
-          msgEl.textContent = "空や草原などの複雑な背景でも人物を自動で抜きやすくなっています（lcs_data 内にポータブル保存）。";
+          titleEl.textContent = "✅ AI高精度切り抜き: 利用可能（イラスト用・実写用対応）";
+          msgEl.textContent = "各モードのモデルは初回使用時に lcs_data 内へ自動取得されます（追加導入不要）。";
           instBtn.style.display = "none";
           setupBtn.style.display = "none";
           progWrap.style.display = "none";
@@ -1564,25 +1511,16 @@
           setupBtn.style.display = "none";
           progWrap.style.display = "block";
           progBar.style.width = `${Math.max(0, Math.min(100, Number(st.progress) || 0))}%`;
-        } else if (rembgReady && !isReady) {
-          barClass += " ready";
-          titleEl.textContent = "✅ AI切り抜き本体: 導入済み（モデルは初回実行時に自動取得）";
-          msgEl.textContent = st.message || "このまま切り抜きを実行できます。事前にモデルを入れておく場合は右のボタンを押してください。";
-          instBtn.style.display = "inline-block";
-          instBtn.disabled = false;
-          instBtn.textContent = "モデルを事前取得";
-          setupBtn.style.display = "none";
-          progWrap.style.display = "none";
         } else if (!hasEnginePy) {
           barClass += " warn";
           titleEl.textContent = "⚠️ ComfyUIの環境が見つかりません";
-          msgEl.textContent = "先に左上のランプから「ComfyUIを自動導入」を完了すると、ボタン 1 回で AI 切り抜きを追加できます（現在は簡易切り抜きモードで動作）。";
+          msgEl.textContent = "先にセットアップから「ComfyUIを自動導入」を完了してください。";
           instBtn.style.display = "none";
           setupBtn.style.display = (cid === "setupCutoutBar") ? "none" : "inline-block";
           progWrap.style.display = "none";
         } else {
-          titleEl.textContent = "✨ AI高精度切り抜き（おすすめ・未導入）";
-          msgEl.textContent = "ボタン 1 回で自動導入できます（コマンド操作不要・安全な CPU 版を lcs_data 内に保存）。未導入時は簡易切り抜きで動きます。";
+          titleEl.textContent = "✨ AI高精度切り抜き（未導入）";
+          msgEl.textContent = "ボタン1回で自動導入できます（安全なCPU版・lcs_data内に保存）。";
           instBtn.style.display = "inline-block";
           instBtn.disabled = false;
           instBtn.textContent = st.error ? "もう一度導入を試す" : "✨ AI切り抜きをワンクリック導入";
@@ -1591,821 +1529,402 @@
         }
 
         el.className = barClass;
-        if (st.error) {
-          errEl.style.display = "block";
-          errEl.textContent = st.error;
-        } else {
-          errEl.style.display = "none";
-          errEl.textContent = "";
-        }
+        if (st.error) { errEl.style.display = "block"; errEl.textContent = st.error; }
+        else { errEl.style.display = "none"; errEl.textContent = ""; }
       });
 
-      if (wasReady !== isReady) {
-        const charDet = $("charTolDetails");
-        const compDet = $("composeTolDetails");
-        const charQuick = $("charQuickRecutBtn");
-        const compQuick = $("composeQuickRecutBtn");
-        if (isReady || rembgReady) {
-          if (charDet) charDet.open = false;
-          if (compDet) compDet.open = false;
-          if (charQuick) charQuick.style.display = "inline-block";
-          if (compQuick) compQuick.style.display = "inline-block";
-        } else {
-          if (charDet) charDet.open = true;
-          if (compDet) compDet.open = true;
-          if (charQuick) charQuick.style.display = "none";
-          if (compQuick) compQuick.style.display = "none";
-        }
-      }
+      const showQuick = isReady;
+      $("charTolDetails").open = !showQuick;
+      $("composeTolDetails").open = !showQuick;
+      $("charQuickRecutBtn").style.display = showQuick ? "inline-block" : "none";
+      $("composeQuickRecutBtn").style.display = showQuick ? "inline-block" : "none";
 
-      const finishedInstall =
-        (wasBusy && !isBusyInst && (isReady || rembgReady)) ||
-        (wasReady === false && isReady);
-
-      if (finishedInstall) {
+      if (wasBusy && !isBusyInst && isReady) {
         autoRecutOpenPreviews();
       }
-
       if (isBusyInst && !cutoutPollTimer) {
-        startCutoutPolling();
+        cutoutPollTimer = setInterval(async () => {
+          if (!window.pywebview) return;
+          const r = await window.pywebview.api.get_cutout_status();
+          if (r && r.ok) applyCutoutStatusUI(r);
+        }, 1000);
       } else if (!isBusyInst && cutoutPollTimer) {
-        stopCutoutPolling();
-      }
-    }
-
-    function startCutoutPolling() {
-      if (cutoutPollTimer) return;
-      cutoutPollTimer = setInterval(async () => {
-        if (!window.pywebview || !window.pywebview.api) return;
-        try {
-          const st = await window.pywebview.api.get_cutout_status();
-          if (st && st.ok) {
-            applyCutoutStatusUI(st);
-          }
-        } catch (_) {}
-      }, 1000);
-    }
-
-    function stopCutoutPolling() {
-      if (cutoutPollTimer) {
-        clearInterval(cutoutPollTimer);
-        cutoutPollTimer = null;
+        clearInterval(cutoutPollTimer); cutoutPollTimer = null;
       }
     }
 
     async function triggerCutoutInstall() {
-      if (!window.pywebview || !window.pywebview.api) return;
-      try {
-        const res = await window.pywebview.api.start_cutout_install();
-        if (!res.ok) {
-          applyCutoutStatusUI({
-            ...(latestCutoutStatus || {}),
-            busy: false,
-            error: res.error || "導入を開始できませんでした。",
-          });
-          return;
-        }
-        startCutoutPolling();
-        const st = await window.pywebview.api.get_cutout_status();
-        if (st && st.ok) applyCutoutStatusUI(st);
-      } catch (e) {
-        applyCutoutStatusUI({
-          ...(latestCutoutStatus || {}),
-          busy: false,
-          error: `通信エラー: ${e}`,
-        });
+      if (!window.pywebview) return;
+      const res = await window.pywebview.api.start_cutout_install();
+      if (!res.ok) {
+        applyCutoutStatusUI({ ...(latestCutoutStatus || {}), busy: false, error: res.error });
+        return;
       }
+      const st = await window.pywebview.api.get_cutout_status();
+      if (st && st.ok) applyCutoutStatusUI(st);
     }
 
     async function autoRecutOpenPreviews() {
-      if ($("charModal").classList.contains("open") &&
-          $("charEditorCard").classList.contains("show") &&
-          charDraftOrigUrl) {
-        $("charEditorStatus").textContent = "✅ AI切り抜きが有効になったため、自動で切り抜き直しています…";
+      if ($("charModal").classList.contains("open") && $("charEditorCard").classList.contains("show") && charDraftOrigUrl) {
         await refreshCharCutoutPreview(true);
       }
       if ($("composeModal").classList.contains("open") && compRawCharUrl) {
-        $("composeStatus").textContent = "✅ AI切り抜きが有効になったため、自動で切り抜き直しています…";
         await recutComposeChar(true);
       }
     }
 
-    function gcd(a, b) {
-      a = Math.abs(Math.round(a));
-      b = Math.abs(Math.round(b));
-      while (b) { const t = b; b = a % b; a = t; }
-      return a || 1;
-    }
-
-    function updateSizeModalStatus() {
-      const w = parseInt($("sizeW").value, 10) || currentW;
-      const h = parseInt($("sizeH").value, 10) || currentH;
-      const g = gcd(w, h);
-      const rw = Math.round(w / g);
-      const rh = Math.round(h / g);
-      const ratioStr = (rw <= 32 && rh <= 32) ? `${rw}:${rh}` : `${(w / h).toFixed(2)}:1`;
-      $("ratioLiveText").textContent = `現在の比率: ${ratioStr}（${(w / h).toFixed(2)}）`;
-
-      const longSide = Math.max(w, h);
-      const hiresOn = $("hiresFixCheck").checked;
-      if (longSide > 2048) {
-        $("sizeQualityHint").textContent = hiresOn
-          ? "超高解像度（2段階生成 → 指定サイズ精密仕上げ）"
-          : "超高解像度（安全上限で生成 → 指定サイズ仕上げ）";
-      } else if (longSide > 1344) {
-        $("sizeQualityHint").textContent = hiresOn
-          ? "高解像度（2段階 Hires.fix で構図崩れ抑制）"
-          : "高解像度（1段階直接生成）";
-      } else {
-        $("sizeQualityHint").textContent = "標準サイズ（1段階生成）";
-      }
-    }
-
-    function syncRatioLockUI() {
-      const btn = $("lockRatioBtn");
-      if (ratioLocked) {
-        btn.className = "btn btn-active";
-        btn.textContent = "🔒 比率を固定中";
-      } else {
-        btn.className = "btn";
-        btn.textContent = "🔓 比率フリー（自由入力）";
-      }
-    }
-
-    function setSize(w, h, updateLockRatio = true) {
-      currentW = clampDim(w);
-      currentH = clampDim(h);
-      $("sizeW").value = currentW;
-      $("sizeH").value = currentH;
-      $("sizeLabel").textContent = `${currentW}×${currentH}`;
-      if (updateLockRatio && currentH > 0) {
-        lockedRatio = currentW / currentH;
-      }
-      updateSizeModalStatus();
-    }
-
-    function applyPresetSize(w, h) {
-      $("sizeW").value = clampDim(w);
-      $("sizeH").value = clampDim(h);
-      lockedRatio = clampDim(w) / clampDim(h);
-      ratioLocked = true;
-      syncRatioLockUI();
-      updateSizeModalStatus();
-    }
-
-    function applyAspectRatio(rw, rh) {
-      const curW = parseInt($("sizeW").value, 10) || currentW;
-      const curH = parseInt($("sizeH").value, 10) || currentH;
-      const longSide = Math.max(256, Math.min(4096, Math.max(curW, curH)));
-      let nw, nh;
-      if (rw >= rh) {
-        nw = longSide;
-        nh = clampDim(longSide * (rh / rw));
-      } else {
-        nh = longSide;
-        nw = clampDim(longSide * (rw / rh));
-      }
-      $("sizeW").value = nw;
-      $("sizeH").value = nh;
-      lockedRatio = rw / rh;
-      ratioLocked = true;
-      syncRatioLockUI();
-      updateSizeModalStatus();
-    }
-
-    function swapSize() {
-      const w = clampDim($("sizeW").value || currentW);
-      const h = clampDim($("sizeH").value || currentH);
-      $("sizeW").value = h;
-      $("sizeH").value = w;
-      lockedRatio = lockedRatio > 0 ? (1.0 / lockedRatio) : (h / w);
-      updateSizeModalStatus();
-    }
-
-    function getCurrentModelObj() {
-      const selName = $("ckptSelect").value;
-      return latestModels.find((x) => x.name === selName) || null;
-    }
-
-    function isCurrentModelEditSpecialized() {
-      const m = getCurrentModelObj();
-      return !!(m && m.is_edit_model);
-    }
-
-    function saveCopyText(str) {
-      return textStore.push(String(str || "")) - 1;
-    }
-
-    function restoreTextFromStore(idx) {
-      const text = textStore[idx] ?? "";
-      $("promptInput").value = text;
-      $("promptInput").focus();
-    }
-
-    async function copyFromStore(idx, btnEl) {
-      const text = textStore[idx] ?? "";
-      let ok = false;
-      try {
-        if (navigator.clipboard && navigator.clipboard.writeText) {
-          await navigator.clipboard.writeText(text);
-          ok = true;
-        }
-      } catch (_) {}
-      if (!ok) {
-        const ta = document.createElement("textarea");
-        ta.value = text;
-        ta.style.position = "fixed";
-        ta.style.opacity = "0";
-        document.body.appendChild(ta);
-        ta.focus();
-        ta.select();
-        try { ok = document.execCommand("copy"); } catch (_) {}
-        document.body.removeChild(ta);
-      }
-      if (btnEl) {
-        const orig = btnEl.dataset.origLabel || btnEl.textContent;
-        btnEl.dataset.origLabel = orig;
-        btnEl.textContent = ok ? "✓ コピー済み" : "コピー失敗";
-        setTimeout(() => { btnEl.textContent = orig; }, 1400);
-      }
-    }
-
-    function switchTab(id) {
-      document.querySelectorAll(".tab-pane").forEach((el) => el.classList.remove("active"));
-      $(id).classList.add("active");
-    }
-
-    function setBusyUI(busy) {
-      isBusy = !!busy;
-      const sendBtn = $("sendBtn");
-      if (isBusy) {
-        sendBtn.className = "btn btn-stop";
-        sendBtn.textContent = "■ 停止";
-        sendBtn.disabled = false;
-      } else {
-        sendBtn.className = "btn btn-primary";
-        sendBtn.disabled = false;
-        setDrawMode(drawMode);
-      }
-    }
-
-    async function requestCancel() {
-      if (!window.pywebview || !window.pywebview.api || cancelRequested) return;
-      cancelRequested = true;
-      const sendBtn = $("sendBtn");
-      sendBtn.disabled = true;
-      sendBtn.textContent = "停止中…";
-      if (activeBubble) {
-        const lm = activeBubble.querySelector(".llm-msg");
-        const im = activeBubble.querySelector(".img-msg");
-        if (lm) lm.textContent = "停止中…";
-        if (im) im.textContent = "停止中…";
-      }
-      try {
-        await window.pywebview.api.cancel_generation();
-      } catch (_) {}
-    }
-
-    function setDrawMode(on) {
-      drawMode = !!on;
-      const btn = $("drawToggleBtn");
-      const tools = $("drawOnlyTools");
-      const input = $("promptInput");
-      const sendBtn = $("sendBtn");
-      const isEditSpec = isCurrentModelEditSpecialized();
-
-      if (drawMode) {
-        btn.className = "draw-toggle active";
-        btn.textContent = "🎨 画像を作成 ON";
-        tools.className = "draw-only-tools";
-        input.className = "draw-mode";
-        if (attachedImageUrl) {
-          if (compositeMode === "blend") {
-            input.placeholder = "光や影の馴染ませ方（例：夕方の光に合わせて、自然な影を付けて）";
-            if (!isBusy) sendBtn.textContent = "🖼️ 馴染ませ";
-          } else if (compositeMode === "repose" || realAnimeFusion) {
-            input.placeholder = "塗った位置に描くアニメキャラのポーズ・表情・服装を指示";
-            if (!isBusy) sendBtn.textContent = "✨ 融合生成";
-          } else if (attachedMaskUrl) {
-            input.placeholder = "赤く塗った部分をどう変える？（例：黒髪ロングにして、白いブラウスに）";
-            if (!isBusy) sendBtn.textContent = "🖌️ 部分修正";
-          } else if (isEditSpec) {
-            input.placeholder = "どこをどう変える？塗らずに対話だけでOK（例：髪を黒髪ロング、服を清楚系に）";
-            if (!isBusy) sendBtn.textContent = "✨ 対話編集";
-          } else if (autoEditMode) {
-            input.placeholder = "変えたい要素を対話で指示（例：髪を黒髪ロング、服を清楚系白ブラウスに）";
-            if (!isBusy) sendBtn.textContent = "✨ AI自動修正";
-          } else {
-            input.placeholder = "添付画像全体の改変指示（例：アニメ調にして、背景を夜の街に）";
-            if (!isBusy) sendBtn.textContent = "✏️ 画像改変";
-          }
-        } else {
-          input.placeholder = "描きたい画像の指示（相談した内容なら「この案で描いて！」でもOK）";
-          if (!isBusy) sendBtn.textContent = "🎨 生成";
-        }
-      } else {
-        btn.className = "draw-toggle";
-        btn.textContent = "🎨 画像を作成";
-        tools.className = "draw-only-tools dim";
-        input.className = "";
-        input.placeholder = attachedImageUrl
-          ? "添付画像について相談できます（修正・合成したいときは「🎨 画像を作成」をON）"
-          : "構図や雰囲気の相談、雑談など何でもどうぞ（描くときは「🎨 画像を作成」をON）";
-        if (!isBusy) sendBtn.textContent = "送信";
-      }
-    }
-
-    function setAttachedImage(dataUrl, name, openInpaintAfter = false) {
-      attachedImageUrl = dataUrl || "";
-      attachedImageName = name || "添付画像";
-      attachedMaskUrl = "";
-      compositeMode = "";
-      realAnimeFusion = false;
-      $("eraseBgCheck").checked = false;
-      syncAttachUI();
-      if (attachedImageUrl && openInpaintAfter) {
-        setDrawMode(true);
-        openInpaintEditor();
-      }
-    }
-
-    function clearAttachment() {
-      attachedImageUrl = "";
-      attachedImageName = "";
-      attachedMaskUrl = "";
-      compositeMode = "";
-      realAnimeFusion = false;
-      $("eraseBgCheck").checked = false;
-      syncAttachUI();
-    }
-
-    function syncAttachUI() {
-      const bar = $("attachBar");
-      if (!attachedImageUrl) {
-        bar.className = "attach-bar";
-        setDrawMode(drawMode);
-        return;
-      }
-      const isEditSpec = isCurrentModelEditSpecialized();
-      bar.className = "attach-bar show";
-      $("attachThumb").src = attachedImageUrl;
-      $("attachName").textContent = attachedImageName;
-      $("maskBadge").style.display = (attachedMaskUrl && !compositeMode) ? "inline-block" : "none";
-      $("compBadge").style.display = compositeMode ? "inline-block" : "none";
-      $("compBadge").textContent = compositeMode === "blend" ? "🖼️ 2枚合成（馴染ませ）" : "🖼️ 2枚合成（別ポーズ）";
-      $("fusionBadge").style.display = (realAnimeFusion && compositeMode !== "blend") ? "inline-block" : "none";
-      $("clearMaskBtn").style.display = attachedMaskUrl ? "inline-block" : "none";
-      $("nativeEditBadge").style.display = (isEditSpec && !attachedMaskUrl && !compositeMode) ? "inline-block" : "none";
-
-      const autoBtn = $("autoEditToggleBtn");
-      if (isEditSpec || attachedMaskUrl || compositeMode || realAnimeFusion) {
-        autoBtn.style.display = "none";
-      } else {
-        autoBtn.style.display = "inline-block";
-        autoBtn.className = autoEditMode ? "btn btn-ai" : "btn btn-ai off";
-        autoBtn.textContent = autoEditMode ? "✨ AI自動範囲認識 ON" : "AI自動範囲認識 OFF";
-      }
-
-      const fusionBtn = $("fusionToggleBtn");
-      if (compositeMode === "blend" || isEditSpec) {
-        fusionBtn.style.display = "none";
-      } else {
-        fusionBtn.style.display = "inline-block";
-        fusionBtn.className = realAnimeFusion ? "btn btn-fusion" : "btn btn-fusion off";
-        fusionBtn.textContent = realAnimeFusion ? "✨ リアル×アニメ融合 ON" : "✨ リアル×アニメ融合";
-      }
-
-      $("inpaintOptsWrap").style.display = (attachedMaskUrl && compositeMode !== "blend") ? "inline-flex" : "none";
-      $("denoiseWrap").style.opacity = (isEditSpec && !attachedMaskUrl && !compositeMode) ? "0.45" : "1";
-
-      if (compositeMode === "blend") {
-        $("attachHint").textContent = "配置済みキャラの顔・ポーズを保って、光と影だけ馴染ませます（推奨強さ: 0.25〜0.35）";
-      } else if (compositeMode === "repose") {
-        const hasChar = !!$("charSelect").value;
-        $("attachHint").textContent = hasChar
-          ? "元背景＋選択キャラの特徴タグを使い、配置枠に別ポーズで描き込みます（切り抜き跡なし・強さ: 1.00）"
-          : "元背景の配置枠を消去して別ポーズで描き込みます（見た目を反映するにはキャラ選択または文章で特徴指定）";
-      } else if (realAnimeFusion) {
-        $("attachHint").textContent = "融合モードON：塗った場所の背景線を消して、アニメキャラを優先して描き込みます";
-      } else if (attachedMaskUrl) {
-        $("attachHint").textContent = "赤く塗った範囲を優先して描き直します（背景にキャラを足すときは融合ON推奨）";
-      } else if (isEditSpec) {
-        $("attachHint").textContent = "編集特化モデル選択中：塗らずに対話だけで髪・服・背景を書き換えられます";
-      } else if (autoEditMode) {
-        $("attachHint").textContent = "対話おまかせON：塗らずに送信するとAIが変更部位と強さを自動設定します";
-      } else {
-        $("attachHint").textContent = "全体改変(img2img)：下のスライダーの強さで画像全体を書き換えます";
-      }
-      $("denoiseVal").textContent = parseFloat($("denoiseSlider").value).toFixed(2);
-      setDrawMode(drawMode);
-    }
-
-    function startEditFromStore(idx, withInpaint) {
-      const url = imageStore[idx];
-      if (!url) return;
-      setDrawMode(true);
-      $("denoiseSlider").value = withInpaint ? "0.80" : "0.65";
-      setAttachedImage(url, `生成画像 #${idx + 1}`, withInpaint);
-      $("promptInput").focus();
-    }
-
-    function showPreviewByIndex(idx) {
-      const url = imageStore[idx];
-      if (!url) return;
-      currentPreviewIdx = idx;
-      $("previewTitle").textContent = `プレビュー (#${idx + 1})`;
-      $("previewBox").innerHTML = `<img src="${url}">`;
-      syncSaveButtonsForIdx(idx);
-    }
-
-    // ===== 👤 マイキャラ図鑑 =====
-    async function refreshCharacters() {
-      if (!window.pywebview || !window.pywebview.api) return;
-      try {
-        const res = await window.pywebview.api.get_characters();
-        if (!res.ok) return;
-        if (res.cutout) applyCutoutStatusUI(res.cutout);
-
-        latestCharacters = res.characters || [];
-        $("charCount").textContent = latestCharacters.length;
-
-        const key = JSON.stringify(latestCharacters.map((c) => [c.id, c.name, c.summary_ja, c.prompt_tags, c.created_at]));
-        if (key === lastCharUiKey) return;
-        lastCharUiKey = key;
-
-        const prevChar = $("charSelect").value;
-        const cSel = $("charSelect");
-        cSel.innerHTML = `<option value="">キャラ: なし</option>`;
-        latestCharacters.forEach((c) => {
-          const opt = document.createElement("option");
-          opt.value = c.id;
-          opt.textContent = `👤 ${c.name}`;
-          cSel.appendChild(opt);
-        });
-        if (prevChar && latestCharacters.some((c) => c.id === prevChar)) cSel.value = prevChar;
-
-        const prevCompChar = $("composeCharSelect").value;
-        const compSel = $("composeCharSelect");
-        compSel.innerHTML = `<option value="">保存済みキャラを選択…</option>`;
-        latestCharacters.forEach((c) => {
-          const opt = document.createElement("option");
-          opt.value = c.id;
-          opt.textContent = c.name;
-          compSel.appendChild(opt);
-        });
-        if (prevCompChar && latestCharacters.some((c) => c.id === prevCompChar)) compSel.value = prevCompChar;
-
-        renderCharGrid();
-      } catch (_) {}
-    }
-
-    function renderCharGrid() {
-      const wrap = $("charListWrap");
+    // ===== 編集特化モデルパック描画 =====
+    function renderEditPacksUI(packStatus) {
+      if (!packStatus) return;
+      latestEditPacks = packStatus.packs || [];
+      const dl = packStatus.download || {};
+      const wrap = $("editPacksWrap");
       wrap.innerHTML = "";
-      if (!latestCharacters.length) {
-        wrap.innerHTML = `<div class="meta">まだ保存済みキャラクターがありません。「＋ 手元画像から登録」または生成画像・添付画像の「👤 キャラ保存」から登録できます。</div>`;
+
+      latestEditPacks.forEach((p) => {
+        const card = document.createElement("div");
+        card.className = "pack-card";
+        const statusBadge = p.installed
+          ? `<span class="badge-ok">導入済み (${p.installed_files}/${p.total_files})</span>`
+          : `<span class="badge-ai">${esc(p.badge)}</span>`;
+        const btn = document.createElement("button");
+        if (p.installed) {
+          btn.className = "btn btn-fusion";
+          btn.textContent = "このモデルに切替";
+          btn.onclick = () => { switchToModelByFilename(p.model_filename); closeModal("setupModal"); };
+        } else {
+          btn.className = "btn btn-primary";
+          btn.disabled = !!dl.busy;
+          btn.textContent = (dl.busy && dl.pack_id === p.id) ? "取得中…" : "ワンクリック導入";
+          btn.onclick = () => startPackInstall(p.id);
+        }
+        card.innerHTML =
+          `<div class="pack-card-head"><div><b>${esc(p.name)}</b> ${statusBadge}</div></div>` +
+          `<div class="meta" style="margin:0;">${esc(p.description)}</div>`;
+        card.querySelector(".pack-card-head").appendChild(btn);
+        wrap.appendChild(card);
+      });
+
+      const isBusy = !!dl.busy;
+      $("cancelPackBtn").style.display = isBusy ? "inline-block" : "none";
+      $("packProgWrap").style.display = (isBusy || dl.progress > 0) ? "block" : "none";
+      $("packProgBar").style.width = `${Math.max(0, Math.min(100, Number(dl.progress) || 0))}%`;
+      $("packMsg").textContent = dl.error ? `⚠️ ${dl.error}` : (dl.message || "");
+
+      if (prevPackBusy && !isBusy && dl.done) {
+        lastCkptJson = "";
+        setTimeout(() => { refreshStatus(); }, 1800);
+      }
+      prevPackBusy = isBusy;
+
+      if (isBusy && !packPollTimer) {
+        packPollTimer = setInterval(async () => {
+          if (!window.pywebview) return;
+          const r = await window.pywebview.api.get_edit_packs();
+          if (r && r.ok) renderEditPacksUI(r);
+        }, 1200);
+      } else if (!isBusy && packPollTimer) {
+        clearInterval(packPollTimer); packPollTimer = null;
+      }
+      syncSpatialTipBar();
+    }
+
+    async function startPackInstall(packId) {
+      if (!window.pywebview) return;
+      const res = await window.pywebview.api.start_edit_pack_install(packId);
+      if (!res.ok) {
+        $("packMsg").textContent = `⚠️ ${res.error}`;
         return;
       }
+      const r = await window.pywebview.api.get_edit_packs();
+      if (r && r.ok) renderEditPacksUI(r);
+    }
 
-      latestCharacters.forEach((c) => {
+    // ===== パッチノート & 自動アップデート UI =====
+    function renderPatchNotesList(notes) {
+      const wrap = $("patchNotesList");
+      wrap.innerHTML = "";
+      (notes || []).forEach((n) => {
         const card = document.createElement("div");
-        card.className = "char-card";
-
-        const head = document.createElement("div");
-        head.className = "char-card-head";
-        const img = document.createElement("img");
-        img.src = c.thumb_data_url || "";
-        img.alt = c.name;
-        const meta = document.createElement("div");
-        meta.className = "char-card-meta";
-        meta.innerHTML =
-          `<div class="char-card-name">${esc(c.name)}</div>` +
-          `<div class="char-card-sum">${esc(c.summary_ja || "メモなし")}</div>`;
-        head.appendChild(img);
-        head.appendChild(meta);
-
-        const tags = document.createElement("div");
-        tags.className = "char-card-tags";
-        tags.textContent = c.prompt_tags || "(特徴タグ未設定)";
-
-        const actions = document.createElement("div");
-        actions.className = "char-card-actions";
-
-        const useBtn = document.createElement("button");
-        useBtn.className = "btn btn-xs btn-primary";
-        useBtn.textContent = "選択して使う";
-        useBtn.onclick = () => {
-          $("charSelect").value = c.id;
-          syncAttachUI();
-          closeModal("charModal");
-        };
-
-        const compBtn = document.createElement("button");
-        compBtn.className = "btn btn-xs btn-fusion";
-        compBtn.textContent = "🖼️ 合成へ";
-        compBtn.onclick = () => {
-          closeModal("charModal");
-          openComposeModal(c.id);
-        };
-
-        const editBtn = document.createElement("button");
-        editBtn.className = "btn btn-xs";
-        editBtn.textContent = "編集";
-        editBtn.onclick = () => openEditCharacter(c.id);
-
-        const delBtn = document.createElement("button");
-        delBtn.className = "btn btn-xs btn-danger";
-        delBtn.textContent = "削除";
-        let timer = null;
-        delBtn.onclick = async () => {
-          if (delBtn.dataset.armed !== "1") {
-            delBtn.dataset.armed = "1";
-            delBtn.className = "btn btn-xs btn-danger armed";
-            delBtn.textContent = "確認";
-            timer = setTimeout(() => {
-              delBtn.dataset.armed = "0";
-              delBtn.className = "btn btn-xs btn-danger";
-              delBtn.textContent = "削除";
-            }, 4000);
-            return;
-          }
-          clearTimeout(timer);
-          delBtn.disabled = true;
-          const r = await window.pywebview.api.remove_character(c.id);
-          if (r.ok) {
-            if ($("charSelect").value === c.id) $("charSelect").value = "";
-            lastCharUiKey = "";
-            await refreshCharacters();
-          } else {
-            delBtn.disabled = false;
-            $("charEditorStatus").textContent = `削除エラー: ${r.error}`;
-          }
-        };
-
-        actions.appendChild(useBtn);
-        actions.appendChild(compBtn);
-        actions.appendChild(editBtn);
-        actions.appendChild(delBtn);
-
-        card.appendChild(head);
-        card.appendChild(tags);
-        card.appendChild(actions);
+        card.className = "patch-card";
+        const itemsHtml = (n.items && n.items.length)
+          ? `<ul>${n.items.map((it) => `<li>${esc(it)}</li>`).join("")}</ul>`
+          : "";
+        const ghHtml = n.github_body ? `<div class="patch-raw">${esc(n.github_body)}</div>` : "";
+        card.innerHTML =
+          `<div class="row" style="justify-content:space-between; flex-wrap:wrap;">` +
+            `<strong>v${esc(n.version)} — ${esc(n.title || "")}</strong>` +
+            `<span class="meta" style="margin:0;">${esc(n.date || "")}</span>` +
+          `</div>${itemsHtml}${ghHtml}`;
         wrap.appendChild(card);
       });
     }
 
-    async function openCharEditorWithImage(dataUrl, suggestedName = "") {
-      charDraftId = "";
-      charDraftOrigUrl = dataUrl;
-      charDraftCutUrl = "";
-      charDraftSubjectBox = null;
-      charCutDirty = true;
+    function applyUpdateStateUI(st) {
+      if (!st) return;
+      latestUpdateState = st;
+      $("patchCurVer").textContent = `v${st.current_version || "1.5.0"}`;
+      $("versionBadge").textContent = st.has_update ? `v${st.current_version} ↑` : `v${st.current_version}`;
+      $("versionBadge").className = st.has_update ? "badge btn-warn" : "badge";
 
-      $("charEditorTitle").textContent = "新規キャラクター登録";
-      $("charOrigPreview").src = dataUrl;
-      $("charCutPreview").src = "";
-      $("charNameInput").value = suggestedName || "";
-      $("charSummaryInput").value = "";
-      $("charTagsInput").value = "";
-      $("charTolSlider").value = "38";
-      $("charTolVal").textContent = "38";
-      $("charEditorStatus").textContent = "切り抜きプレビュー作成中…「✨ AIで特徴を抽出＆切り抜き」で自動解析できます。";
-      $("charEditorCard").className = "char-editor show";
-      openModal("charModal");
-      await refreshCharacters();
-      await refreshCharCutoutPreview();
+      const titleEl = $("updateStatusTitle");
+      const msgEl = $("updateStatusMsg");
+      const infoEl = $("updateAssetInfo");
+      const errEl = $("updateErrBox");
+      const dlBtn = $("downloadUpdateBtn");
+      const applyBtn = $("applyUpdateBtn");
+      const relBtn = $("openReleasePageBtn");
+      const progWrap = $("updateProgWrap");
+      const progBar = $("updateProgBar");
+
+      titleEl.textContent = st.has_update
+        ? `🎉 新しいバージョン v${st.latest_version} が公開されています`
+        : (st.message || "アップデート状態");
+      msgEl.textContent = st.message || "";
+      infoEl.textContent = st.asset_name ? `${st.asset_name} (${st.asset_size_mb} MB)` : "";
+
+      if (st.html_url) {
+        relBtn.style.display = "inline-block";
+        relBtn.onclick = () => window.pywebview && window.pywebview.api.open_url(st.html_url);
+      }
+      if (st.error) { errEl.style.display = "block"; errEl.textContent = st.error; }
+      else { errEl.style.display = "none"; errEl.textContent = ""; }
+
+      progWrap.style.display = (st.busy || st.progress > 0) ? "block" : "none";
+      progBar.style.width = `${Math.max(0, Math.min(100, Number(st.progress) || 0))}%`;
+
+      dlBtn.style.display = (st.has_update && !st.ready_to_apply) ? "inline-block" : "none";
+      dlBtn.disabled = !!st.busy;
+      dlBtn.textContent = st.busy ? "ダウンロード中…" : "⬇ アップデートをダウンロード";
+
+      applyBtn.style.display = st.ready_to_apply ? "inline-block" : "none";
+      applyBtn.disabled = !st.can_self_update;
+      applyBtn.title = st.can_self_update ? "lcs_data を保持したまま再起動して適用" : "ビルド済み LCS.exe でのみ自動適用できます";
+
+      if (st.busy && !updatePollTimer) {
+        updatePollTimer = setInterval(async () => {
+          if (!window.pywebview) return;
+          const r = await window.pywebview.api.get_app_info();
+          if (r && r.ok && r.update) applyUpdateStateUI(r.update);
+        }, 1000);
+      } else if (!st.busy && updatePollTimer) {
+        clearInterval(updatePollTimer); updatePollTimer = null;
+      }
     }
 
-    function saveCharFromStore(idx) {
+    // ===== 💾 生成画像の手動保存 UI =====
+    function syncSaveButtonsForIdx(idx) {
+      const savedName = imageSavedMap[idx] || "";
+      const isSaving = imageSavingSet.has(idx);
+      document.querySelectorAll(`[data-save-idx="${idx}"]`).forEach((btn) => {
+        if (isSaving) { btn.disabled = true; btn.className = "btn btn-save"; btn.textContent = "保存中…"; }
+        else if (savedName) { btn.disabled = true; btn.className = "btn btn-save saved"; btn.textContent = "✓ 保存済み"; btn.title = `保存済み: ${savedName}`; }
+        else { btn.disabled = false; btn.className = "btn btn-save"; btn.textContent = "💾 保存"; }
+      });
+      if (currentPreviewIdx === idx) {
+        const pBtn = $("previewSaveBtn"), pNote = $("previewSaveNote");
+        pBtn.style.display = "inline-block";
+        if (isSaving) { pBtn.disabled = true; pBtn.className = "btn btn-save"; pBtn.textContent = "保存中…"; pNote.textContent = "保存中…"; }
+        else if (savedName) { pBtn.disabled = true; pBtn.className = "btn btn-save saved"; pBtn.textContent = "✓ 保存済み"; pNote.textContent = `✅ 保存済み: ${savedName}`; }
+        else { pBtn.disabled = false; pBtn.className = "btn btn-save"; pBtn.textContent = "💾 保存"; pNote.textContent = "未保存（同じトーク画面にある間はいつでも保存できます）"; }
+      }
+    }
+
+    async function saveImageFromStore(idx) {
       const url = imageStore[idx];
-      if (!url) return;
-      openCharEditorWithImage(url, `マイキャラ${latestCharacters.length + 1}`);
-    }
-
-    async function openEditCharacter(charId) {
-      if (!window.pywebview) return;
-      const res = await window.pywebview.api.get_character_detail(charId);
-      if (!res.ok) {
-        $("charEditorStatus").textContent = `読込エラー: ${res.error}`;
-        return;
-      }
-      const c = res.character;
-      charDraftId = c.id;
-      charDraftOrigUrl = c.image_data_url || "";
-      charDraftCutUrl = c.cutout_data_url || "";
-      charDraftSubjectBox = null;
-      charCutDirty = false;
-
-      $("charEditorTitle").textContent = `キャラクター編集：${c.name}`;
-      $("charOrigPreview").src = charDraftOrigUrl;
-      $("charCutPreview").src = charDraftCutUrl;
-      $("charNameInput").value = c.name || "";
-      $("charSummaryInput").value = c.summary_ja || "";
-      $("charTagsInput").value = c.prompt_tags || "";
-      $("charTolSlider").value = "38";
-      $("charTolVal").textContent = "38";
-      $("charEditorStatus").textContent = "テキスト修正や切り抜きのやり直しができます。";
-      $("charEditorCard").className = "char-editor show";
-    }
-
-    async function refreshCharCutoutPreview(fromAuto = false) {
-      if (!charDraftOrigUrl || !window.pywebview || isRecuttingChar) return;
-      isRecuttingChar = true;
-      const quickBtn = $("charQuickRecutBtn");
-      const recutBtn = $("charRecutBtn");
-      if (quickBtn) quickBtn.disabled = true;
-      if (recutBtn) recutBtn.disabled = true;
-
-      const tol = parseInt($("charTolSlider").value || "38", 10);
-      const aiOn = !!(latestCutoutStatus && (latestCutoutStatus.ready || latestCutoutStatus.rembg_ready));
-      $("charEditorStatus").textContent = fromAuto
-        ? "✨ AI高精度切り抜きで自動的に切り抜き直しています…"
-        : (aiOn ? "✨ AI高精度切り抜きを計算中…（数秒お待ちください）" : "透過切り抜きを計算中…");
+      if (!url || !window.pywebview || imageSavedMap[idx] || imageSavingSet.has(idx)) return;
+      imageSavingSet.add(idx); syncSaveButtonsForIdx(idx);
       try {
-        const res = await window.pywebview.api.preview_character_cutout(charDraftOrigUrl, tol, charDraftSubjectBox);
-        if (res.cutout) applyCutoutStatusUI(res.cutout);
-        if (res.ok) {
-          charDraftCutUrl = res.cutout_data_url;
-          $("charCutPreview").src = charDraftCutUrl;
-          charCutDirty = true;
-          $("charEditorStatus").textContent = fromAuto
-            ? "✅ AI高精度切り抜きで自動更新しました！問題なければ「このキャラを保存」を押してください。"
-            : "透過プレビューを更新しました。問題なければ保存できます。";
-        } else {
-          $("charEditorStatus").textContent = `切り抜きエラー: ${res.error}`;
-        }
+        const res = await window.pywebview.api.save_image(url, "");
+        if (res && res.ok) imageSavedMap[idx] = res.filename || "saved.png";
+        else $("previewSaveNote").textContent = `⚠️ ${(res && res.error) || "保存に失敗しました"}`;
       } catch (e) {
-        $("charEditorStatus").textContent = `切り抜きエラー: ${e}`;
+        $("previewSaveNote").textContent = `⚠️ 保存エラー: ${e}`;
       } finally {
-        isRecuttingChar = false;
-        if (quickBtn) quickBtn.disabled = false;
-        if (recutBtn) recutBtn.disabled = false;
+        imageSavingSet.delete(idx); syncSaveButtonsForIdx(idx);
       }
     }
 
-    async function runAnalyzeCharacter() {
-      if (!charDraftOrigUrl || !window.pywebview || isAnalyzingChar) return;
-      isAnalyzingChar = true;
-      $("charAnalyzeBtn").disabled = true;
-      $("charStopAnalyzeBtn").style.display = "inline-block";
-      $("charEditorStatus").textContent = "✨ Vision LLM でキャラの特徴タグと切り抜きを解析中…";
-      const tol = parseInt($("charTolSlider").value || "38", 10);
-      const hint = $("charNameInput").value.trim();
-
-      try {
-        const res = await window.pywebview.api.analyze_character(charDraftOrigUrl, hint, tol);
-        if (res.cutout) applyCutoutStatusUI(res.cutout);
-        if (res.cancelled) {
-          $("charEditorStatus").textContent = "⏹ 特徴抽出を停止しました。";
-        } else if (!res.ok) {
-          $("charEditorStatus").textContent = `⚠️ 解析エラー: ${res.error}`;
-        } else {
-          if (!$("charNameInput").value.trim() && res.name) $("charNameInput").value = res.name;
-          if (res.prompt_tags) $("charTagsInput").value = res.prompt_tags;
-          if (res.summary_ja) $("charSummaryInput").value = res.summary_ja;
-          charDraftSubjectBox = res.subject_box || null;
-          if (res.cutout_data_url) {
-            charDraftCutUrl = res.cutout_data_url;
-            $("charCutPreview").src = charDraftCutUrl;
-            charCutDirty = true;
+    // ===== モード同期 =====
+    function setDrawMode(on) {
+      drawMode = !!on;
+      const btn = $("drawToggleBtn"), tools = $("drawOnlyTools"), input = $("promptInput"), sendBtn = $("sendBtn");
+      const isEditSpec = isCurrentModelEditSpecialized();
+      if (drawMode) {
+        btn.className = "draw-toggle active"; btn.textContent = "🎨 画像を作成 ON";
+        tools.className = "draw-only-tools"; input.className = "draw-mode";
+        if (spatialFusionMode) {
+          input.placeholder = "空間融合の指示（例：デッキの手すりに寄りかからせて、日差しに合った影と映り込みを付けて）";
+          if (!isBusy) sendBtn.textContent = "✨ 空間融合";
+        } else if (attachedImageUrl) {
+          if (compositeMode === "blend") {
+            input.placeholder = "光や影の馴染ませ方（例：夕方の光に合わせて自然に）";
+            if (!isBusy) sendBtn.textContent = "🖼️ 馴染ませ";
+          } else if (compositeMode === "repose_cutout") {
+            input.placeholder = "別ポーズの指示（例：振り返って微笑むポーズ、ピースサイン）";
+            if (!isBusy) sendBtn.textContent = "🔄 2ステップ合成";
+          } else if (attachedMaskUrl) {
+            input.placeholder = "赤く塗った部分をどう変える？";
+            if (!isBusy) sendBtn.textContent = "🖌️ 部分修正";
+          } else if (isEditSpec) {
+            input.placeholder = "どこをどう変える？塗らずに対話だけでOK";
+            if (!isBusy) sendBtn.textContent = "✨ 対話編集";
+          } else if (autoEditMode) {
+            input.placeholder = "変えたい要素を対話で指示";
+            if (!isBusy) sendBtn.textContent = "✨ AI自動修正";
+          } else {
+            input.placeholder = "添付画像全体の改変指示";
+            if (!isBusy) sendBtn.textContent = "✏️ 画像改変";
           }
-          $("charEditorStatus").textContent = "✅ 特徴抽出＆切り抜きが完了しました！内容を確認して保存してください。";
+        } else {
+          input.placeholder = "描きたい画像の指示（選択キャラがいる場合は特徴が反映されます）";
+          if (!isBusy) sendBtn.textContent = "🎨 生成";
         }
-      } catch (e) {
-        $("charEditorStatus").textContent = `⚠️ 通信エラー: ${e}`;
-      } finally {
-        isAnalyzingChar = false;
-        $("charAnalyzeBtn").disabled = false;
-        $("charStopAnalyzeBtn").style.display = "none";
+      } else {
+        btn.className = "draw-toggle"; btn.textContent = "🎨 画像を作成";
+        tools.className = "draw-only-tools dim"; input.className = "";
+        input.placeholder = "構図や雰囲気の相談、選択キャラへの質問など何でもどうぞ（描くときは「🎨 画像を作成」をON）";
+        if (!isBusy) sendBtn.textContent = "送信";
       }
     }
 
-    // ===== 🖼️ 2枚合成（キャラ切り抜き配置）エディタ =====
+    function setSpatialFusionMode(on) {
+      spatialFusionMode = !!on;
+      const btn = $("spatialToggleBtn");
+      btn.className = spatialFusionMode ? "btn btn-fusion" : "btn btn-fusion off";
+      btn.textContent = spatialFusionMode ? "✨ 空間融合 ON" : "✨ 空間融合";
+      if (spatialFusionMode) {
+        setDrawMode(true);
+        compositeMode = attachedImageUrl && compTab === "spatial" && compCutCharUrl ? "spatial_placed" : "spatial";
+      } else if (compositeMode === "spatial" || compositeMode === "spatial_placed") {
+        compositeMode = "";
+      }
+      syncSpatialTipBar();
+      syncAttachUI();
+    }
+
+    function setAttachedImage(dataUrl, name, openInpaintAfter = false) {
+      attachedImageUrl = dataUrl || ""; attachedImageName = name || "添付画像";
+      attachedMaskUrl = ""; compositeMode = spatialFusionMode ? "spatial" : ""; composeParams = null;
+      $("eraseBgCheck").checked = false; syncAttachUI();
+      if (attachedImageUrl && openInpaintAfter) { setDrawMode(true); openInpaintEditor(); }
+    }
+
+    function clearAttachment() {
+      attachedImageUrl = ""; attachedImageName = ""; attachedMaskUrl = "";
+      compositeMode = spatialFusionMode ? "spatial" : ""; composeParams = null;
+      $("eraseBgCheck").checked = false; syncAttachUI();
+    }
+
+    function syncAttachUI() {
+      const bar = $("attachBar");
+      if (!attachedImageUrl) { bar.className = "attach-bar"; setDrawMode(drawMode); return; }
+      const isEditSpec = isCurrentModelEditSpecialized();
+      bar.className = "attach-bar show";
+      $("attachThumb").src = attachedImageUrl;
+      $("attachName").textContent = attachedImageName;
+      $("maskBadge").style.display = (attachedMaskUrl && compositeMode === "") ? "inline-block" : "none";
+      $("compBadge").style.display = (compositeMode === "blend" || compositeMode === "repose_cutout") ? "inline-block" : "none";
+      $("fusionBadge").style.display = (spatialFusionMode || compositeMode === "spatial" || compositeMode === "spatial_placed") ? "inline-block" : "none";
+      $("clearMaskBtn").style.display = attachedMaskUrl ? "inline-block" : "none";
+      $("nativeEditBadge").style.display = isEditSpec ? "inline-block" : "none";
+      $("autoEditToggleBtn").style.display = (isEditSpec || attachedMaskUrl || compositeMode || spatialFusionMode) ? "none" : "inline-block";
+      $("inpaintOptsWrap").style.display = (attachedMaskUrl && compositeMode === "") ? "inline-flex" : "none";
+
+      if (compositeMode === "repose_cutout") $("attachHint").textContent = "単色生成→AI切り抜き→色味＆接地影合成の2ステップで別ポーズを作ります。";
+      else if (compositeMode === "blend") $("attachHint").textContent = "配置済みキャラの馴染ませ仕上げ（推奨強さ: 0.25）。";
+      else if (spatialFusionMode) $("attachHint").textContent = "空間融合モード：背景写真へ影・寄りかかり・映り込みごと馴染ませます。";
+      else $("attachHint").textContent = "作画ONで編集・合成、作画OFFで画像について相談ができます。";
+      $("denoiseVal").textContent = parseFloat($("denoiseSlider").value).toFixed(2);
+      setDrawMode(drawMode);
+    }
+
+    // ===== 2枚合成エディタ =====
+    function syncComposeTabUI() {
+      $("composeTabSpatialBtn").className = compTab === "spatial" ? "btn btn-fusion" : "btn";
+      $("composeTabDirectBtn").className = compTab === "direct" ? "btn btn-fusion" : "btn";
+      $("composeTabReposeBtn").className = compTab === "repose" ? "btn btn-fusion" : "btn";
+      $("applyComposeDirectBtn").style.display = compTab === "direct" ? "inline-block" : "none";
+      $("applyComposeBtn").textContent = compTab === "repose" ? "🔄 2ステップ合成をセット" : "✨ 空間融合を入力欄にセット";
+
+      if (compTab === "spatial") {
+        $("composeModeHint").textContent = "仮配置した位置・大きさをガイドにして、編集特化モデルで影・寄りかかり・映り込みを統合します。";
+      } else if (compTab === "direct") {
+        $("composeModeHint").textContent = "AI再描画なし・劣化ゼロ。背景の色味補正＋接地影＋光回り込みで即座に合成します。";
+      } else {
+        $("composeModeHint").textContent = "通常モデル（Anima等）向け。裏で無地白背景の別ポーズを生成→自動切り抜き→色味影合成します。";
+      }
+      renderComposeCanvas();
+    }
+
     function trimTransparentToCanvas(img) {
-      const w = img.naturalWidth || img.width;
-      const h = img.naturalHeight || img.height;
-      const tmp = document.createElement("canvas");
-      tmp.width = w; tmp.height = h;
-      const tCtx = tmp.getContext("2d");
-      tCtx.drawImage(img, 0, 0);
+      const w = img.naturalWidth || img.width, h = img.naturalHeight || img.height;
+      const tmp = document.createElement("canvas"); tmp.width = w; tmp.height = h;
+      const tCtx = tmp.getContext("2d"); tCtx.drawImage(img, 0, 0);
       try {
         const data = tCtx.getImageData(0, 0, w, h).data;
         let minX = w, minY = h, maxX = 0, maxY = 0, found = false;
-        for (let y = 0; y < h; y++) {
-          for (let x = 0; x < w; x++) {
-            if (data[(y * w + x) * 4 + 3] > 10) {
-              if (x < minX) minX = x;
-              if (y < minY) minY = y;
-              if (x > maxX) maxX = x;
-              if (y > maxY) maxY = y;
-              found = true;
-            }
+        for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+          if (data[(y * w + x) * 4 + 3] > 10) {
+            if (x < minX) minX = x; if (y < minY) minY = y; if (x > maxX) maxX = x; if (y > maxY) maxY = y; found = true;
           }
         }
         if (!found) return tmp;
-        const cw = maxX - minX + 1;
-        const ch = maxY - minY + 1;
         const out = document.createElement("canvas");
-        out.width = cw; out.height = ch;
-        out.getContext("2d").drawImage(tmp, minX, minY, cw, ch, 0, 0, cw, ch);
+        out.width = maxX - minX + 1; out.height = maxY - minY + 1;
+        out.getContext("2d").drawImage(tmp, minX, minY, out.width, out.height, 0, 0, out.width, out.height);
         return out;
-      } catch (_) {
-        return tmp;
-      }
+      } catch (_) { return tmp; }
     }
 
     function loadCompBg(url) {
-      compBgUrl = url || "";
-      compBgImg = null;
+      compBgUrl = url || ""; compBgImg = null;
       if (!compBgUrl) { renderComposeCanvas(); return; }
-      const img = new Image();
-      img.onload = () => { compBgImg = img; renderComposeCanvas(); };
-      img.src = compBgUrl;
+      const img = new Image(); img.onload = () => { compBgImg = img; renderComposeCanvas(); }; img.src = compBgUrl;
     }
 
     function loadCompCharCutout(url) {
-      compCutCharUrl = url || "";
-      compCharTrimmed = null;
+      compCutCharUrl = url || ""; compCharTrimmed = null;
       if (!compCutCharUrl) { renderComposeCanvas(); return; }
-      const img = new Image();
-      img.onload = () => { compCharTrimmed = trimTransparentToCanvas(img); renderComposeCanvas(); };
-      img.src = compCutCharUrl;
-    }
-
-    function syncCompModeUI() {
-      if (compMode === "blend") {
-        $("composeModeBlendBtn").className = "btn btn-fusion";
-        $("composeModeReposeBtn").className = "btn";
-        $("composeModeHint").textContent = "元の顔・絵柄・ポーズを保って、輪郭と光・影だけ弱く馴染ませます（推奨強さ: 0.28）。";
-      } else {
-        $("composeModeBlendBtn").className = "btn";
-        $("composeModeReposeBtn").className = "btn btn-fusion";
-        $("composeModeHint").textContent = compCharId
-          ? "元背景＋選択キャラの特徴タグを使い、配置枠に新しいポーズで描き込みます（切り抜き跡なし・強さ: 1.00）。"
-          : "元背景のみを使い、配置枠に新しいポーズで描き込みます（手元画像の見た目を再現するには先にキャラ図鑑へ登録するか、文章で特徴指定）。";
-      }
+      const img = new Image(); img.onload = () => { compCharTrimmed = trimTransparentToCanvas(img); renderComposeCanvas(); }; img.src = compCutCharUrl;
     }
 
     function getComposeDrawRect(cw, ch) {
       if (!compCharTrimmed) return null;
       const th = Math.max(24, ch * compScaleRatio);
       const tw = Math.max(24, compCharTrimmed.width * (th / Math.max(1, compCharTrimmed.height)));
-      const dx = cw * compXRatio - tw / 2;
-      const dy = ch * compYRatio - th / 2;
-      return { dx, dy, tw, th };
+      return { dx: cw * compXRatio - tw / 2, dy: ch * compYRatio - th / 2, tw, th };
     }
 
     function renderComposeCanvas() {
-      const canvas = $("composeCanvas");
-      const ctx = canvas.getContext("2d");
+      const canvas = $("composeCanvas"), ctx = canvas.getContext("2d");
       let cw = 800, ch = 500;
       if (compBgImg) {
-        const maxSide = 900;
-        const s = Math.min(1, maxSide / Math.max(compBgImg.naturalWidth, compBgImg.naturalHeight));
+        const s = Math.min(1, 900 / Math.max(compBgImg.naturalWidth, compBgImg.naturalHeight));
         cw = Math.max(240, Math.round(compBgImg.naturalWidth * s));
         ch = Math.max(200, Math.round(compBgImg.naturalHeight * s));
       }
-      if (canvas.width !== cw || canvas.height !== ch) {
-        canvas.width = cw;
-        canvas.height = ch;
-      }
+      if (canvas.width !== cw || canvas.height !== ch) { canvas.width = cw; canvas.height = ch; }
       ctx.clearRect(0, 0, cw, ch);
-
-      if (compBgImg) {
-        ctx.drawImage(compBgImg, 0, 0, cw, ch);
-      } else {
-        ctx.fillStyle = "#1f2430";
-        ctx.fillRect(0, 0, cw, ch);
-        ctx.fillStyle = "#94a0b8";
-        ctx.font = "16px sans-serif";
-        ctx.textAlign = "center";
-        ctx.fillText("「背景写真を選ぶ」から背景を読み込んでください", cw / 2, ch / 2);
-      }
+      if (compBgImg) ctx.drawImage(compBgImg, 0, 0, cw, ch);
+      else { ctx.fillStyle = "#1f2430"; ctx.fillRect(0, 0, cw, ch); ctx.fillStyle = "#94a0b8"; ctx.font = "16px sans-serif"; ctx.textAlign = "center"; ctx.fillText("「背景写真を選ぶ」から背景を読み込んでください", cw / 2, ch / 2); }
 
       if (compCharTrimmed) {
         const rect = getComposeDrawRect(cw, ch);
         if (rect) {
           ctx.save();
-          if (compShadow && compMode === "blend") {
-            ctx.shadowColor = "rgba(0,0,0,0.45)";
-            ctx.shadowBlur = Math.max(6, Math.min(cw, ch) * 0.02);
+          if (compShadow) {
+            ctx.shadowColor = "rgba(0,0,0,0.42)";
+            ctx.shadowBlur = Math.max(6, Math.min(cw, ch) * 0.018);
             ctx.shadowOffsetX = Math.max(3, rect.tw * 0.02);
             ctx.shadowOffsetY = Math.max(3, rect.th * 0.015);
           }
-          if (compFlipH) {
-            ctx.translate(rect.dx + rect.tw, rect.dy);
-            ctx.scale(-1, 1);
-            ctx.drawImage(compCharTrimmed, 0, 0, rect.tw, rect.th);
-          } else {
-            ctx.drawImage(compCharTrimmed, rect.dx, rect.dy, rect.tw, rect.th);
-          }
+          if (compFlipH) { ctx.translate(rect.dx + rect.tw, rect.dy); ctx.scale(-1, 1); ctx.drawImage(compCharTrimmed, 0, 0, rect.tw, rect.th); }
+          else ctx.drawImage(compCharTrimmed, rect.dx, rect.dy, rect.tw, rect.th);
           ctx.restore();
-
           ctx.save();
-          ctx.strokeStyle = compMode === "repose" ? "rgba(168,85,247,0.85)" : "rgba(20,184,166,0.85)";
-          ctx.setLineDash([6, 4]);
-          ctx.lineWidth = 2;
-          ctx.strokeRect(rect.dx, rect.dy, rect.tw, rect.th);
+          ctx.strokeStyle = compTab === "spatial" ? "rgba(20,184,166,0.9)" : "rgba(79,140,255,0.85)";
+          ctx.setLineDash([6, 4]); ctx.lineWidth = 2; ctx.strokeRect(rect.dx, rect.dy, rect.tw, rect.th);
           ctx.restore();
         }
       }
@@ -2414,1350 +1933,497 @@
     async function recutComposeChar(fromAuto = false) {
       if (!compRawCharUrl || !window.pywebview || isRecuttingCompose) return;
       isRecuttingCompose = true;
-      const qBtn = $("composeQuickRecutBtn");
-      const rBtn = $("composeRecutBtn");
-      if (qBtn) qBtn.disabled = true;
-      if (rBtn) rBtn.disabled = true;
-
       const tol = parseInt($("composeTolSlider").value || "38", 10);
-      const aiOn = !!(latestCutoutStatus && (latestCutoutStatus.ready || latestCutoutStatus.rembg_ready));
-      $("composeStatus").textContent = fromAuto
-        ? "✨ AI高精度切り抜きで自動的に切り抜き直しています…"
-        : (aiOn ? "✨ AI高精度切り抜きで背景を透過中…（数秒お待ちください）" : "切り抜きを再計算中…");
+      $("composeStatus").textContent = fromAuto ? "✨ AI切り抜きで自動更新中…" : "切り抜きを計算中…";
       try {
-        const cut = await window.pywebview.api.preview_character_cutout(compRawCharUrl, tol, null);
+        const cut = await window.pywebview.api.preview_character_cutout(compRawCharUrl, tol, null, cutoutMode);
         if (cut.cutout) applyCutoutStatusUI(cut.cutout);
-        if (cut.ok) {
-          loadCompCharCutout(cut.cutout_data_url);
-          $("composeStatus").textContent = fromAuto
-            ? "✅ AI高精度切り抜きで自動更新しました！（保存済みキャラ自体の透過画像も更新したい場合は「キャラ図鑑」で編集→保存してください）"
-            : "切り抜きを更新しました。";
-        } else {
-          $("composeStatus").textContent = `切り抜きエラー: ${cut.error}`;
-        }
-      } catch (e) {
-        $("composeStatus").textContent = `切り抜きエラー: ${e}`;
-      } finally {
-        isRecuttingCompose = false;
-        if (qBtn) qBtn.disabled = false;
-        if (rBtn) rBtn.disabled = false;
-      }
+        if (cut.ok) { loadCompCharCutout(cut.cutout_data_url); $("composeStatus").textContent = "切り抜きを更新しました。"; }
+        else $("composeStatus").textContent = `切り抜きエラー: ${cut.error}`;
+      } finally { isRecuttingCompose = false; }
     }
 
     async function selectSavedCharForCompose(charId) {
       compCharId = charId || "";
-      syncCompModeUI();
-      if (!charId || !window.pywebview) {
-        compRawCharUrl = "";
-        loadCompCharCutout("");
-        return;
-      }
-      $("composeStatus").textContent = "保存済みキャラ画像を読み込み中…";
+      if (!charId || !window.pywebview) { compRawCharUrl = ""; loadCompCharCutout(""); return; }
       const res = await window.pywebview.api.get_character_detail(charId);
       if (res.ok && res.character) {
         compRawCharUrl = res.character.image_data_url || "";
         loadCompCharCutout(res.character.cutout_data_url || compRawCharUrl);
-        $("composeStatus").textContent = `「${res.character.name}」を配置しました。ドラッグで位置調整してください。`;
-      } else {
-        $("composeStatus").textContent = `読込エラー: ${res.error}`;
+        $("composeStatus").textContent = `「${res.character.name}」を配置しました。`;
       }
     }
 
     async function openComposeModal(initialCharId = "") {
       await refreshCharacters();
-      compMode = "blend";
-      compXRatio = 0.5;
-      compYRatio = 0.58;
-      compScaleRatio = 0.65;
-      compFlipH = false;
-      compShadow = true;
-      $("composeScaleSlider").value = "0.65";
-      $("composeScaleVal").textContent = "65%";
-      $("composeTolSlider").value = "38";
-      $("composeTolVal").textContent = "38";
-      $("composeShadowCheck").checked = true;
-      syncCompModeUI();
-
-      if (attachedImageUrl && !compositeMode) {
-        loadCompBg(attachedImageUrl);
-      } else if (!compBgUrl) {
-        renderComposeCanvas();
-      }
-
+      syncCutoutModeButtons();
+      compTab = isCurrentModelEditSpecialized() ? "spatial" : "direct";
+      compXRatio = 0.5; compYRatio = 0.58; compScaleRatio = 0.65; compFlipH = false;
+      $("composeScaleSlider").value = "0.65"; $("composeScaleVal").textContent = "65%";
+      syncComposeTabUI();
+      if (attachedImageUrl) loadCompBg(attachedImageUrl);
       const pickId = initialCharId || $("charSelect").value || "";
       $("composeCharSelect").value = pickId;
-      if (pickId) {
-        await selectSavedCharForCompose(pickId);
-      } else if (!compCutCharUrl) {
-        $("composeStatus").textContent = "保存済みキャラを選ぶか、「手元のキャラ画像を選ぶ」を押してください。";
-        renderComposeCanvas();
-      }
-
+      if (pickId) await selectSavedCharForCompose(pickId);
+      else renderComposeCanvas();
       openModal("composeModal");
     }
 
-    // ===== インペイント（ブラシ＋AI自動下塗り）エディタ =====
-    function drawBinaryMaskOnCanvas(maskDataUrl) {
-      return new Promise((resolve) => {
-        const c = $("inpaintMaskCanvas");
-        const mCtx = c.getContext("2d");
-        const w = c.width;
-        const h = c.height;
-        const mImg = new Image();
-        mImg.onload = () => {
-          const tmp = document.createElement("canvas");
-          tmp.width = w; tmp.height = h;
-          const tCtx = tmp.getContext("2d");
-          tCtx.drawImage(mImg, 0, 0, w, h);
-          const src = tCtx.getImageData(0, 0, w, h);
-          const dst = mCtx.createImageData(w, h);
-          for (let i = 0; i < src.data.length; i += 4) {
-            if (src.data[i] > 30) {
-              dst.data[i] = 255;
-              dst.data[i + 1] = 56;
-              dst.data[i + 2] = 76;
-              dst.data[i + 3] = 255;
-            }
-          }
-          mCtx.putImageData(dst, 0, 0);
-          resolve();
-        };
-        mImg.onerror = () => resolve();
-        mImg.src = maskDataUrl;
-      });
-    }
-
-    async function runAiAutoMask(targetPart, customText) {
-      if (!attachedImageUrl || !window.pywebview || !window.pywebview.api) return;
-      const statusEl = $("aiMaskStatus");
-      statusEl.textContent = "✨ AIが画像を解析して範囲を検出しています…";
-      try {
-        const res = await window.pywebview.api.detect_mask(attachedImageUrl, targetPart, customText || "");
-        if (res.cancelled) {
-          statusEl.textContent = "⏹ 範囲検出を停止しました。";
-          return;
-        }
-        if (!res.ok) {
-          statusEl.textContent = `⚠️ ${res.error}`;
-          return;
-        }
-        pushMaskUndo();
-        await drawBinaryMaskOnCanvas(res.mask_data_url);
-        if (res.denoise) {
-          $("denoiseSlider").value = Number(res.denoise).toFixed(2);
-          $("denoiseVal").textContent = Number(res.denoise).toFixed(2);
-        }
-        statusEl.textContent = `✅ ${res.reason}（推奨の変化の強さ: ${Number(res.denoise).toFixed(2)} に自動設定済み）`;
-      } catch (e) {
-        statusEl.textContent = `⚠️ 検出エラー: ${e}`;
-      }
-    }
-
-    function syncInpaintFusionBtn() {
-      const btn = $("inpaintFusionBtn");
-      if (realAnimeFusion) {
-        btn.className = "btn btn-fusion";
-        btn.textContent = "✨ リアル×アニメ融合 ON";
-      } else {
-        btn.className = "btn btn-fusion off";
-        btn.textContent = "✨ リアル×アニメ融合設定";
-      }
-    }
-
-    function openInpaintEditor() {
-      if (!attachedImageUrl) return;
-      const bgCanvas = $("inpaintBgCanvas");
-      const maskCanvas = $("inpaintMaskCanvas");
-      const bgCtx = bgCanvas.getContext("2d");
-      const mCtx = maskCanvas.getContext("2d");
-      maskUndoStack = [];
-      $("inpaintEraseBgCheck").checked = $("eraseBgCheck").checked;
-      $("inpaintCropStitchCheck").checked = $("cropStitchCheck").checked;
-      syncInpaintFusionBtn();
-      $("aiMaskStatus").textContent = "ボタンを押すとAIが範囲を赤く自動下塗りします。ズレた箇所だけブラシ/消しゴムで微調整できます。";
-
-      const img = new Image();
-      img.onload = async () => {
-        const maxSide = 960;
-        let w = img.naturalWidth;
-        let h = img.naturalHeight;
-        if (Math.max(w, h) > maxSide) {
-          const s = maxSide / Math.max(w, h);
-          w = Math.round(w * s);
-          h = Math.round(h * s);
-        }
-        bgCanvas.width = w;
-        bgCanvas.height = h;
-        maskCanvas.width = w;
-        maskCanvas.height = h;
-        bgCtx.clearRect(0, 0, w, h);
-        bgCtx.drawImage(img, 0, 0, w, h);
-        mCtx.clearRect(0, 0, w, h);
-
-        if (attachedMaskUrl) {
-          await drawBinaryMaskOnCanvas(attachedMaskUrl);
-        }
-        openModal("inpaintModal");
-      };
-      img.src = attachedImageUrl;
-    }
-
-    function getCanvasPoint(e) {
-      const c = $("inpaintMaskCanvas");
-      const rect = c.getBoundingClientRect();
-      return {
-        x: (e.clientX - rect.left) * (c.width / rect.width),
-        y: (e.clientY - rect.top) * (c.height / rect.height),
-      };
-    }
-
-    function pushMaskUndo() {
-      const c = $("inpaintMaskCanvas");
-      const ctx = c.getContext("2d");
-      maskUndoStack.push(ctx.getImageData(0, 0, c.width, c.height));
-      if (maskUndoStack.length > 15) maskUndoStack.shift();
-    }
-
-    function drawMaskStroke(from, to) {
-      const c = $("inpaintMaskCanvas");
-      const ctx = c.getContext("2d");
-      const size = parseInt($("brushSizeSlider").value || "44", 10);
-      ctx.save();
-      ctx.lineCap = "round";
-      ctx.lineJoin = "round";
-      ctx.lineWidth = size;
-      if (paintTool === "eraser") {
-        ctx.globalCompositeOperation = "destination-out";
-        ctx.strokeStyle = "rgba(0,0,0,1)";
-      } else {
-        ctx.globalCompositeOperation = "source-over";
-        ctx.strokeStyle = "rgba(255,56,76,1)";
-      }
-      ctx.beginPath();
-      ctx.moveTo(from.x, from.y);
-      ctx.lineTo(to.x, to.y);
-      ctx.stroke();
-      ctx.restore();
-    }
-
-    function exportBinaryMaskDataUrl() {
-      const c = $("inpaintMaskCanvas");
-      const ctx = c.getContext("2d");
-      const src = ctx.getImageData(0, 0, c.width, c.height);
-      let hasPainted = false;
-
-      const out = document.createElement("canvas");
-      out.width = c.width;
-      out.height = c.height;
-      const oCtx = out.getContext("2d");
-      const dst = oCtx.createImageData(c.width, c.height);
-
-      for (let i = 0; i < src.data.length; i += 4) {
-        const painted = src.data[i + 3] > 20;
-        if (painted) hasPainted = true;
-        const v = painted ? 255 : 0;
-        dst.data[i] = v;
-        dst.data[i + 1] = v;
-        dst.data[i + 2] = v;
-        dst.data[i + 3] = 255;
-      }
-      if (!hasPainted) return "";
-      oCtx.putImageData(dst, 0, 0);
-      return out.toDataURL("image/png");
-    }
-
-    function quickDrawFromChat() {
-      setDrawMode(true);
-      $("promptInput").value = "今相談した内容でイラストを描いて";
-      sendPrompt();
-    }
-
-    function syncLoraStrengthUI() {
-      const hasLora = !!$("loraSelect").value;
-      $("loraStrength").disabled = !hasLora;
-      $("loraStrengthWrap").className = "lora-strength-wrap" + (hasLora ? "" : " disabled");
-      $("loraStrengthVal").textContent = parseFloat($("loraStrength").value).toFixed(2);
-      updateModelInfoBar();
-    }
-
-    function addMsg(role, html) {
-      const div = document.createElement("div");
-      div.className = `msg ${role}`;
-      div.innerHTML = html;
-      $("timeline").appendChild(div);
-      $("timeline").scrollTop = $("timeline").scrollHeight;
-      return div;
-    }
-
-    async function downloadMissingForCurrent(modelName) {
-      const target = modelName || $("ckptSelect").value;
-      if (!target || !window.pywebview) return;
-      openModal("setupModal");
-      await window.pywebview.api.download_missing_parts_for_model(target);
-      refreshStatus();
-    }
-
-    function updateModelInfoBar() {
-      const bar = $("modelBar");
-      const m = getCurrentModelObj();
-      if (!m) {
-        bar.className = "model-bar";
-        bar.innerHTML = "";
-        syncAttachUI();
-        return;
-      }
-
-      const loraName = $("loraSelect").value;
-      const l = latestLoras.find((x) => x.name === loraName);
-
-      if (m.missing_parts && m.missing_parts.length > 0) {
-        const names = m.missing_parts.map((p) => p.label).join(" / ");
-        bar.className = "model-bar show warn";
-        bar.innerHTML =
-          `<span>⚠️ <b>${esc(m.kind_ja)}</b> — 動かすのに不足パーツがあります：${esc(names)}</span>` +
-          `<button class="btn btn-warn" onclick="downloadMissingForCurrent('${esc(m.name)}')">不足パーツを自動ダウンロード</button>`;
-        syncAttachUI();
-        return;
-      }
-
-      if (m.recognized_by_comfy === false) {
-        bar.className = "model-bar show warn";
-        bar.innerHTML =
-          `<span>⚠️ 新しいフォルダに仕分けされたモデルです。ComfyUIに認識させるため再起動してください。</span>` +
-          `<button class="btn btn-warn" onclick="restartFromBar()">エンジン再起動</button>`;
-        syncAttachUI();
-        return;
-      }
-
-      const compatPairs = new Set(["KONTEXT:FLUX", "FLUX:KONTEXT", "QWEN_EDIT:QWEN", "QWEN:QWEN_EDIT"]);
-      if (
-        l && m.family && l.family &&
-        !["UNKNOWN", "AUTO"].includes(m.family) &&
-        !["UNKNOWN", "AUTO"].includes(l.family) &&
-        m.family !== l.family &&
-        !compatPairs.has(`${m.family}:${l.family}`)
-      ) {
-        bar.className = "model-bar show warn";
-        bar.innerHTML =
-          `<span>⚠️ 世代不一致：本体は <b>${esc(m.family_ja || m.family)}</b> ですが、選んだ LoRA は <b>${esc(l.family_ja || l.family)}</b> 向けです。</span>` +
-          `<button class="btn" onclick="$('loraSelect').value=''; syncLoraStrengthUI();">LoRAを「なし」に戻す</button>`;
-        syncAttachUI();
-        return;
-      }
-
-      if (m.is_edit_model) {
-        bar.className = "model-bar show edit";
-        bar.innerHTML = `<span><b>${esc(m.kind_ja)}</b>（${m.size_mb || "?"} MB）— ${esc(m.description)}</span>`;
-      } else {
-        bar.className = "model-bar show info";
-        bar.innerHTML = `<span>選択中：<b>${esc(m.kind_ja)}</b>（${esc(m.family_ja || m.family)} / ${m.size_mb || "?"} MB）— ${esc(m.description)}</span>`;
-      }
-      syncAttachUI();
-    }
-
-    async function restartFromBar() {
+    // ===== マイキャラ図鑑 =====
+    async function refreshCharacters() {
       if (!window.pywebview) return;
-      addMsg("ai", "裏側のエンジンを再起動しています…（数秒お待ちください）");
-      await window.pywebview.api.restart_engines();
-      setTimeout(() => { lastCkptJson = ""; lastLoraJson = ""; lastLlmUiKey = ""; refreshStatus(); }, 2500);
-    }
+      const res = await window.pywebview.api.get_characters();
+      if (!res.ok) return;
+      if (res.cutout) applyCutoutStatusUI(res.cutout);
+      latestCharacters = res.characters || [];
+      $("charCount").textContent = latestCharacters.length;
+      const key = JSON.stringify(latestCharacters.map((c) => [c.id, c.name, c.summary_ja, c.prompt_tags, c.created_at]));
+      if (key !== lastCharUiKey) {
+        lastCharUiKey = key;
+        const prev = $("charSelect").value;
+        const cSel = $("charSelect");
+        cSel.innerHTML = `<option value="">キャラ: なし</option>`;
+        latestCharacters.forEach((c) => { const o = document.createElement("option"); o.value = c.id; o.textContent = `👤 ${c.name}`; cSel.appendChild(o); });
+        if (prev && latestCharacters.some((c) => c.id === prev)) cSel.value = prev;
 
-    function renderDiagnosisHtml(diag, fallbackError, modelName) {
-      if (!diag) return `エラー: ${esc(fallbackError)}`;
-      const hasMissing = diag.missing_parts && diag.missing_parts.length > 0;
-      const dlBtn = hasMissing
-        ? `<div class="row" style="margin-top:4px;"><button class="btn btn-primary" onclick="downloadMissingForCurrent('${esc(modelName)}')">不足パーツを自動ダウンロード</button></div>`
-        : "";
-      return (
-        `<div class="diag-card">` +
-          `<div class="diag-title">⚠️ 生成できませんでした（日本語診断）</div>` +
-          `<div class="diag-row"><span class="diag-label">① いま選択中のファイル（正体）</span>${esc(diag.what)}</div>` +
-          `<div class="diag-row"><span class="diag-label">② なぜエラーなのか（原因）</span>${esc(diag.cause)}</div>` +
-          `<div class="diag-row"><span class="diag-label">③ 何が足りないのか</span>${esc(diag.missing)}</div>` +
-          `<div class="diag-row"><span class="diag-label">④ どう対策すればいいか</span>${esc(diag.action)}${dlBtn}</div>` +
-          `<details class="diag-raw"><summary>技術エラー原文を見る</summary><pre>${esc(diag.raw || fallbackError)}</pre></details>` +
-        `</div>`
-      );
-    }
+        const compSel = $("composeCharSelect");
+        const prevC = compSel.value;
+        compSel.innerHTML = `<option value="">保存済みキャラを選択…</option>`;
+        latestCharacters.forEach((c) => { const o = document.createElement("option"); o.value = c.id; o.textContent = c.name; compSel.appendChild(o); });
+        if (prevC && latestCharacters.some((c) => c.id === prevC)) compSel.value = prevC;
 
-    function refreshLlmSelectOptions() {
-      const sel = $("cfgOllamaModelSelect");
-      const currentVal = appConfig.ollama_model || "";
-      sel.innerHTML = `<option value="">自動選択（規制解除版・軽量モデル優先）</option>`;
-      latestOllamaModels.forEach((m) => {
-        const opt = document.createElement("option");
-        opt.value = m;
-        opt.textContent = m;
-        sel.appendChild(opt);
-      });
-      sel.value = (currentVal && latestOllamaModels.includes(currentVal)) ? currentVal : "";
-    }
-
-    function renderLlmControls(details, selectedLlm, configuredLlm) {
-      const uiKey = JSON.stringify({ details, selectedLlm, configuredLlm });
-      if (uiKey === lastLlmUiKey) return;
-      lastLlmUiKey = uiKey;
-
-      const qSel = $("llmQuickSelect");
-      qSel.innerHTML = "";
-      const autoOpt = document.createElement("option");
-      autoOpt.value = "";
-      autoOpt.textContent = selectedLlm ? `LLM: 自動 (${selectedLlm})` : "LLM: 未取得";
-      qSel.appendChild(autoOpt);
-      (details || []).forEach((d) => {
-        const opt = document.createElement("option");
-        opt.value = d.name;
-        opt.textContent = `LLM: ${d.name}`;
-        qSel.appendChild(opt);
-      });
-      qSel.value = (configuredLlm && (details || []).some((d) => d.name === configuredLlm)) ? configuredLlm : "";
-
-      const listEl = $("installedLlmList");
-      listEl.innerHTML = "";
-      if (!details || details.length === 0) {
-        listEl.innerHTML = `<div class="meta">まだLLMがダウンロードされていません。上のメニューから取得してください。</div>`;
-        return;
+        renderCharGrid();
       }
+      syncActiveCharBar();
+    }
 
-      details.forEach((d) => {
-        const row = document.createElement("div");
-        row.className = "llm-row";
-
-        const info = document.createElement("div");
-        info.className = "llm-row-info";
-        const activeBadge = d.name === selectedLlm ? `<span class="badge-ok">使用中</span>` : "";
-        info.innerHTML = `<b>${esc(d.name)}</b> <span class="llm-size">(${d.size_gb} GB)</span> ${activeBadge}`;
-
-        const delBtn = document.createElement("button");
-        delBtn.className = "btn btn-danger";
-        delBtn.textContent = "削除";
-        let resetTimer = null;
+    function renderCharGrid() {
+      const wrap = $("charListWrap"); wrap.innerHTML = "";
+      if (!latestCharacters.length) { wrap.innerHTML = `<div class="meta">まだ保存済みキャラクターがありません。</div>`; return; }
+      latestCharacters.forEach((c) => {
+        const card = document.createElement("div"); card.className = "char-card";
+        card.innerHTML =
+          `<div class="char-card-head"><img src="${c.thumb_data_url || ""}" alt="${esc(c.name)}"><div class="char-card-meta"><div class="char-card-name">${esc(c.name)}</div><div class="char-card-sum">${esc(c.summary_ja || "メモなし")}</div></div></div>` +
+          `<div class="char-card-tags">${esc(c.prompt_tags || "(特徴タグ未設定)")}</div>` +
+          `<div class="char-card-actions"></div>`;
+        const acts = card.querySelector(".char-card-actions");
+        const useBtn = document.createElement("button"); useBtn.className = "btn btn-xs btn-primary"; useBtn.textContent = "選択して使う";
+        useBtn.onclick = () => { $("charSelect").value = c.id; syncActiveCharBar(); closeModal("charModal"); };
+        const compBtn = document.createElement("button"); compBtn.className = "btn btn-xs btn-fusion"; compBtn.textContent = "🖼️ 合成へ";
+        compBtn.onclick = () => { closeModal("charModal"); openComposeModal(c.id); };
+        const editBtn = document.createElement("button"); editBtn.className = "btn btn-xs"; editBtn.textContent = "編集";
+        editBtn.onclick = () => openEditCharacter(c.id);
+        const delBtn = document.createElement("button"); delBtn.className = "btn btn-xs btn-danger"; delBtn.textContent = "削除";
+        let timer = null;
         delBtn.onclick = async () => {
           if (delBtn.dataset.armed !== "1") {
-            delBtn.dataset.armed = "1";
-            delBtn.className = "btn btn-danger armed";
-            delBtn.textContent = "本当に削除？";
-            resetTimer = setTimeout(() => {
-              delBtn.dataset.armed = "0";
-              delBtn.className = "btn btn-danger";
-              delBtn.textContent = "削除";
-            }, 4000);
-            return;
+            delBtn.dataset.armed = "1"; delBtn.className = "btn btn-xs btn-danger armed"; delBtn.textContent = "確認";
+            timer = setTimeout(() => { delBtn.dataset.armed = "0"; delBtn.className = "btn btn-xs btn-danger"; delBtn.textContent = "削除"; }, 4000); return;
           }
-          clearTimeout(resetTimer);
-          delBtn.disabled = true;
-          delBtn.textContent = "削除中…";
-          const res = await window.pywebview.api.delete_llm(d.name);
-          if (!res.ok) {
-            $("setupMsg").textContent = `削除エラー: ${res.error}`;
-            delBtn.disabled = false;
-            delBtn.dataset.armed = "0";
-            delBtn.className = "btn btn-danger";
-            delBtn.textContent = "削除";
-          } else {
-            $("setupMsg").textContent = `${d.name} を削除しました（${d.size_gb} GB 解放）`;
-            if (appConfig.ollama_model === d.name) appConfig.ollama_model = "";
-            lastLlmUiKey = "";
-            await refreshStatus();
-          }
+          clearTimeout(timer);
+          const r = await window.pywebview.api.remove_character(c.id);
+          if (r.ok) { if ($("charSelect").value === c.id) $("charSelect").value = ""; lastCharUiKey = ""; await refreshCharacters(); }
         };
-
-        row.appendChild(info);
-        row.appendChild(delBtn);
-        listEl.appendChild(row);
+        acts.append(useBtn, compBtn, editBtn, delBtn);
+        wrap.appendChild(card);
       });
     }
 
-    async function runAutoSort() {
-      if (!window.pywebview || !window.pywebview.api) return;
-      try {
-        const r = await window.pywebview.api.auto_sort_models();
-        if (r.ok && r.moved && r.moved.length > 0) {
-          const lines = r.moved.map(
-            (m) => `・<b>${esc(m.filename)}</b>（${esc(m.kind_ja)}）<br>　→ ${esc(m.from)} から <b>${esc(m.to)}</b> へ自動移動しました`
-          ).join("<br>");
-          addMsg("ai", `<b>📂 モデルを自動判別＆仕分けしました</b><br>${lines}<div class="meta">※新しいフォルダのモデルが認識されない場合は「エンジン再起動」を押してください。</div>`);
-        }
-      } catch (_) {}
+    async function openCharEditorWithImage(dataUrl, suggestedName = "") {
+      charDraftId = ""; charDraftOrigUrl = dataUrl; charDraftCutUrl = ""; charDraftSubjectBox = null; charCutDirty = true;
+      $("charEditorTitle").textContent = "新規キャラクター登録";
+      $("charOrigPreview").src = dataUrl; $("charCutPreview").src = "";
+      $("charNameInput").value = suggestedName || ""; $("charSummaryInput").value = ""; $("charTagsInput").value = "";
+      $("charEditorCard").className = "char-editor show";
+      syncCutoutModeButtons(); openModal("charModal");
+      await refreshCharacters(); await refreshCharCutoutPreview(false);
     }
 
+    async function openEditCharacter(charId) {
+      const res = await window.pywebview.api.get_character_detail(charId);
+      if (!res.ok) return;
+      const c = res.character;
+      charDraftId = c.id; charDraftOrigUrl = c.image_data_url || ""; charDraftCutUrl = c.cutout_data_url || ""; charDraftSubjectBox = null; charCutDirty = false;
+      cutoutMode = c.cutout_mode === "photo" ? "photo" : "anime"; syncCutoutModeButtons();
+      $("charEditorTitle").textContent = `キャラクター編集：${c.name}`;
+      $("charOrigPreview").src = charDraftOrigUrl; $("charCutPreview").src = charDraftCutUrl;
+      $("charNameInput").value = c.name || ""; $("charSummaryInput").value = c.summary_ja || ""; $("charTagsInput").value = c.prompt_tags || "";
+      $("charEditorCard").className = "char-editor show";
+    }
+
+    async function refreshCharCutoutPreview(fromAuto = false) {
+      if (!charDraftOrigUrl || !window.pywebview || isRecuttingChar) return;
+      isRecuttingChar = true;
+      const tol = parseInt($("charTolSlider").value || "38", 10);
+      $("charEditorStatus").textContent = fromAuto ? "✨ AI切り抜きで自動更新中…" : "切り抜きを計算中…";
+      try {
+        const res = await window.pywebview.api.preview_character_cutout(charDraftOrigUrl, tol, charDraftSubjectBox, cutoutMode);
+        if (res.cutout) applyCutoutStatusUI(res.cutout);
+        if (res.ok) { charDraftCutUrl = res.cutout_data_url; $("charCutPreview").src = charDraftCutUrl; charCutDirty = true; $("charEditorStatus").textContent = "透過プレビューを更新しました。"; }
+      } finally { isRecuttingChar = false; }
+    }
+
+    async function runAnalyzeCharacter() {
+      if (!charDraftOrigUrl || !window.pywebview || isAnalyzingChar) return;
+      isAnalyzingChar = true; $("charAnalyzeBtn").disabled = true; $("charStopAnalyzeBtn").style.display = "inline-block";
+      $("charEditorStatus").textContent = "✨ Vision LLM で特徴タグと切り抜きを解析中…";
+      try {
+        const res = await window.pywebview.api.analyze_character(charDraftOrigUrl, $("charNameInput").value.trim(), parseInt($("charTolSlider").value || "38", 10), cutoutMode);
+        if (res.cutout) applyCutoutStatusUI(res.cutout);
+        if (res.ok) {
+          if (!$("charNameInput").value.trim() && res.name) $("charNameInput").value = res.name;
+          if (res.prompt_tags) $("charTagsInput").value = res.prompt_tags;
+          if (res.summary_ja) $("charSummaryInput").value = res.summary_ja;
+          charDraftSubjectBox = res.subject_box || null;
+          if (res.cutout_data_url) { charDraftCutUrl = res.cutout_data_url; $("charCutPreview").src = charDraftCutUrl; charCutDirty = true; }
+          $("charEditorStatus").textContent = "✅ 特徴抽出＆切り抜き完了！";
+        }
+      } finally { isAnalyzingChar = false; $("charAnalyzeBtn").disabled = false; $("charStopAnalyzeBtn").style.display = "none"; }
+    }
+
+    // ===== 送受信 =====
+    function saveCopyText(str) { return textStore.push(String(str || "")) - 1; }
+    function restoreTextFromStore(idx) { $("promptInput").value = textStore[idx] ?? ""; $("promptInput").focus(); }
+    function addMsg(role, html) {
+      const div = document.createElement("div"); div.className = `msg ${role}`; div.innerHTML = html;
+      $("timeline").appendChild(div); $("timeline").scrollTop = $("timeline").scrollHeight; return div;
+    }
+    function showPreviewByIndex(idx) {
+      const url = imageStore[idx]; if (!url) return;
+      currentPreviewIdx = idx; $("previewTitle").textContent = `プレビュー (#${idx + 1})`;
+      $("previewBox").innerHTML = `<img src="${url}">`; syncSaveButtonsForIdx(idx);
+    }
+
+    function setBusyUI(busy) {
+      isBusy = !!busy;
+      const sendBtn = $("sendBtn");
+      if (isBusy) { sendBtn.className = "btn btn-stop"; sendBtn.textContent = "■ 停止"; sendBtn.disabled = false; }
+      else { sendBtn.className = "btn btn-primary"; sendBtn.disabled = false; setDrawMode(drawMode); }
+    }
+
+    async function requestCancel() {
+      if (!window.pywebview || cancelRequested) return;
+      cancelRequested = true; $("sendBtn").disabled = true; $("sendBtn").textContent = "停止中…";
+      await window.pywebview.api.cancel_generation();
+    }
+
+    async function sendPrompt() {
+      if (isBusy) return;
+      const text = $("promptInput").value.trim(); if (!text) return;
+      $("promptInput").value = ""; cancelRequested = false; setBusyUI(true);
+
+      const thinkLevel = $("thinkLevelSelect").value, isDrawing = drawMode;
+      const sendImgUrl = attachedImageUrl, sendMaskUrl = attachedMaskUrl;
+      const sendDenoise = parseFloat($("denoiseSlider").value || "0.65");
+      const sendCharId = $("charSelect").value || "";
+      const sendCompMode = compositeMode || (spatialFusionMode ? "spatial" : "");
+      const ch = sendCharId ? latestCharacters.find((x) => x.id === sendCharId) : null;
+
+      let tagLabel = isDrawing
+        ? (sendCompMode === "repose_cutout" ? "🔄 2ステップ別ポーズ合成" : (spatialFusionMode ? "✨ 空間融合" : `🎨 画像を作成 (${currentW}×${currentH})`))
+        : (ch ? `💬 相談 / 👤 ${ch.name}` : "💬 チャット");
+      const userCopyIdx = saveCopyText(text);
+      addMsg("user", `<div class="msg-tag">${esc(tagLabel)}</div><div class="chat-body">${esc(text)}</div>${sendImgUrl ? `<img class="user-thumb" src="${sendImgUrl}">` : ""}<div class="msg-actions"><button class="btn-xs" onclick="restoreTextFromStore(${userCopyIdx})">↩ 戻す</button></div>`);
+
+      const bubble = addMsg("ai", `<div class="gauge-box"><div class="gauge-item"><div class="gauge-head"><span>① LLM</span><span class="llm-msg">開始中…</span></div><div class="gauge-track"><div class="gauge-fill llm-fill"></div></div></div>${isDrawing ? `<div class="gauge-item"><div class="gauge-head"><span>② 画像生成</span><span class="img-msg">待機中</span></div><div class="gauge-track"><div class="gauge-fill img-fill"></div></div></div>` : ""}</div><div class="meta elapsed-msg">経過: 0秒</div>`);
+      activeBubble = bubble;
+      const startedAt = Date.now();
+      const pollTimer = setInterval(async () => {
+        if (cancelRequested) return;
+        bubble.querySelector(".elapsed-msg").textContent = `経過: ${Math.floor((Date.now() - startedAt) / 1000)}秒`;
+        try {
+          const g = await window.pywebview.api.get_gen_state();
+          if (cancelRequested) return;
+          const lf = bubble.querySelector(".llm-fill"), lm = bubble.querySelector(".llm-msg");
+          if (lf) lf.style.width = `${g.llm_pct}%`; if (lm) lm.textContent = g.llm_msg;
+          const imf = bubble.querySelector(".img-fill"), imm = bubble.querySelector(".img-msg");
+          if (imf) imf.style.width = `${g.img_pct}%`; if (imm) imm.textContent = g.img_msg;
+        } catch (_) {}
+      }, 450);
+
+      try {
+        if (!isDrawing) {
+          const res = await window.pywebview.api.chat(text, thinkLevel, sendImgUrl, sendCharId);
+          if (cancelRequested || res.cancelled) bubble.innerHTML = `<div class="cancelled-note">⏹ 停止しました <button class="btn-xs" onclick="restoreTextFromStore(${userCopyIdx})">↩ 指示文を戻す</button></div>`;
+          else if (!res.ok) bubble.innerHTML = `エラー: ${esc(res.error)}`;
+          else {
+            $("histCount").textContent = res.history_count ?? $("histCount").textContent;
+            const thinkHtml = res.thinking ? `<details class="prompt-detail"><summary>💭 思考プロセス</summary><p>${esc(res.thinking)}</p></details>` : "";
+            bubble.innerHTML = `${thinkHtml}<div class="chat-body">${esc(res.reply)}</div><div class="msg-actions"><button class="btn" onclick="setDrawMode(true); $('promptInput').value='今の相談内容でイラストを描いて'; sendPrompt();">🎨 この流れで描く</button></div>`;
+          }
+        } else {
+          const res = await window.pywebview.api.generate(
+            text, currentW, currentH, $("ckptSelect").value, $("styleSelect").value,
+            $("loraSelect").value, parseFloat($("loraStrength").value || "0.8"),
+            thinkLevel, sendImgUrl, sendMaskUrl, sendDenoise, autoEditMode, hiresFixEnabled,
+            sendCharId, $("eraseBgCheck").checked, $("cropStitchCheck").checked,
+            sendCompMode, spatialFusionMode, composeParams
+          );
+          if (cancelRequested || res.cancelled) bubble.innerHTML = `<div class="cancelled-note">⏹ 生成を停止しました <button class="btn-xs" onclick="restoreTextFromStore(${userCopyIdx})">↩ 指示文を戻す</button></div>`;
+          else if (!res.ok) bubble.innerHTML = `⚠️ 生成エラー: ${esc(res.error)}`;
+          else {
+            $("histCount").textContent = res.history_count ?? $("histCount").textContent;
+            const idx = imageStore.push(res.image_data_url) - 1;
+            const engHtml = res.english_prompt ? `<details class="prompt-detail"><summary>英語プロンプト</summary><p>${esc(res.english_prompt)}</p></details>` : "";
+            bubble.innerHTML =
+              `生成しました（${res.width}×${res.height} / ${esc(res.edit_mode || "")}${res.character_name ? ` / 👤${esc(res.character_name)}` : ""}）${engHtml}` +
+              `<img src="${res.image_data_url}" onclick="showPreviewByIndex(${idx})">` +
+              `<div class="msg-actions">` +
+                `<button class="btn btn-save" data-save-idx="${idx}" onclick="saveImageFromStore(${idx})">💾 保存</button>` +
+                `<button class="btn btn-ai" onclick="setDrawMode(true); setAttachedImage(imageStore[${idx}], '生成画像 #${idx+1}', false);">✨ 対話で修正</button>` +
+                `<button class="btn" onclick="setDrawMode(true); setAttachedImage(imageStore[${idx}], '生成画像 #${idx+1}', true);">🖌️ 部分塗り</button>` +
+                `<button class="btn btn-fusion" onclick="openCharEditorWithImage(imageStore[${idx}], 'マイキャラ');">👤 キャラ保存</button>` +
+              `</div>`;
+            showPreviewByIndex(idx); clearAttachment();
+          }
+        }
+      } finally {
+        clearInterval(pollTimer); activeBubble = null; cancelRequested = false; setBusyUI(false);
+      }
+    }
+
+    // ===== イベント登録 =====
+    $("sendBtn").onclick = () => (isBusy ? requestCancel() : sendPrompt());
+    $("promptInput").addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); if (!isBusy) sendPrompt(); } });
+    $("drawToggleBtn").onclick = () => setDrawMode(!drawMode);
+    $("spatialToggleBtn").onclick = () => setSpatialFusionMode(!spatialFusionMode);
+    $("charSelect").onchange = syncActiveCharBar;
+    $("activeCharClearBtn").onclick = () => { $("charSelect").value = ""; syncActiveCharBar(); };
+    $("activeCharEditBtn").onclick = async () => { await refreshCharacters(); openModal("charModal"); if ($("charSelect").value) openEditCharacter($("charSelect").value); };
+    $("previewSaveBtn").onclick = () => { if (currentPreviewIdx >= 0) saveImageFromStore(currentPreviewIdx); };
+
+    $("charModeAnimeBtn").onclick = () => setCutoutMode("anime");
+    $("charModePhotoBtn").onclick = () => setCutoutMode("photo");
+    $("compModeAnimeBtn").onclick = () => setCutoutMode("anime");
+    $("compModePhotoBtn").onclick = () => setCutoutMode("photo");
+
+    $("composeTabSpatialBtn").onclick = () => { compTab = "spatial"; syncComposeTabUI(); };
+    $("composeTabDirectBtn").onclick = () => { compTab = "direct"; syncComposeTabUI(); };
+    $("composeTabReposeBtn").onclick = () => { compTab = "repose"; syncComposeTabUI(); };
+
+    $("composePickBgBtn").onclick = async () => { const r = await window.pywebview.api.pick_image_file(); if (r.ok && !r.cancelled) loadCompBg(r.data_url); };
+    $("composeCharSelect").onchange = () => selectSavedCharForCompose($("composeCharSelect").value);
+    $("composePickCharBtn").onclick = async () => {
+      const r = await window.pywebview.api.pick_image_file();
+      if (r.ok && !r.cancelled) { compCharId = ""; $("composeCharSelect").value = ""; compRawCharUrl = r.data_url; await recutComposeChar(false); }
+    };
+    $("composeScaleSlider").oninput = () => { compScaleRatio = parseFloat($("composeScaleSlider").value || "0.65"); $("composeScaleVal").textContent = `${Math.round(compScaleRatio * 100)}%`; renderComposeCanvas(); };
+    $("composeFlipBtn").onclick = () => { compFlipH = !compFlipH; renderComposeCanvas(); };
+    $("composeShadowCheck").onchange = () => { compShadow = $("composeShadowCheck").checked; renderComposeCanvas(); };
+    $("composeColorMatchCheck").onchange = () => { compColorMatch = $("composeColorMatchCheck").checked; };
+    $("composeLightWrapCheck").onchange = () => { compLightWrap = $("composeLightWrapCheck").checked; };
+    $("composeRecutBtn").onclick = () => recutComposeChar(false);
+    $("composeQuickRecutBtn").onclick = () => recutComposeChar(false);
+
+    const compCanvas = $("composeCanvas");
+    compCanvas.addEventListener("pointerdown", (e) => {
+      if (!compCharTrimmed) return; e.preventDefault(); compCanvas.setPointerCapture(e.pointerId);
+      const rect = compCanvas.getBoundingClientRect();
+      const x = (e.clientX - rect.left) * (compCanvas.width / rect.width);
+      const y = (e.clientY - rect.top) * (compCanvas.height / rect.height);
+      isDraggingComp = true; compDragOffX = x - compCanvas.width * compXRatio; compDragOffY = y - compCanvas.height * compYRatio;
+    });
+    compCanvas.addEventListener("pointermove", (e) => {
+      if (!isDraggingComp) return;
+      const rect = compCanvas.getBoundingClientRect();
+      const x = (e.clientX - rect.left) * (compCanvas.width / rect.width);
+      const y = (e.clientY - rect.top) * (compCanvas.height / rect.height);
+      compXRatio = Math.max(-0.1, Math.min(1.1, (x - compDragOffX) / Math.max(1, compCanvas.width)));
+      compYRatio = Math.max(-0.1, Math.min(1.1, (y - compDragOffY) / Math.max(1, compCanvas.height)));
+      renderComposeCanvas();
+    });
+    compCanvas.addEventListener("pointerup", () => { isDraggingComp = false; });
+    compCanvas.addEventListener("wheel", (e) => {
+      if (!compCharTrimmed) return; e.preventDefault();
+      compScaleRatio = Math.max(0.15, Math.min(1.60, compScaleRatio + (e.deltaY < 0 ? 0.04 : -0.04)));
+      $("composeScaleSlider").value = compScaleRatio.toFixed(2); $("composeScaleVal").textContent = `${Math.round(compScaleRatio * 100)}%`; renderComposeCanvas();
+    }, { passive: false });
+
+    $("applyComposeDirectBtn").onclick = async () => {
+      if (!compBgUrl || !compCutCharUrl) return;
+      const res = await window.pywebview.api.compose_images(compBgUrl, compCutCharUrl, compXRatio, compYRatio, compScaleRatio, compFlipH, compShadow, compColorMatch, compLightWrap);
+      if (!res.ok) { $("composeStatus").textContent = res.error; return; }
+      const idx = imageStore.push(res.composite_data_url) - 1;
+      addMsg("ai", `⚡ そのままくっきり合成しました（色味補正・接地影・光回り込み）<img src="${res.composite_data_url}" onclick="showPreviewByIndex(${idx})"><div class="msg-actions"><button class="btn btn-save" data-save-idx="${idx}" onclick="saveImageFromStore(${idx})">💾 保存</button></div>`);
+      showPreviewByIndex(idx); closeModal("composeModal");
+    };
+
+    $("applyComposeBtn").onclick = async () => {
+      if (!compBgUrl) { $("composeStatus").textContent = "背景写真を選択してください。"; return; }
+      if (compCharId) $("charSelect").value = compCharId;
+      syncActiveCharBar();
+      composeParams = {
+        x_ratio: compXRatio, y_ratio: compYRatio, scale_ratio: compScaleRatio,
+        flip_h: compFlipH, add_drop_shadow: compShadow, color_match: compColorMatch, light_wrap: compLightWrap,
+        cutout_mode: cutoutMode,
+      };
+      if (compTab === "repose") {
+        attachedImageUrl = compBgUrl; attachedImageName = "背景写真（2ステップ別ポーズ合成）"; attachedMaskUrl = "";
+        compositeMode = "repose_cutout"; spatialFusionMode = false; $("spatialToggleBtn").className = "btn btn-fusion off"; $("spatialToggleBtn").textContent = "✨ 空間融合";
+      } else {
+        let baseUrl = compBgUrl;
+        if (compCutCharUrl) {
+          const comp = await window.pywebview.api.compose_images(compBgUrl, compCutCharUrl, compXRatio, compYRatio, compScaleRatio, compFlipH, compShadow, compColorMatch, compLightWrap);
+          if (comp.ok) baseUrl = comp.composite_data_url;
+        }
+        attachedImageUrl = baseUrl; attachedImageName = "仮配置画像（空間融合）"; attachedMaskUrl = "";
+        spatialFusionMode = true; compositeMode = compCutCharUrl ? "spatial_placed" : "spatial";
+        $("spatialToggleBtn").className = "btn btn-fusion"; $("spatialToggleBtn").textContent = "✨ 空間融合 ON";
+      }
+      setDrawMode(true); syncAttachUI(); closeModal("composeModal"); $("promptInput").focus();
+    };
+
+    // 図鑑・インペイント・サイズ・更新イベント
+    $("charModalBtn").onclick = async () => { await refreshCharacters(); openModal("charModal"); };
+    $("charPickFileBtn").onclick = async () => { const r = await window.pywebview.api.pick_image_file(); if (r.ok && !r.cancelled) openCharEditorWithImage(r.data_url, (r.filename || "").replace(/\.[^.]+$/, "")); };
+    $("charOpenFolderBtn").onclick = () => window.pywebview.api.open_folder("characters");
+    $("charTolSlider").oninput = () => { $("charTolVal").textContent = $("charTolSlider").value; };
+    $("charRecutBtn").onclick = () => refreshCharCutoutPreview(false);
+    $("charQuickRecutBtn").onclick = () => refreshCharCutoutPreview(false);
+    $("charAnalyzeBtn").onclick = runAnalyzeCharacter;
+    $("charStopAnalyzeBtn").onclick = () => window.pywebview.api.cancel_generation();
+    $("charCancelEditBtn").onclick = () => { $("charEditorCard").className = "char-editor"; };
+    $("charSaveBtn").onclick = async () => {
+      const name = $("charNameInput").value.trim() || "マイキャラ";
+      const res = (charDraftId && !charCutDirty)
+        ? await window.pywebview.api.update_character(charDraftId, name, $("charTagsInput").value.trim(), $("charSummaryInput").value.trim())
+        : await window.pywebview.api.save_character_item(name, charDraftOrigUrl, $("charTagsInput").value.trim(), $("charSummaryInput").value.trim(), parseInt($("charTolSlider").value || "38", 10), charDraftId, charDraftCutUrl, cutoutMode);
+      if (res.ok && res.character) {
+        $("charEditorCard").className = "char-editor"; lastCharUiKey = "";
+        await refreshCharacters(); $("charSelect").value = res.character.id; syncActiveCharBar();
+      }
+    };
+
+    $("openInpaintBtn").onclick = () => { if (attachedImageUrl) openModal("inpaintModal"); };
+    $("openComposeBtn").onclick = () => openComposeModal();
+    $("quickComposeBtn").onclick = () => openComposeModal();
+    $("saveAttachCharBtn").onclick = () => { if (attachedImageUrl) openCharEditorWithImage(attachedImageUrl, attachedImageName); };
+    $("clearAttachBtn").onclick = clearAttachment;
+    $("clearMaskBtn").onclick = () => { attachedMaskUrl = ""; syncAttachUI(); };
+    $("denoiseSlider").oninput = () => { $("denoiseVal").textContent = parseFloat($("denoiseSlider").value).toFixed(2); };
+
+    $("patchBtn").onclick = async () => { const r = await window.pywebview.api.get_app_info(); if (r.ok) { renderPatchNotesList(r.patch_notes.notes); applyUpdateStateUI(r.update); } openModal("patchModal"); };
+    $("versionBadge").onclick = () => $("patchBtn").click();
+    $("closePatchModalBtn").onclick = async () => { await window.pywebview.api.mark_patch_notes_seen(); closeModal("patchModal"); };
+    $("checkUpdateBtn").onclick = async () => { const r = await window.pywebview.api.check_app_update($("cfgGithubRepo").value); applyUpdateStateUI(r); };
+    $("downloadUpdateBtn").onclick = async () => { const r = await window.pywebview.api.start_app_update_download(); if (!r.ok) applyUpdateStateUI({ ...(latestUpdateState || {}), error: r.error }); else applyUpdateStateUI({ ...(latestUpdateState || {}), busy: true, message: "ダウンロード開始…" }); };
+    $("applyUpdateBtn").onclick = async () => { await window.pywebview.api.apply_app_update(); };
+
+    $("cancelPackBtn").onclick = () => window.pywebview.api.cancel_edit_pack_install();
+    $("statusBtn").onclick = () => { refreshStatus(); openModal("setupModal"); };
+    $("ckptSelect").onchange = () => { syncSpatialTipBar(); syncAttachUI(); };
+    $("reloadBtn").onclick = async () => { await window.pywebview.api.auto_sort_models(); lastCkptJson = ""; lastLoraJson = ""; lastCharUiKey = ""; await refreshCharacters(); await refreshStatus(); };
+    $("modelsFolderBtn").onclick = () => window.pywebview.api.open_folder("models");
+    $("lorasFolderBtn").onclick = () => window.pywebview.api.open_folder("loras");
+    $("outputsFolderBtn").onclick = () => window.pywebview.api.open_folder("outputs");
+    $("openModelsInSetupBtn").onclick = () => window.pywebview.api.open_folder("models");
+    $("openLorasInSetupBtn").onclick = () => window.pywebview.api.open_folder("loras");
+    $("installOllamaBtn").onclick = () => window.pywebview.api.start_ollama_install();
+    $("installComfyBtn").onclick = () => window.pywebview.api.start_comfy_install();
+    $("restartEnginesBtn").onclick = () => window.pywebview.api.restart_engines();
+    $("pullLlmBtn").onclick = () => window.pywebview.api.start_llm_pull($("llmPreset").value);
+    $("pullCustomBtn").onclick = () => window.pywebview.api.start_llm_pull($("llmCustom").value);
+
+    $("newChatBtn").onclick = async () => {
+      if (isBusy) await requestCancel();
+      await window.pywebview.api.reset_chat();
+      $("histCount").textContent = "0"; imageStore.length = 0; textStore.length = 0;
+      Object.keys(imageSavedMap).forEach((k) => delete imageSavedMap[k]); currentPreviewIdx = -1;
+      $("previewSaveBtn").style.display = "none"; $("previewBox").innerHTML = "ここに生成した画像が大きく表示されます";
+      clearAttachment(); $("timeline").innerHTML = `<div class="msg ai">新しい会話を始めました。</div>`;
+    };
+
+    $("addModelBtn").onclick = async () => { const r = await window.pywebview.api.add_model_files(); if (r.ok && r.imported && r.imported.length) { lastCkptJson = ""; await refreshStatus(); } };
+
+    $("sizeChipBtn").onclick = () => { $("sizeW").value = currentW; $("sizeH").value = currentH; openModal("sizeModal"); };
+    $("applySizeBtn").onclick = async () => {
+      currentW = clampDim($("sizeW").value); currentH = clampDim($("sizeH").value); hiresFixEnabled = $("hiresFixCheck").checked;
+      $("sizeLabel").textContent = `${currentW}×${currentH}`; closeModal("sizeModal");
+      await window.pywebview.api.update_config({ default_width: currentW, default_height: currentH, hires_fix: hiresFixEnabled });
+    };
+
+    $("settingsBtn").onclick = async () => { await refreshStatus(); openModal("settingsModal"); };
+    $("saveSettingsBtn").onclick = async () => {
+      const next = {
+        memory_mode: $("cfgMemoryMode").value, think_level: $("cfgThinkLevel").value,
+        ollama_model: $("cfgOllamaModelSelect").value, show_english_prompt: $("cfgShowEng").checked,
+        github_repo: $("cfgGithubRepo").value.trim(), ollama_url: $("cfgOllamaUrl").value.trim(), comfy_url: $("cfgComfyUrl").value.trim(),
+      };
+      await window.pywebview.api.update_config(next); appConfig = { ...appConfig, ...next };
+      $("thinkLevelSelect").value = next.think_level; closeModal("settingsModal"); refreshStatus();
+    };
+
     async function refreshStatus() {
-      if (!window.pywebview || !window.pywebview.api || isRefreshing) return;
+      if (!window.pywebview || isRefreshing) return;
       isRefreshing = true;
       try {
         const st = await window.pywebview.api.get_status();
         const ok = st.ollama.ok && st.comfy.ok;
         $("statusDot").className = "dot" + (ok ? " ok" : "");
         $("statusText").textContent = ok ? "準備OK" : "準備待ち";
-        if (typeof st.history_count === "number") $("histCount").textContent = st.history_count;
-        if (typeof st.character_count === "number") $("charCount").textContent = st.character_count;
-
+        $("histCount").textContent = st.history_count ?? 0;
+        $("charCount").textContent = st.character_count ?? 0;
         if (st.cutout) applyCutoutStatusUI(st.cutout);
+        if (st.edit_packs) renderEditPacksUI(st.edit_packs);
+        if (st.update) applyUpdateStateUI(st.update);
 
-        latestOllamaModels = st.ollama.models || [];
-        latestOllamaDetails = st.ollama.model_details || [];
-        currentSelectedLlm = st.selected_llm || "";
-        appConfig.ollama_model = st.configured_llm ?? appConfig.ollama_model ?? "";
-        renderLlmControls(latestOllamaDetails, currentSelectedLlm, appConfig.ollama_model);
-
-        const models = st.comfy.models || [];
-        latestModels = models;
+        const models = st.comfy.models || []; latestModels = models;
         const ckptJson = JSON.stringify(models);
         if (ckptJson !== lastCkptJson) {
           lastCkptJson = ckptJson;
-          const sel = $("ckptSelect");
-          const prev = sel.value;
-          sel.innerHTML = "";
-          if (models.length) {
-            models.forEach((m) => {
-              const opt = document.createElement("option");
-              opt.value = m.name;
-              const editMark = m.is_edit_model ? "✨" : "";
-              const warnMark = (m.missing_parts && m.missing_parts.length) ? " ⚠️不足あり" : "";
-              opt.textContent = `${editMark}[${m.family}] ${m.name}${warnMark}`;
-              sel.appendChild(opt);
-            });
-            if (prev && models.some((m) => m.name === prev)) sel.value = prev;
-          } else {
-            const opt = document.createElement("option");
-            opt.value = "";
-            opt.textContent = "本体モデルなし（「＋ モデル追加」へ）";
-            sel.appendChild(opt);
-          }
-          updateModelInfoBar();
+          const sel = $("ckptSelect"), prev = sel.value; sel.innerHTML = "";
+          models.forEach((m) => { const o = document.createElement("option"); o.value = m.name; o.textContent = `${m.is_edit_model ? "✨" : ""}[${m.family}] ${m.name}`; sel.appendChild(o); });
+          if (prev && models.some((m) => m.name === prev)) sel.value = prev;
         }
 
-        const loras = st.comfy.loras || [];
-        latestLoras = loras;
+        const loras = st.comfy.loras || []; latestLoras = loras;
         const loraJson = JSON.stringify(loras);
         if (loraJson !== lastLoraJson) {
           lastLoraJson = loraJson;
-          const lsel = $("loraSelect");
-          const prevLora = lsel.value;
-          lsel.innerHTML = "";
-          const noneOpt = document.createElement("option");
-          noneOpt.value = "";
-          noneOpt.textContent = loras.length ? "LoRA: なし" : "LoRA: なし（フォルダ空）";
-          lsel.appendChild(noneOpt);
-          loras.forEach((l) => {
-            const opt = document.createElement("option");
-            opt.value = l.name;
-            opt.textContent = `LoRA [${l.family}]: ${l.name}`;
-            lsel.appendChild(opt);
-          });
-          if (prevLora && loras.some((l) => l.name === prevLora)) lsel.value = prevLora;
-          syncLoraStrengthUI();
-        } else {
-          updateModelInfoBar();
+          const lsel = $("loraSelect"), prevL = lsel.value; lsel.innerHTML = `<option value="">LoRA: なし</option>`;
+          loras.forEach((l) => { const o = document.createElement("option"); o.value = l.name; o.textContent = `LoRA [${l.family}]: ${l.name}`; lsel.appendChild(o); });
+          if (prevL && loras.some((l) => l.name === prevL)) lsel.value = prevL;
         }
 
-        const cutoutLabel = st.cutout && st.cutout.ready
-          ? "利用可能"
-          : (st.cutout && st.cutout.rembg_ready ? "本体導入済" : "未導入");
-        $("setupStatusDetail").innerHTML =
-          `Ollama: ${st.ollama.ok ? "稼働中 (使用中: " + esc(st.selected_llm || "LLM未取得") + ")" : (st.ollama_installed ? "停止中" : "未導入")}<br>` +
-          `ComfyUI: ${st.comfy.ok ? "稼働中 (" + esc(st.comfy.gpu) + " / " + st.comfy.vram_gb + "GB)" : (st.comfy_installed ? "停止中" : "未導入（「ComfyUIを自動導入」を押してください）")}<br>` +
-          `AI背景切り抜き: ${cutoutLabel} / 本体モデル: ${models.length}件 / LoRA: ${loras.length}件 / 保存キャラ: ${st.character_count || 0}件 / LLM: ${latestOllamaModels.length}件`;
+        const details = st.ollama.model_details || [];
+        const qSel = $("llmQuickSelect"), prevQ = qSel.value; qSel.innerHTML = `<option value="">LLM: 自動選択</option>`;
+        details.forEach((d) => { const o = document.createElement("option"); o.value = d.name; o.textContent = `LLM: ${d.name}`; qSel.appendChild(o); });
+        if (prevQ) qSel.value = prevQ;
 
-        if (st.setup) {
-          $("setupBar").style.width = `${st.setup.progress || 0}%`;
-          if (st.setup.busy || st.setup.progress > 0) {
-            $("setupMsg").textContent = st.setup.message || "待機中";
-          }
-        }
-      } catch (e) {
-        $("statusDot").className = "dot err";
-        $("statusText").textContent = "状態取得エラー";
-        $("setupStatusDetail").innerHTML = `エラー詳細: ${esc(e)}`;
-      } finally {
-        isRefreshing = false;
-      }
+        $("setupStatusDetail").innerHTML = `Ollama: ${st.ollama.ok ? "稼働中 (" + esc(st.selected_llm) + ")" : "停止/未導入"} / ComfyUI: ${st.comfy.ok ? "稼働中 (" + esc(st.comfy.gpu) + ")" : "停止/未導入"}`;
+        syncSpatialTipBar();
+      } finally { isRefreshing = false; }
     }
-
-    async function loadCfg() {
-      if (!window.pywebview || !window.pywebview.api) return;
-      try {
-        appConfig = await window.pywebview.api.get_config();
-        setSize(appConfig.default_width || 1024, appConfig.default_height || 1024, true);
-        hiresFixEnabled = appConfig.hires_fix !== false;
-        $("hiresFixCheck").checked = hiresFixEnabled;
-        $("styleSelect").value = appConfig.style_mode || "auto";
-        $("thinkLevelSelect").value = appConfig.think_level || "medium";
-        $("cfgThinkLevel").value = appConfig.think_level || "medium";
-        $("loraStrength").value = (appConfig.lora_strength ?? 0.8).toFixed(2);
-        syncLoraStrengthUI();
-        $("cfgMemoryMode").value = appConfig.memory_mode || "handoff";
-        refreshLlmSelectOptions();
-        $("cfgShowEng").checked = !!appConfig.show_english_prompt;
-        $("cfgOllamaUrl").value = appConfig.ollama_url || "http://127.0.0.1:11435";
-        $("cfgComfyUrl").value = appConfig.comfy_url || "http://127.0.0.1:8189";
-      } catch (e) {
-        console.error("loadCfg failed:", e);
-      }
-    }
-
-    async function sendPrompt() {
-      if (isBusy) return;
-      const text = $("promptInput").value.trim();
-      if (!text) return;
-      $("promptInput").value = "";
-
-      cancelRequested = false;
-      setBusyUI(true);
-
-      const thinkLevel = $("thinkLevelSelect").value;
-      const isDrawing = drawMode;
-      const sendImgUrl = attachedImageUrl;
-      const sendMaskUrl = attachedMaskUrl;
-      const sendDenoise = parseFloat($("denoiseSlider").value || "0.65");
-      const sendCharId = $("charSelect").value || "";
-      const sendCompMode = compositeMode || "";
-      const sendFusion = Boolean(realAnimeFusion && sendCompMode !== "blend");
-      const sendEraseBg = Boolean($("eraseBgCheck").checked && sendCompMode !== "blend");
-      const sendCropStitch = Boolean($("cropStitchCheck").checked);
-      const isEditSpec = isCurrentModelEditSpecialized();
-
-      let tagLabel = "";
-      if (isDrawing) {
-        if (sendCompMode === "blend") {
-          tagLabel = `🖼️ 2枚合成・馴染ませ (強さ ${sendDenoise.toFixed(2)})`;
-        } else if (sendCompMode === "repose") {
-          tagLabel = "🖼️ 2枚合成・別ポーズ融合";
-        } else if (sendFusion && sendMaskUrl) {
-          tagLabel = `✨ リアル×アニメ融合 (強さ ${sendDenoise.toFixed(2)})`;
-        } else if (sendMaskUrl) {
-          tagLabel = `🖌️ 部分修正 (強さ ${sendDenoise.toFixed(2)})`;
-        } else if (sendImgUrl && isEditSpec) {
-          tagLabel = "✨ ネイティブ対話編集";
-        } else if (sendImgUrl && autoEditMode) {
-          tagLabel = "✨ AI自動範囲認識で修正";
-        } else if (sendImgUrl) {
-          tagLabel = `✏️ 画像改変 (強さ ${sendDenoise.toFixed(2)})`;
-        } else {
-          tagLabel = `🎨 画像を作成 (${currentW}×${currentH})`;
-        }
-      } else if (sendImgUrl) {
-        tagLabel = "💬 画像付き相談";
-      }
-      if (isDrawing && sendCharId) {
-        const ch = latestCharacters.find((x) => x.id === sendCharId);
-        if (ch) tagLabel += ` / 👤 ${ch.name}`;
-      }
-
-      const userTag = tagLabel ? `<div class="msg-tag">${esc(tagLabel)}</div>` : "";
-      const userThumb = sendImgUrl ? `<img class="user-thumb" src="${sendImgUrl}">` : "";
-      const userCopyIdx = saveCopyText(text);
-      addMsg(
-        "user",
-        `${userTag}<div class="chat-body">${esc(text)}</div>${userThumb}` +
-        `<div class="msg-actions"><button class="btn-xs" onclick="copyFromStore(${userCopyIdx}, this)">📋 コピー</button></div>`
-      );
-
-      const bubble = addMsg(
-        "ai",
-        isDrawing
-          ? `<div class="gauge-box">
-              <div class="gauge-item">
-                <div class="gauge-head"><span>① LLM 解析・変換</span><span class="llm-msg">開始中…</span></div>
-                <div class="gauge-track"><div class="gauge-fill llm-fill"></div></div>
-              </div>
-              <div class="gauge-item">
-                <div class="gauge-head"><span>② 画像生成</span><span class="img-msg">待機中</span></div>
-                <div class="gauge-track"><div class="gauge-fill img-fill"></div></div>
-              </div>
-            </div>
-            <div class="meta elapsed-msg">経過: 0秒</div>`
-          : `<div class="gauge-box">
-              <div class="gauge-item">
-                <div class="gauge-head"><span>💬 LLM 応答中</span><span class="llm-msg">開始中…</span></div>
-                <div class="gauge-track"><div class="gauge-fill llm-fill"></div></div>
-              </div>
-            </div>
-            <div class="meta elapsed-msg">経過: 0秒</div>`
-      );
-      activeBubble = bubble;
-
-      const startedAt = Date.now();
-      const pollTimer = setInterval(async () => {
-        if (cancelRequested) return;
-        const sec = Math.floor((Date.now() - startedAt) / 1000);
-        const el = bubble.querySelector(".elapsed-msg");
-        if (el) el.textContent = `経過: ${sec}秒`;
-
-        try {
-          const g = await window.pywebview.api.get_gen_state();
-          if (cancelRequested) return;
-          const llmFill = bubble.querySelector(".llm-fill");
-          const llmMsg = bubble.querySelector(".llm-msg");
-          const imgFill = bubble.querySelector(".img-fill");
-          const imgMsg = bubble.querySelector(".img-msg");
-
-          if (llmFill) {
-            llmFill.style.width = `${g.llm_pct}%`;
-            llmFill.className = "gauge-fill llm-fill" + (g.llm_pct >= 100 ? " done" : "");
-          }
-          if (llmMsg) llmMsg.textContent = g.llm_msg;
-          if (imgFill) {
-            imgFill.style.width = `${g.img_pct}%`;
-            imgFill.className = "gauge-fill img-fill" + (g.img_pct >= 100 ? " done" : "");
-          }
-          if (imgMsg) imgMsg.textContent = g.img_msg;
-        } catch (_) {}
-      }, 450);
-
-      try {
-        if (!isDrawing) {
-          const res = await window.pywebview.api.chat(text, thinkLevel, sendImgUrl);
-          if (cancelRequested || res.cancelled) {
-            bubble.innerHTML =
-              `<div class="cancelled-note">⏹ 処理を停止しました（会話履歴は更新されていません）` +
-              `<button class="btn-xs" onclick="restoreTextFromStore(${userCopyIdx})">↩ 指示文を入力欄に戻す</button></div>`;
-          } else if (!res.ok) {
-            bubble.innerHTML = `エラー: ${esc(res.error)}`;
-          } else {
-            if (typeof res.history_count === "number") $("histCount").textContent = res.history_count;
-            const replyCopyIdx = saveCopyText(res.reply);
-            const thinkHtml = res.thinking
-              ? `<details class="prompt-detail"><summary>💭 思考プロセスを見る</summary><p>${esc(res.thinking)}</p></details>`
-              : "";
-            bubble.innerHTML =
-              `${thinkHtml}` +
-              `<div class="chat-body">${esc(res.reply)}</div>` +
-              `<div class="msg-actions">` +
-                `<button class="btn" onclick="copyFromStore(${replyCopyIdx}, this)">📋 コピー</button>` +
-                `<button class="btn" onclick="quickDrawFromChat()">🎨 この流れで画像を作る</button>` +
-              `</div>`;
-          }
-        } else {
-          const selectedModel = $("ckptSelect").value;
-          const selectedLora = $("loraSelect").value;
-          const loraVal = parseFloat($("loraStrength").value || "0.8");
-          const res = await window.pywebview.api.generate(
-            text,
-            currentW,
-            currentH,
-            selectedModel,
-            $("styleSelect").value,
-            selectedLora,
-            loraVal,
-            thinkLevel,
-            sendImgUrl,
-            sendMaskUrl,
-            sendDenoise,
-            autoEditMode,
-            hiresFixEnabled,
-            sendCharId,
-            sendEraseBg,
-            sendCropStitch,
-            sendCompMode,
-            sendFusion
-          );
-          if (cancelRequested || res.cancelled) {
-            bubble.innerHTML =
-              `<div class="cancelled-note">⏹ 生成を停止しました（添付画像と指示はそのまま使えます）` +
-              `<button class="btn-xs" onclick="restoreTextFromStore(${userCopyIdx})">↩ 指示文を入力欄に戻す</button></div>`;
-          } else if (!res.ok) {
-            bubble.innerHTML = renderDiagnosisHtml(res.diagnosis, res.error, selectedModel);
-          } else {
-            if (typeof res.history_count === "number") $("histCount").textContent = res.history_count;
-            const idx = imageStore.push(res.image_data_url) - 1;
-            const modeLabels = {
-              native_edit: "✨ ネイティブ対話編集",
-              composite_blend: "🖼️ 2枚合成・馴染ませ",
-              fusion_inpaint: "✨ リアル×アニメ融合",
-              auto_inpaint: "✨ AI自動部分修正",
-              inpaint: "🖌️ 部分修正",
-              img2img: "✏️ 画像改変",
-              txt2img: "新規生成",
-            };
-            const modeTag = modeLabels[res.edit_mode] || "生成";
-            const extraFlags = [];
-            if (res.used_hires) extraFlags.push("✨2段階仕上げ");
-            if (res.used_crop_stitch) extraFlags.push("切り出し高精細");
-            if (res.erased_bg) extraFlags.push(`背景消去/強さ${Number(res.applied_denoise).toFixed(2)}`);
-            if (res.character_name) extraFlags.push(`👤${res.character_name}`);
-            const extraStr = extraFlags.length ? ` / ${extraFlags.join("・")}` : "";
-            const loraInfo = res.lora ? ` / LoRA: ${res.lora} (${Number(res.lora_strength).toFixed(2)})` : "";
-            const openAttr = appConfig.show_english_prompt ? " open" : "";
-
-            let autoNoteHtml = "";
-            if (res.auto_detect) {
-              const scopeTxt = res.auto_detect.masked ? "AI自動マスク適用" : "全体自然改変";
-              autoNoteHtml = `<div class="auto-detect-note">✨ AI自動認識: ${esc(res.auto_detect.reason)}（${scopeTxt} / 強さ ${Number(res.auto_detect.denoise).toFixed(2)}）</div>`;
-            }
-
-            const thinkHtml = res.thinking
-              ? `<details class="prompt-detail"><summary>💭 思考プロセスを見る</summary><p>${esc(res.thinking)}</p></details>`
-              : "";
-            let engHtml = "";
-            let promptCopyBtn = "";
-            if (res.english_prompt) {
-              const pCopyIdx = saveCopyText(res.english_prompt);
-              engHtml = `<details class="prompt-detail"${openAttr}><summary>送信した英語プロンプトを見る</summary><p>${esc(res.english_prompt)}</p></details>`;
-              promptCopyBtn = `<button class="btn" onclick="copyFromStore(${pCopyIdx}, this)">📋 プロンプトをコピー</button>`;
-            }
-            bubble.innerHTML =
-              `${modeTag}しました（${res.width}×${res.height}${esc(extraStr)} / ${esc(res.checkpoint)}${esc(loraInfo)}）${autoNoteHtml}${thinkHtml}${engHtml}` +
-              `<img src="${res.image_data_url}" onclick="showPreviewByIndex(${idx})" title="クリックで右プレビューに表示">` +
-              `<div class="msg-actions">` +
-                `<button class="btn btn-save" data-save-idx="${idx}" onclick="saveImageFromStore(${idx})">💾 保存</button>` +
-                `<button class="btn btn-ai" onclick="startEditFromStore(${idx}, false)">✨ 対話でさらに修正</button>` +
-                `<button class="btn" onclick="startEditFromStore(${idx}, true)">🖌️ 部分だけ塗って直す</button>` +
-                `<button class="btn btn-fusion" onclick="saveCharFromStore(${idx})">👤 キャラ保存</button>` +
-                `${promptCopyBtn}` +
-              `</div>`;
-            showPreviewByIndex(idx);
-            clearAttachment();
-          }
-        }
-      } catch (e) {
-        if (cancelRequested) {
-          bubble.innerHTML =
-            `<div class="cancelled-note">⏹ 処理を停止しました` +
-            `<button class="btn-xs" onclick="restoreTextFromStore(${userCopyIdx})">↩ 指示文を入力欄に戻す</button></div>`;
-        } else {
-          bubble.innerHTML = `通信エラー: ${esc(e)}`;
-        }
-      } finally {
-        clearInterval(pollTimer);
-        activeBubble = null;
-        cancelRequested = false;
-        setBusyUI(false);
-        $("genState").textContent = "";
-      }
-    }
-
-    // ===== イベント登録 =====
-    $("sendBtn").onclick = () => {
-      if (isBusy) requestCancel();
-      else sendPrompt();
-    };
-    $("promptInput").addEventListener("keydown", (e) => {
-      if (e.key === "Enter" && !e.shiftKey) {
-        e.preventDefault();
-        if (!isBusy) sendPrompt();
-      }
-    });
-
-    $("previewSaveBtn").onclick = () => {
-      if (currentPreviewIdx >= 0) saveImageFromStore(currentPreviewIdx);
-    };
-
-    $("drawToggleBtn").onclick = () => setDrawMode(!drawMode);
-    $("charSelect").onchange = syncAttachUI;
-    $("autoEditToggleBtn").onclick = () => {
-      autoEditMode = !autoEditMode;
-      syncAttachUI();
-    };
-    $("fusionToggleBtn").onclick = () => {
-      realAnimeFusion = !realAnimeFusion;
-      if (realAnimeFusion) {
-        $("eraseBgCheck").checked = true;
-        $("cropStitchCheck").checked = true;
-        if (parseFloat($("denoiseSlider").value) < 0.95) {
-          $("denoiseSlider").value = "1.00";
-        }
-      }
-      syncAttachUI();
-    };
-
-    $("attachImgBtn").onclick = async () => {
-      if (!window.pywebview) return;
-      const res = await window.pywebview.api.pick_image_file();
-      if (res.ok && !res.cancelled && res.data_url) {
-        setAttachedImage(res.data_url, res.filename, false);
-      } else if (!res.ok) {
-        addMsg("ai", `画像読み込みエラー: ${esc(res.error)}`);
-      }
-    };
-    $("clearAttachBtn").onclick = clearAttachment;
-    $("clearMaskBtn").onclick = () => {
-      attachedMaskUrl = "";
-      compositeMode = "";
-      $("eraseBgCheck").checked = false;
-      syncAttachUI();
-    };
-    $("openInpaintBtn").onclick = openInpaintEditor;
-    $("openComposeBtn").onclick = () => openComposeModal();
-    $("quickComposeBtn").onclick = () => openComposeModal();
-    $("saveAttachCharBtn").onclick = () => {
-      if (attachedImageUrl) openCharEditorWithImage(attachedImageUrl, attachedImageName || "マイキャラ");
-    };
-    $("denoiseSlider").oninput = () => { $("denoiseVal").textContent = parseFloat($("denoiseSlider").value).toFixed(2); };
-
-    // マイキャラ図鑑イベント
-    $("charModalBtn").onclick = async () => {
-      await refreshCharacters();
-      openModal("charModal");
-    };
-    $("charPickFileBtn").onclick = async () => {
-      if (!window.pywebview) return;
-      const res = await window.pywebview.api.pick_image_file();
-      if (res.ok && !res.cancelled && res.data_url) {
-        const baseName = (res.filename || "").replace(/\.[^.]+$/, "");
-        openCharEditorWithImage(res.data_url, baseName);
-      } else if (!res.ok) {
-        $("charEditorStatus").textContent = `読込エラー: ${res.error}`;
-      }
-    };
-    $("charOpenFolderBtn").onclick = () => window.pywebview && window.pywebview.api.open_folder("characters");
-    $("guideOpenCharsBtn").onclick = () => window.pywebview && window.pywebview.api.open_folder("characters");
-    $("charTolSlider").oninput = () => { $("charTolVal").textContent = $("charTolSlider").value; };
-    $("charTolSlider").onchange = () => refreshCharCutoutPreview(false);
-    $("charRecutBtn").onclick = () => refreshCharCutoutPreview(false);
-    $("charQuickRecutBtn").onclick = () => refreshCharCutoutPreview(false);
-    $("charAnalyzeBtn").onclick = runAnalyzeCharacter;
-    $("charStopAnalyzeBtn").onclick = () => window.pywebview && window.pywebview.api.cancel_generation();
-    $("charCancelEditBtn").onclick = () => { $("charEditorCard").className = "char-editor"; };
-    $("charSaveBtn").onclick = async () => {
-      if (!window.pywebview) return;
-      const name = $("charNameInput").value.trim() || "マイキャラ";
-      const tags = $("charTagsInput").value.trim();
-      const summary = $("charSummaryInput").value.trim();
-      const tol = parseInt($("charTolSlider").value || "38", 10);
-
-      $("charSaveBtn").disabled = true;
-      try {
-        let res;
-        if (charDraftId && !charCutDirty) {
-          res = await window.pywebview.api.update_character(charDraftId, name, tags, summary);
-        } else {
-          res = await window.pywebview.api.save_character_item(
-            name, charDraftOrigUrl, tags, summary, tol, charDraftId, charDraftCutUrl
-          );
-        }
-        if (res.ok && res.character) {
-          $("charEditorStatus").textContent = `✅ 「${res.character.name}」を保存しました！`;
-          $("charEditorCard").className = "char-editor";
-          lastCharUiKey = "";
-          await refreshCharacters();
-          $("charSelect").value = res.character.id;
-          syncAttachUI();
-        } else {
-          $("charEditorStatus").textContent = `保存エラー: ${res.error}`;
-        }
-      } finally {
-        $("charSaveBtn").disabled = false;
-      }
-    };
-
-    // 2枚合成エディタイベント
-    $("composePickBgBtn").onclick = async () => {
-      if (!window.pywebview) return;
-      const res = await window.pywebview.api.pick_image_file();
-      if (res.ok && !res.cancelled && res.data_url) {
-        loadCompBg(res.data_url);
-        $("composeStatus").textContent = `背景「${res.filename}」を読み込みました。`;
-      }
-    };
-    $("composeCharSelect").onchange = () => selectSavedCharForCompose($("composeCharSelect").value);
-    $("composePickCharBtn").onclick = async () => {
-      if (!window.pywebview) return;
-      const res = await window.pywebview.api.pick_image_file();
-      if (res.ok && !res.cancelled && res.data_url) {
-        compCharId = "";
-        $("composeCharSelect").value = "";
-        compRawCharUrl = res.data_url;
-        syncCompModeUI();
-        await recutComposeChar(false);
-        if (compCutCharUrl) {
-          $("composeStatus").textContent = `「${res.filename}」を切り抜いて配置しました。ドラッグで位置調整してください。`;
-        }
-      }
-    };
-    $("composeTolSlider").oninput = () => { $("composeTolVal").textContent = $("composeTolSlider").value; };
-    $("composeRecutBtn").onclick = () => recutComposeChar(false);
-    $("composeQuickRecutBtn").onclick = () => recutComposeChar(false);
-    $("composeScaleSlider").oninput = () => {
-      compScaleRatio = parseFloat($("composeScaleSlider").value || "0.65");
-      $("composeScaleVal").textContent = `${Math.round(compScaleRatio * 100)}%`;
-      renderComposeCanvas();
-    };
-    $("composeFlipBtn").onclick = () => {
-      compFlipH = !compFlipH;
-      $("composeFlipBtn").className = compFlipH ? "btn btn-active" : "btn";
-      renderComposeCanvas();
-    };
-    $("composeShadowCheck").onchange = () => {
-      compShadow = $("composeShadowCheck").checked;
-      renderComposeCanvas();
-    };
-    $("composeModeBlendBtn").onclick = () => { compMode = "blend"; syncCompModeUI(); renderComposeCanvas(); };
-    $("composeModeReposeBtn").onclick = () => { compMode = "repose"; syncCompModeUI(); renderComposeCanvas(); };
-
-    const compCanvas = $("composeCanvas");
-    function getCompPoint(e) {
-      const rect = compCanvas.getBoundingClientRect();
-      return {
-        x: (e.clientX - rect.left) * (compCanvas.width / rect.width),
-        y: (e.clientY - rect.top) * (compCanvas.height / rect.height),
-      };
-    }
-    compCanvas.addEventListener("pointerdown", (e) => {
-      if (!compCharTrimmed) return;
-      e.preventDefault();
-      compCanvas.setPointerCapture(e.pointerId);
-      const pt = getCompPoint(e);
-      isDraggingComp = true;
-      compDragOffX = pt.x - compCanvas.width * compXRatio;
-      compDragOffY = pt.y - compCanvas.height * compYRatio;
-    });
-    compCanvas.addEventListener("pointermove", (e) => {
-      if (!isDraggingComp) return;
-      const pt = getCompPoint(e);
-      compXRatio = Math.max(-0.1, Math.min(1.1, (pt.x - compDragOffX) / Math.max(1, compCanvas.width)));
-      compYRatio = Math.max(-0.1, Math.min(1.1, (pt.y - compDragOffY) / Math.max(1, compCanvas.height)));
-      renderComposeCanvas();
-    });
-    compCanvas.addEventListener("pointerup", () => { isDraggingComp = false; });
-    compCanvas.addEventListener("pointercancel", () => { isDraggingComp = false; });
-    compCanvas.addEventListener("wheel", (e) => {
-      if (!compCharTrimmed) return;
-      e.preventDefault();
-      const delta = e.deltaY < 0 ? 0.04 : -0.04;
-      compScaleRatio = Math.max(0.15, Math.min(1.60, compScaleRatio + delta));
-      $("composeScaleSlider").value = compScaleRatio.toFixed(2);
-      $("composeScaleVal").textContent = `${Math.round(compScaleRatio * 100)}%`;
-      renderComposeCanvas();
-    }, { passive: false });
-
-    $("applyComposeBtn").onclick = async () => {
-      if (!window.pywebview) return;
-      if (!compBgUrl || !compCutCharUrl) {
-        $("composeStatus").textContent = "背景写真とキャラ画像の両方を選択してください。";
-        return;
-      }
-      $("applyComposeBtn").disabled = true;
-      $("composeStatus").textContent = "合成画像と馴染ませマスクを作成中…";
-      try {
-        const res = await window.pywebview.api.compose_images(
-          compBgUrl,
-          compCutCharUrl,
-          compXRatio,
-          compYRatio,
-          compScaleRatio,
-          compFlipH,
-          compMode === "blend" && compShadow
-        );
-        if (!res.ok) {
-          $("composeStatus").textContent = `合成エラー: ${res.error}`;
-          return;
-        }
-        if (compCharId) $("charSelect").value = compCharId;
-
-        if (compMode === "blend") {
-          attachedImageUrl = res.composite_data_url;
-          attachedImageName = "2枚合成（馴染ませ）";
-          attachedMaskUrl = res.blend_mask_data_url;
-          compositeMode = "blend";
-          realAnimeFusion = false;
-          $("eraseBgCheck").checked = false;
-          $("cropStitchCheck").checked = true;
-          $("denoiseSlider").value = "0.28";
-        } else {
-          attachedImageUrl = compBgUrl;
-          attachedImageName = "2枚合成（別ポーズ融合）";
-          attachedMaskUrl = res.blend_mask_data_url;
-          compositeMode = "repose";
-          realAnimeFusion = true;
-          $("eraseBgCheck").checked = true;
-          $("cropStitchCheck").checked = true;
-          $("denoiseSlider").value = "1.00";
-        }
-        setDrawMode(true);
-        syncAttachUI();
-        closeModal("composeModal");
-        $("promptInput").focus();
-      } finally {
-        $("applyComposeBtn").disabled = false;
-      }
-    };
-
-    // AI自動範囲選択（インペイントモーダル内）
-    $("aiMaskCustomBtn").onclick = () => runAiAutoMask("auto", $("aiMaskCustomInput").value.trim());
-    $("aiMaskCustomInput").addEventListener("keydown", (e) => {
-      if (e.key === "Enter") {
-        e.preventDefault();
-        runAiAutoMask("auto", $("aiMaskCustomInput").value.trim());
-      }
-    });
-    $("inpaintFusionBtn").onclick = () => {
-      realAnimeFusion = !realAnimeFusion;
-      if (realAnimeFusion) {
-        $("inpaintEraseBgCheck").checked = true;
-        $("inpaintCropStitchCheck").checked = true;
-      }
-      syncInpaintFusionBtn();
-    };
-
-    window.addEventListener("paste", (e) => {
-      const items = (e.clipboardData && e.clipboardData.items) || [];
-      for (const item of items) {
-        if (item.type && item.type.startsWith("image/")) {
-          const file = item.getAsFile();
-          if (!file) continue;
-          const reader = new FileReader();
-          reader.onload = () => setAttachedImage(reader.result, "貼り付け画像", false);
-          reader.readAsDataURL(file);
-          e.preventDefault();
-          break;
-        }
-      }
-    });
-
-    const mCanvas = $("inpaintMaskCanvas");
-    mCanvas.addEventListener("pointerdown", (e) => {
-      e.preventDefault();
-      mCanvas.setPointerCapture(e.pointerId);
-      pushMaskUndo();
-      isDrawingMask = true;
-      lastPt = getCanvasPoint(e);
-      drawMaskStroke(lastPt, { x: lastPt.x + 0.1, y: lastPt.y + 0.1 });
-    });
-    mCanvas.addEventListener("pointermove", (e) => {
-      if (!isDrawingMask) return;
-      const pt = getCanvasPoint(e);
-      drawMaskStroke(lastPt, pt);
-      lastPt = pt;
-    });
-    mCanvas.addEventListener("pointerup", () => { isDrawingMask = false; lastPt = null; });
-    mCanvas.addEventListener("pointercancel", () => { isDrawingMask = false; lastPt = null; });
-
-    $("toolBrushBtn").onclick = () => {
-      paintTool = "brush";
-      $("toolBrushBtn").className = "btn btn-active";
-      $("toolEraserBtn").className = "btn";
-    };
-    $("toolEraserBtn").onclick = () => {
-      paintTool = "eraser";
-      $("toolEraserBtn").className = "btn btn-active";
-      $("toolBrushBtn").className = "btn";
-    };
-    $("brushSizeSlider").oninput = () => { $("brushSizeVal").textContent = `${$("brushSizeSlider").value}px`; };
-    $("undoMaskBtn").onclick = () => {
-      if (!maskUndoStack.length) return;
-      const prev = maskUndoStack.pop();
-      $("inpaintMaskCanvas").getContext("2d").putImageData(prev, 0, 0);
-    };
-    $("resetMaskBtn").onclick = () => {
-      pushMaskUndo();
-      const c = $("inpaintMaskCanvas");
-      c.getContext("2d").clearRect(0, 0, c.width, c.height);
-    };
-    $("applyMaskBtn").onclick = () => {
-      attachedMaskUrl = exportBinaryMaskDataUrl();
-      compositeMode = "";
-      $("eraseBgCheck").checked = $("inpaintEraseBgCheck").checked;
-      $("cropStitchCheck").checked = $("inpaintCropStitchCheck").checked;
-      if (attachedMaskUrl) {
-        if (realAnimeFusion || $("eraseBgCheck").checked) {
-          $("denoiseSlider").value = "1.00";
-        } else if (parseFloat($("denoiseSlider").value) < 0.70) {
-          $("denoiseSlider").value = "0.80";
-        }
-      }
-      setDrawMode(true);
-      syncAttachUI();
-      closeModal("inpaintModal");
-    };
-
-    // サイズ・比率ロック連動イベント
-    $("lockRatioBtn").onclick = () => {
-      ratioLocked = !ratioLocked;
-      if (ratioLocked) {
-        const w = clampDim($("sizeW").value || currentW);
-        const h = clampDim($("sizeH").value || currentH);
-        lockedRatio = w / h;
-      }
-      syncRatioLockUI();
-      updateSizeModalStatus();
-    };
-    $("sizeW").addEventListener("input", () => {
-      const w = parseInt($("sizeW").value, 10);
-      if (ratioLocked && Number.isFinite(w) && w >= 64 && lockedRatio > 0) {
-        $("sizeH").value = clampDim(w / lockedRatio);
-      }
-      updateSizeModalStatus();
-    });
-    $("sizeH").addEventListener("input", () => {
-      const h = parseInt($("sizeH").value, 10);
-      if (ratioLocked && Number.isFinite(h) && h >= 64 && lockedRatio > 0) {
-        $("sizeW").value = clampDim(h * lockedRatio);
-      }
-      updateSizeModalStatus();
-    });
-    $("hiresFixCheck").onchange = updateSizeModalStatus;
-
-    $("sizeChipBtn").onclick = () => {
-      $("sizeW").value = currentW;
-      $("sizeH").value = currentH;
-      $("hiresFixCheck").checked = hiresFixEnabled;
-      if (ratioLocked && currentH > 0) lockedRatio = currentW / currentH;
-      syncRatioLockUI();
-      updateSizeModalStatus();
-      openModal("sizeModal");
-    };
-    $("applySizeBtn").onclick = async () => {
-      const w = clampDim($("sizeW").value || 1024);
-      const h = clampDim($("sizeH").value || 1024);
-      hiresFixEnabled = $("hiresFixCheck").checked;
-      setSize(w, h, ratioLocked);
-      closeModal("sizeModal");
-      if (window.pywebview && window.pywebview.api) {
-        await window.pywebview.api.update_config({
-          default_width: currentW,
-          default_height: currentH,
-          hires_fix: hiresFixEnabled,
-        });
-        appConfig.default_width = currentW;
-        appConfig.default_height = currentH;
-        appConfig.hires_fix = hiresFixEnabled;
-      }
-    };
-
-    $("llmQuickSelect").onchange = async () => {
-      const val = $("llmQuickSelect").value;
-      appConfig.ollama_model = val;
-      if (window.pywebview && window.pywebview.api) {
-        await window.pywebview.api.update_config({ ollama_model: val });
-        lastLlmUiKey = "";
-        await refreshStatus();
-      }
-    };
-
-    $("thinkLevelSelect").onchange = async () => {
-      const val = $("thinkLevelSelect").value;
-      $("cfgThinkLevel").value = val;
-      if (window.pywebview && window.pywebview.api) {
-        await window.pywebview.api.update_config({ think_level: val });
-        appConfig.think_level = val;
-      }
-    };
-
-    $("newChatBtn").onclick = async () => {
-      if (isBusy) await requestCancel();
-      if (window.pywebview && window.pywebview.api) {
-        await window.pywebview.api.reset_chat();
-      }
-      $("histCount").textContent = "0";
-      imageStore.length = 0;
-      textStore.length = 0;
-      Object.keys(imageSavedMap).forEach((k) => delete imageSavedMap[k]);
-      imageSavingSet.clear();
-      currentPreviewIdx = -1;
-      $("previewTitle").textContent = "プレビュー";
-      $("previewSaveBtn").style.display = "none";
-      $("previewBox").innerHTML = "ここに生成した画像が大きく表示されます";
-      $("previewSaveNote").textContent = "※画像は自動保存されません。残したい画像だけ「💾 保存」を押してください。";
-      clearAttachment();
-      $("timeline").innerHTML =
-        `<div class="msg ai">新しい会話を始めました（記憶リセット済み）。<br>相談はそのまま送信、描くときは <b>「🎨 画像を作成」</b> を ON にしてください。</div>`;
-    };
-
-    $("addModelBtn").onclick = async () => {
-      if (!window.pywebview) return;
-      const res = await window.pywebview.api.add_model_files();
-      if (!res.ok) {
-        addMsg("ai", `モデル追加エラー: ${esc(res.error)}`);
-        return;
-      }
-      if (res.imported && res.imported.length > 0) {
-        const lines = res.imported.map((item) => {
-          const need = (item.missing_parts && item.missing_parts.length)
-            ? `<br>　⚠️ 不足パーツ: ${esc(item.missing_parts.map((p) => p.label).join(" / "))}`
-            : "";
-          return `・<b>${esc(item.filename)}</b><br>　正体: ${esc(item.kind_ja)}（${esc(item.family_ja)}）<br>　配置先: ${esc(item.to)}<br>　説明: ${esc(item.description)}${need}`;
-        }).join("<br><br>");
-        addMsg("ai", `<b>✅ ファイルを解析して自動配置しました</b><br><br>${lines}`);
-        lastCkptJson = "";
-        lastLoraJson = "";
-        await refreshStatus();
-      }
-    };
-
-    $("ckptSelect").onchange = updateModelInfoBar;
-    $("statusBtn").onclick = () => { lastLlmUiKey = ""; refreshStatus(); openModal("setupModal"); };
-    $("reloadBtn").onclick = async () => {
-      await runAutoSort();
-      lastCkptJson = "";
-      lastLoraJson = "";
-      lastLlmUiKey = "";
-      lastCharUiKey = "";
-      await refreshCharacters();
-      await refreshStatus();
-    };
-    $("modelsFolderBtn").onclick = () => window.pywebview && window.pywebview.api.open_folder("models");
-    $("lorasFolderBtn").onclick = () => window.pywebview && window.pywebview.api.open_folder("loras");
-    $("outputsFolderBtn").onclick = () => window.pywebview && window.pywebview.api.open_folder("outputs");
-    $("openModelsInSetupBtn").onclick = () => window.pywebview && window.pywebview.api.open_folder("models");
-    $("openLorasInSetupBtn").onclick = () => window.pywebview && window.pywebview.api.open_folder("loras");
-    $("guideOpenModelsBtn").onclick = () => window.pywebview && window.pywebview.api.open_folder("models");
-    $("guideOpenLorasBtn").onclick = () => window.pywebview && window.pywebview.api.open_folder("loras");
-    $("guideBtn").onclick = () => openModal("guideModal");
-    $("loraSelect").onchange = syncLoraStrengthUI;
-    $("loraStrength").oninput = syncLoraStrengthUI;
-    $("settingsBtn").onclick = async () => { await refreshStatus(); await loadCfg(); openModal("settingsModal"); };
-    $("saveSettingsBtn").onclick = async () => {
-      const next = {
-        memory_mode: $("cfgMemoryMode").value,
-        think_level: $("cfgThinkLevel").value,
-        ollama_model: $("cfgOllamaModelSelect").value,
-        show_english_prompt: $("cfgShowEng").checked,
-        ollama_url: $("cfgOllamaUrl").value.trim(),
-        comfy_url: $("cfgComfyUrl").value.trim(),
-        default_width: currentW,
-        default_height: currentH,
-        hires_fix: hiresFixEnabled,
-        style_mode: $("styleSelect").value,
-        lora_strength: parseFloat($("loraStrength").value || "0.8"),
-      };
-      await window.pywebview.api.update_config(next);
-      appConfig = { ...appConfig, ...next };
-      $("thinkLevelSelect").value = next.think_level;
-      lastLlmUiKey = "";
-      closeModal("settingsModal");
-      refreshStatus();
-    };
-    $("installOllamaBtn").onclick = () => window.pywebview && window.pywebview.api.start_ollama_install();
-    $("installComfyBtn").onclick = () => window.pywebview && window.pywebview.api.start_comfy_install();
-    $("restartEnginesBtn").onclick = async () => {
-      if (!window.pywebview) return;
-      await window.pywebview.api.restart_engines();
-      setTimeout(() => { lastCkptJson = ""; lastLoraJson = ""; lastLlmUiKey = ""; refreshStatus(); }, 2500);
-    };
-    $("pullLlmBtn").onclick = () => window.pywebview && window.pywebview.api.start_llm_pull($("llmPreset").value);
-    $("pullCustomBtn").onclick = () => window.pywebview && window.pywebview.api.start_llm_pull($("llmCustom").value);
 
     async function initApp() {
-      if (appInitialized) return;
-      if (!window.pywebview || !window.pywebview.api) return;
+      if (appInitialized || !window.pywebview) return;
       appInitialized = true;
       CUTOUT_BAR_IDS.forEach(ensureCutoutBarDOM);
-      setDrawMode(false);
-      syncRatioLockUI();
-      await loadCfg();
-      await runAutoSort();
-      await refreshCharacters();
-      await refreshStatus();
+      syncCutoutModeButtons(); setDrawMode(false);
+      appConfig = await window.pywebview.api.get_config();
+      currentW = appConfig.default_width || 1024; currentH = appConfig.default_height || 1024;
+      $("sizeLabel").textContent = `${currentW}×${currentH}`;
+      $("cfgGithubRepo").value = appConfig.github_repo || "Iris0708/LocalCanvasStudio";
+      $("cfgOllamaUrl").value = appConfig.ollama_url || "http://127.0.0.1:11435";
+      $("cfgComfyUrl").value = appConfig.comfy_url || "http://127.0.0.1:8189";
+      $("cfgShowEng").checked = !!appConfig.show_english_prompt;
+      await refreshCharacters(); await refreshStatus();
+
+      if (!patchShownOnBoot) {
+        patchShownOnBoot = true;
+        const info = await window.pywebview.api.get_app_info();
+        if (info && info.ok && info.patch_notes && info.patch_notes.just_updated) {
+          renderPatchNotesList(info.patch_notes.notes);
+          applyUpdateStateUI(info.update);
+          openModal("patchModal");
+        }
+      }
       setInterval(refreshStatus, 3000);
     }
 
     window.addEventListener("pywebviewready", initApp);
     window.addEventListener("DOMContentLoaded", () => {
-      let tries = 0;
-      const bootTimer = setInterval(() => {
-        tries += 1;
-        if (window.pywebview && window.pywebview.api) {
-          clearInterval(bootTimer);
-          initApp();
-        } else if (tries >= 20) {
-          clearInterval(bootTimer);
-          if (!appInitialized) {
-            $("statusDot").className = "dot err";
-            $("statusText").textContent = "接続失敗";
-          }
-        }
-      }, 500);
+      const t = setInterval(() => { if (window.pywebview && window.pywebview.api) { clearInterval(t); initApp(); } }, 500);
     });
   </script>
 </body>
