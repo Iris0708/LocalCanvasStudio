@@ -3,6 +3,7 @@ import io
 import json
 import os
 import random
+import threading
 import time
 import uuid
 import requests
@@ -17,6 +18,43 @@ from model_inspector import (
     diagnose_error,
     is_edit_family,
 )
+
+_active_ws_lock = threading.Lock()
+_active_ws_list: list = []
+
+
+def _is_cancelled(cancel_event: threading.Event | None) -> bool:
+    return cancel_event is not None and cancel_event.is_set()
+
+
+def _cancelled_result() -> dict:
+    return {
+        "ok": False,
+        "cancelled": True,
+        "error": "ユーザーにより処理が停止されました。",
+    }
+
+
+def interrupt_comfy(base_url: str) -> None:
+    """ComfyUI の実行中ジョブを中断し、待機キュー消去と WebSocket 切断を行う"""
+    url = base_url.rstrip("/")
+    try:
+        requests.post(f"{url}/interrupt", timeout=3)
+    except Exception:
+        pass
+    try:
+        requests.post(f"{url}/queue", json={"clear": True}, timeout=3)
+    except Exception:
+        pass
+
+    with _active_ws_lock:
+        targets = list(_active_ws_list)
+        _active_ws_list.clear()
+    for ws in targets:
+        try:
+            ws.close()
+        except Exception:
+            pass
 
 
 def _fetch_model_list(base_url: str, endpoint: str) -> list[str]:
@@ -184,7 +222,6 @@ def round_dim(value: int, step: int = 8, max_val: int = 4096) -> int:
 
 
 def _safe_diffusion_max_side(family: str, vram_gb: float) -> int:
-    """VRAM容量とモデル系統に応じて、1枚の拡散生成がOOMしない安全な長辺上限を返す"""
     if vram_gb and vram_gb <= 10.5:
         return 1536
     if family in ("KREA2", "QWEN", "QWEN_EDIT", "KONTEXT", "FLUX", "SD3"):
@@ -200,9 +237,6 @@ def _plan_generation_dims(
     vram_gb: float,
     hires_fix: bool,
 ) -> tuple[int, int, int, int, bool]:
-    """
-    指定解像度から、1段階目(base_w, base_h)・2段階目(gen_w, gen_h)・Hires.fix実施有無を決定する。
-    """
     safe_max = _safe_diffusion_max_side(family, vram_gb)
     if max(target_w, target_h) > safe_max:
         scale = safe_max / float(max(target_w, target_h))
@@ -215,7 +249,6 @@ def _plan_generation_dims(
     if not hires_fix:
         return gen_w, gen_h, gen_w, gen_h, False
 
-    # 高解像度（長辺1344px超 または 総画素数が約137万px超）は2段階仕上げで構図崩れを防止
     trigger_long = 1024 if family == "SD1.5" else 1344
     trigger_area = (768 * 768) if family == "SD1.5" else (1344 * 1024)
     if max(gen_w, gen_h) <= trigger_long and (gen_w * gen_h) <= trigger_area:
@@ -230,7 +263,6 @@ def _plan_generation_dims(
     base_w = round_dim(int(round(gen_w * s)), step, max_val=safe_max)
     base_h = round_dim(int(round(gen_h * s)), step, max_val=safe_max)
 
-    # 1段階目と2段階目の差が小さすぎる場合は1段階でそのまま生成
     if gen_w < int(base_w * 1.12) and gen_h < int(base_h * 1.12):
         return gen_w, gen_h, gen_w, gen_h, False
 
@@ -320,45 +352,93 @@ def build_mask_from_boxes(
     return f"data:image/png;base64,{b64}", False
 
 
-def _prepare_and_upload_edit_image(
-    base_url: str,
-    init_image_data_url: str,
-    mask_data_url: str,
-    step: int,
-    max_side: int = 2048,
-) -> tuple[str, Image.Image, Image.Image | None, int, int, int, int]:
+def _erase_masked_area_rgb(rgb_img: Image.Image, mask_gray: Image.Image) -> Image.Image:
     """
-    元画像（＋マスク）をComfyUIへアップロードする。
-    戻り値: (uploaded_name, resized_rgb, mask_gray, gen_w, gen_h, exact_w, exact_h)
+    マスク内の元背景（手すり・金属柵・柱などの強い線）を周辺平均色＋微細ノイズで消去し、
+    VAEエンコード時に元背景がキャラ描画へ干渉するのを防ぐ。
     """
-    orig = Image.open(io.BytesIO(_decode_data_url(init_image_data_url))).convert("RGB")
-    ow, oh = orig.size
-    exact_w = max(256, min(4096, ow))
-    exact_h = max(256, min(4096, oh))
+    w, h = rgb_img.size
+    sw = max(16, min(128, w // 4))
+    sh = max(16, min(128, h // 4))
+    s_rgb = rgb_img.resize((sw, sh), Image.BILINEAR)
+    s_mask = mask_gray.resize((sw, sh), Image.NEAREST)
 
-    scale = min(1.0, max_side / float(max(ow, oh)))
-    if max(ow, oh) < 512:
-        scale = 768.0 / float(max(ow, oh))
-        exact_w = int(round(ow * scale))
-        exact_h = int(round(oh * scale))
-    tw = round_dim(int(round(ow * scale)), step, max_val=max_side)
-    th = round_dim(int(round(oh * scale)), step, max_val=max_side)
-    resized_rgb = orig.resize((tw, th), Image.LANCZOS)
+    r_sum = g_sum = b_sum = cnt = 0
+    for (r, g, b), m in zip(s_rgb.getdata(), s_mask.getdata()):
+        if m < 64:
+            r_sum += r
+            g_sum += g
+            b_sum += b
+            cnt += 1
+    avg_color = (r_sum // cnt, g_sum // cnt, b_sum // cnt) if cnt > 0 else (128, 128, 128)
 
-    mask_gray = None
-    if mask_data_url:
-        m_img = Image.open(io.BytesIO(_decode_data_url(mask_data_url))).convert("L")
-        mask_gray = m_img.resize((tw, th), Image.LANCZOS).filter(ImageFilter.GaussianBlur(radius=6))
-        alpha_band = mask_gray.point(lambda p: 255 - p)
-        r, g, b = resized_rgb.split()
-        upload_img = Image.merge("RGBA", (r, g, b, alpha_band))
-    else:
-        upload_img = resized_rgb
+    fill_base = Image.new("RGB", (w, h), avg_color)
+    nw = max(1, w // 4)
+    nh = max(1, h // 4)
+    noise_rgb = Image.frombytes("RGB", (nw, nh), os.urandom(nw * nh * 3)).resize((w, h), Image.BILINEAR)
+    fill_img = Image.blend(fill_base, noise_rgb, 0.22)
 
+    erase_mask = mask_gray.point(lambda p: 255 if p >= 96 else 0).filter(ImageFilter.GaussianBlur(radius=3))
+    return Image.composite(fill_img, rgb_img, erase_mask)
+
+
+def _compute_crop_box(
+    mask_gray: Image.Image,
+    img_w: int,
+    img_h: int,
+    pad_ratio: float = 0.45,
+    min_pad_px: int = 64,
+    max_cover_ratio: float = 0.58,
+) -> tuple[int, int, int, int] | None:
+    """マスク周辺に余白を持たせた切り抜き領域 (cx1, cy1, cx2, cy2) を返す。広すぎる場合は None"""
+    binary = mask_gray.point(lambda p: 255 if p >= 20 else 0)
+    bbox = binary.getbbox()
+    if not bbox:
+        return None
+
+    bx1, by1, bx2, by2 = bbox
+    bw = bx2 - bx1
+    bh = by2 - by1
+    if bw < 8 or bh < 8:
+        return None
+    if (bw * bh) >= (img_w * img_h * max_cover_ratio):
+        return None
+
+    pad_x = max(min_pad_px, int(bw * pad_ratio))
+    pad_y = max(min_pad_px, int(bh * pad_ratio))
+    cx1 = max(0, bx1 - pad_x)
+    cy1 = max(0, by1 - pad_y)
+    cx2 = min(img_w, bx2 + pad_x)
+    cy2 = min(img_h, by2 + pad_y)
+
+    # 極端に細長い切り抜きを避けて構図を安定させる
+    cw = cx2 - cx1
+    ch = cy2 - cy1
+    if cw < ch * 0.55:
+        target_cw = min(img_w, int(ch * 0.65))
+        center_x = (cx1 + cx2) // 2
+        cx1 = max(0, center_x - target_cw // 2)
+        cx2 = min(img_w, cx1 + target_cw)
+        if cx2 - cx1 < target_cw:
+            cx1 = max(0, cx2 - target_cw)
+    elif ch < cw * 0.55:
+        target_ch = min(img_h, int(cw * 0.65))
+        center_y = (cy1 + cy2) // 2
+        cy1 = max(0, center_y - target_ch // 2)
+        cy2 = min(img_h, cy1 + target_ch)
+        if cy2 - cy1 < target_ch:
+            cy1 = max(0, cy2 - target_ch)
+
+    if ((cx2 - cx1) * (cy2 - cy1)) >= (img_w * img_h * 0.82):
+        return None
+
+    return (cx1, cy1, cx2, cy2)
+
+
+def _upload_png_to_comfy(base_url: str, img: Image.Image) -> str:
     buf = io.BytesIO()
-    upload_img.save(buf, format="PNG")
+    img.save(buf, format="PNG")
     png_bytes = buf.getvalue()
-
     fname = f"lcs_edit_{int(time.time())}_{random.randint(1000, 9999)}.png"
     res = requests.post(
         f"{base_url.rstrip('/')}/upload/image",
@@ -367,8 +447,122 @@ def _prepare_and_upload_edit_image(
         timeout=20,
     )
     res.raise_for_status()
-    uploaded_name = res.json().get("name", fname)
-    return uploaded_name, resized_rgb, mask_gray, tw, th, exact_w, exact_h
+    return res.json().get("name", fname)
+
+
+def _prepare_and_upload_edit_image(
+    base_url: str,
+    init_image_data_url: str,
+    mask_data_url: str,
+    step: int,
+    family: str,
+    safe_max: int = 2048,
+    erase_masked_bg: bool = False,
+    crop_stitch: bool = True,
+) -> dict:
+    """
+    元画像（＋マスク）を準備して ComfyUI へアップロードする。
+    ・crop_stitch=True かつ局所マスクのときは周辺だけ切り出して高精細に描画し、元解像度へ戻す。
+    ・erase_masked_bg=True のときはマスク内の元背景を平均色＋ノイズで消去してから送る。
+    """
+    orig = Image.open(io.BytesIO(_decode_data_url(init_image_data_url))).convert("RGB")
+    ow, oh = orig.size
+    exact_w = max(256, min(4096, ow))
+    exact_h = max(256, min(4096, oh))
+
+    full_mask = None
+    if mask_data_url:
+        m_img = Image.open(io.BytesIO(_decode_data_url(mask_data_url))).convert("L")
+        if m_img.size != (ow, oh):
+            m_img = m_img.resize((ow, oh), Image.LANCZOS)
+        full_mask = m_img
+
+    crop_box = None
+    if full_mask is not None and crop_stitch:
+        crop_box = _compute_crop_box(full_mask, ow, oh)
+
+    did_erase = False
+    if crop_box is not None:
+        cx1, cy1, cx2, cy2 = crop_box
+        work_orig_rgb = orig.crop(crop_box)
+        crop_w, crop_h = work_orig_rgb.size
+        blur_r = max(4, min(14, int(min(crop_w, crop_h) * 0.015)))
+        stitch_mask = full_mask.crop(crop_box).filter(ImageFilter.GaussianBlur(radius=blur_r))
+
+        ideal_long = 768.0 if family == "SD1.5" else (min(float(safe_max), 1280.0) if max(crop_w, crop_h) > 1280 else 1024.0)
+        scale = ideal_long / float(max(crop_w, crop_h))
+        tw = round_dim(int(round(crop_w * scale)), step, max_val=safe_max)
+        th = round_dim(int(round(crop_h * scale)), step, max_val=safe_max)
+
+        resized_rgb = work_orig_rgb.resize((tw, th), Image.LANCZOS)
+        resized_mask = stitch_mask.resize((tw, th), Image.LANCZOS)
+
+        if erase_masked_bg:
+            upload_rgb = _erase_masked_area_rgb(resized_rgb, resized_mask)
+            did_erase = True
+        else:
+            upload_rgb = resized_rgb
+
+        alpha_band = resized_mask.point(lambda p: 255 - p)
+        r, g, b = upload_rgb.split()
+        upload_img = Image.merge("RGBA", (r, g, b, alpha_band))
+        uploaded_name = _upload_png_to_comfy(base_url, upload_img)
+
+        return {
+            "uploaded_name": uploaded_name,
+            "full_orig_rgb": orig,
+            "crop_box": crop_box,
+            "stitch_mask": stitch_mask,
+            "base_rgb": work_orig_rgb,
+            "mask_gray": stitch_mask,
+            "gen_w": tw,
+            "gen_h": th,
+            "target_w": exact_w,
+            "target_h": exact_h,
+            "used_crop_stitch": True,
+            "erased_bg": did_erase,
+        }
+
+    # フルフレーム編集（全体改変 img2img / 広範囲マスク / crop_stitch OFF）
+    scale = min(1.0, safe_max / float(max(ow, oh)))
+    if max(ow, oh) < 512:
+        scale = 768.0 / float(max(ow, oh))
+        exact_w = int(round(ow * scale))
+        exact_h = int(round(oh * scale))
+    tw = round_dim(int(round(ow * scale)), step, max_val=safe_max)
+    th = round_dim(int(round(oh * scale)), step, max_val=safe_max)
+    resized_rgb = orig.resize((tw, th), Image.LANCZOS)
+
+    mask_gray = None
+    if full_mask is not None:
+        blur_r = max(5, min(16, int(min(tw, th) * 0.012)))
+        mask_gray = full_mask.resize((tw, th), Image.LANCZOS).filter(ImageFilter.GaussianBlur(radius=blur_r))
+        if erase_masked_bg:
+            upload_rgb = _erase_masked_area_rgb(resized_rgb, mask_gray)
+            did_erase = True
+        else:
+            upload_rgb = resized_rgb
+        alpha_band = mask_gray.point(lambda p: 255 - p)
+        r, g, b = upload_rgb.split()
+        upload_img = Image.merge("RGBA", (r, g, b, alpha_band))
+    else:
+        upload_img = resized_rgb
+
+    uploaded_name = _upload_png_to_comfy(base_url, upload_img)
+    return {
+        "uploaded_name": uploaded_name,
+        "full_orig_rgb": orig,
+        "crop_box": None,
+        "stitch_mask": None,
+        "base_rgb": resized_rgb,
+        "mask_gray": mask_gray,
+        "gen_w": tw,
+        "gen_h": th,
+        "target_w": exact_w,
+        "target_h": exact_h,
+        "used_crop_stitch": False,
+        "erased_bg": did_erase,
+    }
 
 
 def _pick_clip_type(avail_types: list[str], preferred: list[str], fallback: str) -> str:
@@ -397,17 +591,12 @@ def build_workflow(
     denoise: float = 1.0,
     use_hires_pass: bool = False,
 ) -> tuple[dict | None, str, bool]:
-    """
-    あらゆる主要モデル形式へ自動配線する（高解像度2段階仕上げ Hires.fix 対応）。
-    戻り値: (workflow_dict, error_message, used_native_edit)
-    """
     seed = random.randint(1, 2**32 - 1)
     low = model_name.lower()
     actual_denoise = max(0.05, min(1.0, float(denoise))) if uploaded_image_name else 1.0
     neg_default = "worst quality, low quality, blurry, watermark, text, jpeg artifacts, deformed"
     used_native_edit = False
 
-    # 1. モデル系統別の読み込みノード＆生成パラメータ
     if family == "KONTEXT":
         steps = 8 if ("turbo" in low or "schnell" in low) else 20
         cfg = 1.0
@@ -700,7 +889,6 @@ def build_workflow(
         flux_guidance_val = 3.5
         lora_model_only = False
 
-    # 2. LoRA の接続
     if lora:
         strength = max(0.0, min(2.0, float(lora_strength)))
         if lora_model_only:
@@ -723,7 +911,6 @@ def build_workflow(
             model_ref = ["10", 0]
             clip_ref = ["10", 1]
 
-    # 3. 編集特化モデル（Kontext / Qwen-Image-Edit）のネイティブ編集配線
     if uploaded_image_name and not has_mask and family == "KONTEXT" and _fetch_node_info(base_url, "ReferenceLatent"):
         used_native_edit = True
         wf["20"] = {"class_type": "LoadImage", "inputs": {"image": uploaded_image_name}}
@@ -780,7 +967,6 @@ def build_workflow(
             latent_ref = ["5", 0]
             actual_denoise = 1.0
 
-    # 4. 通常生成 / 汎用 img2img / インペイント
     if not used_native_edit:
         wf["6"] = {"class_type": "CLIPTextEncode", "inputs": {"text": prompt, "clip": clip_ref}}
         pos_ref = ["6", 0]
@@ -816,7 +1002,6 @@ def build_workflow(
             }
             latent_ref = ["5", 0]
 
-    # 5. KSampler（1段階目）→ VAEDecode
     wf["3"] = {
         "class_type": "KSampler",
         "inputs": {
@@ -834,7 +1019,6 @@ def build_workflow(
     }
     wf["8"] = {"class_type": "VAEDecode", "inputs": {"samples": ["3", 0], "vae": vae_ref}}
 
-    # 6. 高解像度2段階仕上げ（Hires.fix：新規生成かつ拡大が必要なときのみ接続）
     if use_hires_pass and not uploaded_image_name:
         hires_steps = max(8, steps) if steps <= 10 else max(14, int(round(steps * 0.65)))
         hires_denoise = 0.45 if steps <= 10 else 0.42
@@ -909,8 +1093,16 @@ def generate_image(
     denoise: float = 0.65,
     auto_masked: bool = False,
     hires_fix: bool = True,
+    erase_masked_bg: bool = False,
+    crop_stitch: bool = True,
+    composite_mode: str = "",
+    real_anime_fusion: bool = False,
     on_progress=None,
+    cancel_event: threading.Event | None = None,
 ) -> dict:
+    if _is_cancelled(cancel_event):
+        return _cancelled_result()
+
     local = scan_local_models()
     model_info = local["checkpoints"].get(model_name) or local["diffusion_models"].get(model_name)
     lora_info = local["loras"].get(lora) if lora else None
@@ -942,26 +1134,50 @@ def generate_image(
         }
         return {"ok": False, "error": compat_warn, "diagnosis": diag}
 
+    # 2枚合成馴染ませ(blend)時は貼ったキャラを消さないため背景消去を必ずOFFにする
+    should_erase_bg = bool(erase_masked_bg) and composite_mode != "blend"
+    effective_denoise = float(denoise)
+
     uploaded_name = ""
-    base_rgb_img = None
-    mask_gray_img = None
+    prep = None
     target_w = max(256, min(4096, int(width)))
     target_h = max(256, min(4096, int(height)))
     safe_max = _safe_diffusion_max_side(family, vram_gb)
 
     if init_image_data_url:
         if on_progress:
-            on_progress(4, "元画像（・マスク）をComfyUIへ送信中…")
-        uploaded_name, base_rgb_img, mask_gray_img, gen_w, gen_h, target_w, target_h = _prepare_and_upload_edit_image(
-            base_url, init_image_data_url, mask_data_url, step=step, max_side=safe_max
+            on_progress(4, "元画像（・マスク）を準備してComfyUIへ送信中…")
+        if _is_cancelled(cancel_event):
+            return _cancelled_result()
+        prep = _prepare_and_upload_edit_image(
+            base_url,
+            init_image_data_url,
+            mask_data_url,
+            step=step,
+            family=family,
+            safe_max=safe_max,
+            erase_masked_bg=should_erase_bg,
+            crop_stitch=bool(crop_stitch),
         )
+        uploaded_name = prep["uploaded_name"]
+        gen_w = prep["gen_w"]
+        gen_h = prep["gen_h"]
         base_w, base_h = gen_w, gen_h
+        target_w = prep["target_w"]
+        target_h = prep["target_h"]
         use_hires_pass = False
+        # 元背景をノイズ消去した場合、ノイズ残りを防ぐため強さを 0.95 以上に補正
+        if prep["erased_bg"]:
+            effective_denoise = max(0.95, min(1.0, effective_denoise))
     else:
         base_w, base_h, gen_w, gen_h, use_hires_pass = _plan_generation_dims(
             target_w, target_h, step, family, vram_gb, hires_fix=bool(hires_fix)
         )
 
+    if _is_cancelled(cancel_event):
+        return _cancelled_result()
+
+    has_mask = bool(prep and (prep["mask_gray"] is not None or prep["stitch_mask"] is not None))
     wf, wf_err, used_native_edit = build_workflow(
         base_url,
         model_name,
@@ -975,8 +1191,8 @@ def generate_image(
         lora=lora,
         lora_strength=lora_strength,
         uploaded_image_name=uploaded_name,
-        has_mask=bool(mask_gray_img),
-        denoise=denoise,
+        has_mask=has_mask,
+        denoise=effective_denoise,
         use_hires_pass=use_hires_pass,
     )
     if not wf:
@@ -987,9 +1203,16 @@ def generate_image(
     if on_progress:
         on_progress(6, "ComfyUIへ接続中…")
 
-    ws = websocket.create_connection(_to_ws_url(base_url, client_id), timeout=None)
+    ws = websocket.create_connection(_to_ws_url(base_url, client_id), timeout=10)
+    ws.settimeout(0.5)
+    with _active_ws_lock:
+        _active_ws_list.append(ws)
+
     active_node = ""
     try:
+        if _is_cancelled(cancel_event):
+            return _cancelled_result()
+
         res = requests.post(
             f"{base_url.rstrip('/')}/prompt",
             json={"prompt": wf, "client_id": client_id},
@@ -1007,6 +1230,7 @@ def generate_image(
             return {"ok": False, "error": diag["cause"], "diagnosis": diag}
 
         prompt_id = data["prompt_id"]
+        crop_suffix = " [切り出し高精細]" if (prep and prep["used_crop_stitch"]) else ""
         node_labels = {
             "4": "本体モデル読み込み中…",
             "11": "頭脳パーツ(CLIP/Text Encoder)読み込み中…",
@@ -1020,7 +1244,7 @@ def generate_image(
             "6": "プロンプト解析中…",
             "7": "ネガティブ解析中…",
             "13": "ガイダンス設定中…",
-            "3": f"1段階目生成中 ({base_w}×{base_h})…" if use_hires_pass else f"画像生成中 ({gen_w}×{gen_h})…",
+            "3": f"1段階目生成中 ({base_w}×{base_h})…" if use_hires_pass else f"画像生成中 ({gen_w}×{gen_h}){crop_suffix}…",
             "8": "1段階目を現像中…" if use_hires_pass else "画像を現像(VAE)中…",
             "30": f"高解像度へ拡大中 ({gen_w}×{gen_h})…",
             "31": "高解像度画像を再エンコード中…",
@@ -1030,14 +1254,28 @@ def generate_image(
         }
 
         while True:
-            raw = ws.recv()
+            if _is_cancelled(cancel_event):
+                return _cancelled_result()
+            try:
+                raw = ws.recv()
+            except websocket.WebSocketTimeoutException:
+                continue
+            except Exception:
+                if _is_cancelled(cancel_event):
+                    return _cancelled_result()
+                raise
+
             if not isinstance(raw, str):
                 continue
             msg = json.loads(raw)
             mtype = msg.get("type")
             mdata = msg.get("data", {})
 
-            if mtype == "executing":
+            if mtype == "execution_interrupted":
+                if mdata.get("prompt_id") == prompt_id or _is_cancelled(cancel_event):
+                    return _cancelled_result()
+
+            elif mtype == "executing":
                 if mdata.get("prompt_id") == prompt_id:
                     node = mdata.get("node")
                     if node is None:
@@ -1071,20 +1309,33 @@ def generate_image(
                         label = f"2段階仕上げ {val}/{mx} ({int(ratio * 100)}%)"
                     else:
                         pct = int(ratio * 100)
-                        label = f"ステップ {val} / {mx} ({pct}%)"
+                        label = f"ステップ {val} / {mx} ({pct}%){crop_suffix}"
                     if on_progress:
                         on_progress(pct, label)
 
             elif mtype == "execution_error":
                 if mdata.get("prompt_id") == prompt_id:
+                    if _is_cancelled(cancel_event):
+                        return _cancelled_result()
                     raw_err = f"{mdata.get('node_type', '')}: {mdata.get('exception_message', '')}"
                     diag = diagnose_error(raw_err, model_info, lora_info, vram_gb)
                     return {"ok": False, "error": diag["cause"], "diagnosis": diag}
+    except Exception as e:
+        if _is_cancelled(cancel_event):
+            return _cancelled_result()
+        diag = diagnose_error(str(e), model_info, lora_info, vram_gb)
+        return {"ok": False, "error": diag["cause"], "diagnosis": diag}
     finally:
+        with _active_ws_lock:
+            if ws in _active_ws_list:
+                _active_ws_list.remove(ws)
         try:
             ws.close()
         except Exception:
             pass
+
+    if _is_cancelled(cancel_event):
+        return _cancelled_result()
 
     hist = requests.get(f"{base_url.rstrip('/')}/history/{prompt_id}", timeout=10).json()
     entry = hist.get(prompt_id, {})
@@ -1096,6 +1347,9 @@ def generate_image(
     outputs = entry.get("outputs", {})
     for node_out in outputs.values():
         if "images" in node_out:
+            if _is_cancelled(cancel_event):
+                return _cancelled_result()
+
             info = node_out["images"][0]
             params = {
                 "filename": info["filename"],
@@ -1104,13 +1358,24 @@ def generate_image(
             }
             img_bytes = requests.get(f"{base_url.rstrip('/')}/view", params=params, timeout=30).content
 
-            # インペイント仕上げ合成 ＆ 指定サイズ（例: 1920x1080 / 3840x2160）への厳密仕上げ
             try:
-                final_img = Image.open(io.BytesIO(img_bytes)).convert("RGB")
-                if base_rgb_img is not None and mask_gray_img is not None and not used_native_edit:
-                    if final_img.size != base_rgb_img.size:
-                        final_img = final_img.resize(base_rgb_img.size, Image.LANCZOS)
-                    final_img = Image.composite(final_img, base_rgb_img, mask_gray_img)
+                gen_img = Image.open(io.BytesIO(img_bytes)).convert("RGB")
+                if prep is not None and not used_native_edit and prep["used_crop_stitch"]:
+                    # 切り出し描画した結果を元解像度画像へ滑らかに戻す（周囲は1pxも劣化しない）
+                    cx1, cy1, cx2, cy2 = prep["crop_box"]
+                    crop_w = cx2 - cx1
+                    crop_h = cy2 - cy1
+                    if gen_img.size != (crop_w, crop_h):
+                        gen_img = gen_img.resize((crop_w, crop_h), Image.LANCZOS)
+                    blended_crop = Image.composite(gen_img, prep["base_rgb"], prep["stitch_mask"])
+                    final_img = prep["full_orig_rgb"].copy()
+                    final_img.paste(blended_crop, (cx1, cy1))
+                elif prep is not None and not used_native_edit and prep["mask_gray"] is not None:
+                    if gen_img.size != prep["base_rgb"].size:
+                        gen_img = gen_img.resize(prep["base_rgb"].size, Image.LANCZOS)
+                    final_img = Image.composite(gen_img, prep["base_rgb"], prep["mask_gray"])
+                else:
+                    final_img = gen_img
 
                 if final_img.size != (target_w, target_h):
                     final_img = final_img.resize((target_w, target_h), Image.LANCZOS)
@@ -1131,9 +1396,13 @@ def generate_image(
 
             if used_native_edit:
                 edit_mode = "native_edit"
-            elif mask_gray_img is not None:
+            elif composite_mode == "blend":
+                edit_mode = "composite_blend"
+            elif has_mask and (real_anime_fusion or composite_mode == "repose"):
+                edit_mode = "fusion_inpaint"
+            elif has_mask:
                 edit_mode = "auto_inpaint" if auto_masked else "inpaint"
-            elif base_rgb_img is not None:
+            elif prep is not None:
                 edit_mode = "img2img"
             else:
                 edit_mode = "txt2img"
@@ -1147,6 +1416,9 @@ def generate_image(
                 "gen_width": gen_w,
                 "gen_height": gen_h,
                 "used_hires": use_hires_pass,
+                "used_crop_stitch": bool(prep and prep["used_crop_stitch"] and not used_native_edit),
+                "erased_bg": bool(prep and prep["erased_bg"] and not used_native_edit),
+                "applied_denoise": round(effective_denoise, 2),
                 "edit_mode": edit_mode,
             }
 
