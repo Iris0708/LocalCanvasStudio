@@ -343,7 +343,7 @@ def build_mask_from_boxes(
     if allow_full_fallback and coverage >= 0.85:
         return "", True
 
-    blur_r = max(8, int(min(w, h) * 0.018))
+    blur_r = max(4, min(10, int(min(w, h) * 0.01)))
     mask = mask.filter(ImageFilter.GaussianBlur(radius=blur_r))
 
     buf = io.BytesIO()
@@ -353,10 +353,6 @@ def build_mask_from_boxes(
 
 
 def _erase_masked_area_rgb(rgb_img: Image.Image, mask_gray: Image.Image) -> Image.Image:
-    """
-    マスク内の元背景（手すり・金属柵・柱などの強い線）を周辺平均色＋微細ノイズで消去し、
-    VAEエンコード時に元背景がキャラ描画へ干渉するのを防ぐ。
-    """
     w, h = rgb_img.size
     sw = max(16, min(128, w // 4))
     sh = max(16, min(128, h // 4))
@@ -390,7 +386,6 @@ def _compute_crop_box(
     min_pad_px: int = 64,
     max_cover_ratio: float = 0.58,
 ) -> tuple[int, int, int, int] | None:
-    """マスク周辺に余白を持たせた切り抜き領域 (cx1, cy1, cx2, cy2) を返す。広すぎる場合は None"""
     binary = mask_gray.point(lambda p: 255 if p >= 20 else 0)
     bbox = binary.getbbox()
     if not bbox:
@@ -434,11 +429,11 @@ def _compute_crop_box(
     return (cx1, cy1, cx2, cy2)
 
 
-def _upload_png_to_comfy(base_url: str, img: Image.Image) -> str:
+def _upload_png_to_comfy(base_url: str, img: Image.Image, prefix: str = "lcs_edit") -> str:
     buf = io.BytesIO()
     img.save(buf, format="PNG")
     png_bytes = buf.getvalue()
-    fname = f"lcs_edit_{int(time.time())}_{random.randint(1000, 9999)}.png"
+    fname = f"{prefix}_{int(time.time())}_{random.randint(1000, 9999)}.png"
     res = requests.post(
         f"{base_url.rstrip('/')}/upload/image",
         files={"image": (fname, png_bytes, "image/png")},
@@ -447,6 +442,18 @@ def _upload_png_to_comfy(base_url: str, img: Image.Image) -> str:
     )
     res.raise_for_status()
     return res.json().get("name", fname)
+
+
+def _upload_reference_character_image(base_url: str, ref_data_url: str, max_side: int = 1024) -> str:
+    """2枚同時参照用の登録キャラ画像を白背景RGBへ整えて ComfyUI へアップロードする"""
+    img = Image.open(io.BytesIO(_decode_data_url(ref_data_url))).convert("RGBA")
+    bg = Image.new("RGBA", img.size, (255, 255, 255, 255))
+    rgb = Image.alpha_composite(bg, img).convert("RGB")
+    w, h = rgb.size
+    if max(w, h) > max_side:
+        scale = max_side / float(max(w, h))
+        rgb = rgb.resize((max(64, int(w * scale)), max(64, int(h * scale))), Image.LANCZOS)
+    return _upload_png_to_comfy(base_url, rgb, prefix="lcs_refchar")
 
 
 def _prepare_and_upload_edit_image(
@@ -480,7 +487,8 @@ def _prepare_and_upload_edit_image(
         cx1, cy1, cx2, cy2 = crop_box
         work_orig_rgb = orig.crop(crop_box)
         crop_w, crop_h = work_orig_rgb.size
-        blur_r = max(4, min(14, int(min(crop_w, crop_h) * 0.015)))
+        # 過剰なぼかしによる半透明化を防ぐため、境界のみ控えめにフェザーする
+        blur_r = max(2, min(7, int(min(crop_w, crop_h) * 0.008)))
         stitch_mask = full_mask.crop(crop_box).filter(ImageFilter.GaussianBlur(radius=blur_r))
 
         ideal_long = 768.0 if family == "SD1.5" else (min(float(safe_max), 1280.0) if max(crop_w, crop_h) > 1280 else 1024.0)
@@ -528,7 +536,7 @@ def _prepare_and_upload_edit_image(
 
     mask_gray = None
     if full_mask is not None:
-        blur_r = max(5, min(16, int(min(tw, th) * 0.012)))
+        blur_r = max(2, min(8, int(min(tw, th) * 0.008)))
         mask_gray = full_mask.resize((tw, th), Image.LANCZOS).filter(ImageFilter.GaussianBlur(radius=blur_r))
         if erase_masked_bg:
             upload_rgb = _erase_masked_area_rgb(resized_rgb, mask_gray)
@@ -580,16 +588,18 @@ def build_workflow(
     lora: str = "",
     lora_strength: float = 0.8,
     uploaded_image_name: str = "",
+    uploaded_ref_name: str = "",
     has_mask: bool = False,
     denoise: float = 1.0,
     use_hires_pass: bool = False,
     auto_save: bool = False,
-) -> tuple[dict | None, str, bool]:
+) -> tuple[dict | None, str, bool, bool]:
     seed = random.randint(1, 2**32 - 1)
     low = model_name.lower()
     actual_denoise = max(0.05, min(1.0, float(denoise))) if uploaded_image_name else 1.0
     neg_default = "worst quality, low quality, blurry, watermark, text, jpeg artifacts, deformed"
     used_native_edit = False
+    used_two_image_ref = False
 
     if family == "KONTEXT":
         steps = 8 if ("turbo" in low or "schnell" in low) else 20
@@ -606,7 +616,7 @@ def build_workflow(
             clip_l = parts.get("clip_l.safetensors", "")
             vae_file = parts.get("ae.safetensors", "")
             if not t5_file or not clip_l or not vae_file:
-                return None, "FLUX Kontext 用の頭脳パーツ（T5 / CLIP-L）またはVAE（ae.safetensors）が見つかりません。", False
+                return None, "FLUX Kontext 用の頭脳パーツ（T5 / CLIP-L）またはVAE（ae.safetensors）が見つかりません。", False, False
             wf = {
                 "4": {"class_type": "UNETLoader", "inputs": {"unet_name": model_name, "weight_dtype": "default"}},
                 "11": {
@@ -631,12 +641,12 @@ def build_workflow(
         clip_file = parts.get("qwen_2.5_vl_7b_fp8_scaled.safetensors", "")
         vae_file = parts.get("qwen_image_vae.safetensors", "")
         if not clip_file or not vae_file:
-            return None, "Qwen-Image-Edit 用の頭脳パーツ（qwen_2.5_vl_7b）またはVAE（qwen_image_vae）が見つかりません。", False
+            return None, "Qwen-Image-Edit 用の頭脳パーツ（qwen_2.5_vl_7b）またはVAE（qwen_image_vae）が見つかりません。", False, False
 
         avail_types = _fetch_cliploader_types(base_url)
         clip_type = _pick_clip_type(avail_types, ["qwen_image"], "qwen_image")
         if not clip_type:
-            return None, "ComfyUIのCLIPLoaderが qwen_image に対応していません。", False
+            return None, "ComfyUIのCLIPLoaderが qwen_image に対応していません。", False, False
 
         is_fast = "lightning" in low or "turbo" in low
         steps = 8 if is_fast else 20
@@ -661,12 +671,12 @@ def build_workflow(
         clip_file = parts.get("qwen_3_06b_base.safetensors", "")
         vae_file = parts.get("qwen_image_vae.safetensors", "")
         if not clip_file or not vae_file:
-            return None, "Anima 用の頭脳パーツ（qwen_3_06b_base）またはVAE（qwen_image_vae）が見つかりません。", False
+            return None, "Anima 用の頭脳パーツ（qwen_3_06b_base）またはVAE（qwen_image_vae）が見つかりません。", False, False
 
         avail_types = _fetch_cliploader_types(base_url)
         clip_type = _pick_clip_type(avail_types, ["anima", "qwen_image"], "qwen_image")
         if not clip_type:
-            return None, f"ComfyUIのCLIPLoaderが Anima (qwen_image) に対応していません（利用可能: {', '.join(avail_types[:8])}）。", False
+            return None, f"ComfyUIのCLIPLoaderが Anima (qwen_image) に対応していません（利用可能: {', '.join(avail_types[:8])}）。", False, False
 
         is_turbo = "turbo" in low
         steps = 8 if is_turbo else 28
@@ -692,12 +702,12 @@ def build_workflow(
         clip_file = parts.get("qwen3vl_4b_fp8_scaled.safetensors", "")
         vae_file = parts.get("qwen_image_vae.safetensors", "")
         if not clip_file or not vae_file:
-            return None, "Krea 2 用の頭脳パーツまたはVAEパーツが見つかりません。", False
+            return None, "Krea 2 用の頭脳パーツまたはVAEパーツが見つかりません。", False, False
 
         avail_types = _fetch_cliploader_types(base_url)
         clip_type = _pick_clip_type(avail_types, ["krea2", "qwen_image"], "krea2")
         if not clip_type:
-            return None, f"ComfyUIのCLIPLoaderが krea2 に対応していません（利用可能: {', '.join(avail_types[:8])}）。", False
+            return None, f"ComfyUIのCLIPLoaderが krea2 に対応していません（利用可能: {', '.join(avail_types[:8])}）。", False, False
 
         steps = 8 if "turbo" in low else 28
         cfg = 1.0
@@ -721,12 +731,12 @@ def build_workflow(
         clip_file = parts.get("qwen_3_4b.safetensors", "")
         vae_file = parts.get("ae.safetensors", "")
         if not clip_file or not vae_file:
-            return None, "Z-Image 用の頭脳パーツ（qwen_3_4b）またはVAE（ae.safetensors）が見つかりません。", False
+            return None, "Z-Image 用の頭脳パーツ（qwen_3_4b）またはVAE（ae.safetensors）が見つかりません。", False, False
 
         avail_types = _fetch_cliploader_types(base_url)
         clip_type = _pick_clip_type(avail_types, ["lumina2", "qwen_image"], "lumina2")
         if not clip_type:
-            return None, "ComfyUIのCLIPLoaderが Z-Image (lumina2) に対応していません。", False
+            return None, "ComfyUIのCLIPLoaderが Z-Image (lumina2) に対応していません。", False, False
 
         is_turbo = "turbo" in low
         steps = 9 if is_turbo else 28
@@ -751,12 +761,12 @@ def build_workflow(
         clip_file = parts.get("qwen_2.5_vl_7b_fp8_scaled.safetensors", "")
         vae_file = parts.get("qwen_image_vae.safetensors", "")
         if not clip_file or not vae_file:
-            return None, "Qwen-Image 用の頭脳パーツ（qwen_2.5_vl_7b）またはVAE（qwen_image_vae）が見つかりません。", False
+            return None, "Qwen-Image 用の頭脳パーツ（qwen_2.5_vl_7b）またはVAE（qwen_image_vae）が見つかりません。", False, False
 
         avail_types = _fetch_cliploader_types(base_url)
         clip_type = _pick_clip_type(avail_types, ["qwen_image"], "qwen_image")
         if not clip_type:
-            return None, "ComfyUIのCLIPLoaderが qwen_image に対応していません。", False
+            return None, "ComfyUIのCLIPLoaderが qwen_image に対応していません。", False, False
 
         is_fast = "lightning" in low or "turbo" in low
         steps = 8 if is_fast else 24
@@ -781,12 +791,12 @@ def build_workflow(
         clip_file = parts.get("gemma_2_2b_fp16.safetensors", "")
         vae_file = parts.get("ae.safetensors", "")
         if not clip_file or not vae_file:
-            return None, "Lumina 2 用の頭脳パーツ（gemma_2_2b）またはVAE（ae.safetensors）が見つかりません。", False
+            return None, "Lumina 2 用の頭脳パーツ（gemma_2_2b）またはVAE（ae.safetensors）が見つかりません。", False, False
 
         avail_types = _fetch_cliploader_types(base_url)
         clip_type = _pick_clip_type(avail_types, ["lumina2"], "lumina2")
         if not clip_type:
-            return None, "ComfyUIのCLIPLoaderが lumina2 に対応していません。", False
+            return None, "ComfyUIのCLIPLoaderが lumina2 に対応していません。", False, False
 
         steps = 24
         cfg = 4.0
@@ -811,7 +821,7 @@ def build_workflow(
         clip_l = parts.get("clip_l.safetensors", "")
         vae_file = parts.get("ae.safetensors", "")
         if not t5_file or not clip_l or not vae_file:
-            return None, "FLUX 用の頭脳パーツ（T5 / CLIP-L）またはVAE（ae.safetensors）が見つかりません。", False
+            return None, "FLUX 用の頭脳パーツ（T5 / CLIP-L）またはVAE（ae.safetensors）が見つかりません。", False, False
 
         steps = 4 if "schnell" in low else 20
         cfg = 1.0
@@ -839,7 +849,7 @@ def build_workflow(
         clip_g = parts.get("clip_g.safetensors", "")
         t5_file = parts.get("t5xxl_fp8_e4m3fn.safetensors", "")
         if not (clip_l and clip_g and t5_file):
-            return None, "SD 3.5 用の頭脳パーツ（CLIP-L / CLIP-G / T5-XXL）が見つかりません。", False
+            return None, "SD 3.5 用の頭脳パーツ（CLIP-L / CLIP-G / T5-XXL）が見つかりません。", False, False
 
         steps = 8 if "turbo" in low else 24
         cfg = 1.0 if "turbo" in low else 4.5
@@ -865,7 +875,7 @@ def build_workflow(
             f"このパーツ分離型モデル（{model_name} / 系統: {family}）の自動配線はまだ未対応です。"
             "Anima / Krea 2 / FLUX / FLUX Kontext / Z-Image / Qwen-Image / Qwen-Image-Edit / Lumina 2 / SD3.5 "
             "または全部入り Checkpoint（SDXL / Illustrious / Pony / SD1.5）をご使用ください。"
-        ), False
+        ), False, False
 
     else:
         steps = 20 if family == "FLUX" else 24
@@ -905,6 +915,7 @@ def build_workflow(
             model_ref = ["10", 0]
             clip_ref = ["10", 1]
 
+    # ===== 編集特化モデル（FLUX Kontext / Qwen-Image-Edit）ネイティブ編集・2枚同時参照 =====
     if uploaded_image_name and not has_mask and family == "KONTEXT" and _fetch_node_info(base_url, "ReferenceLatent"):
         used_native_edit = True
         wf["20"] = {"class_type": "LoadImage", "inputs": {"image": uploaded_image_name}}
@@ -914,7 +925,18 @@ def build_workflow(
             "class_type": "ReferenceLatent",
             "inputs": {"conditioning": ["6", 0], "latent": ["21", 0]},
         }
-        wf["13"] = {"class_type": "FluxGuidance", "inputs": {"conditioning": ["23", 0], "guidance": flux_guidance_val}}
+        cond_ref = ["23", 0]
+        if uploaded_ref_name:
+            used_two_image_ref = True
+            wf["25"] = {"class_type": "LoadImage", "inputs": {"image": uploaded_ref_name}}
+            wf["26"] = {"class_type": "VAEEncode", "inputs": {"pixels": ["25", 0], "vae": vae_ref}}
+            wf["27"] = {
+                "class_type": "ReferenceLatent",
+                "inputs": {"conditioning": ["23", 0], "latent": ["26", 0]},
+            }
+            cond_ref = ["27", 0]
+
+        wf["13"] = {"class_type": "FluxGuidance", "inputs": {"conditioning": cond_ref, "guidance": flux_guidance_val}}
         wf["7"] = {"class_type": "ConditioningZeroOut", "inputs": {"conditioning": ["6", 0]}}
         wf["5"] = {"class_type": "EmptySD3LatentImage", "inputs": {"width": gen_w, "height": gen_h, "batch_size": 1}}
         pos_ref = ["13", 0]
@@ -923,9 +945,41 @@ def build_workflow(
         actual_denoise = 1.0
 
     elif uploaded_image_name and not has_mask and family == "QWEN_EDIT":
+        qplus_node = _fetch_node_info(base_url, "TextEncodeQwenImageEditPlus")
         qedit_node = _fetch_node_info(base_url, "TextEncodeQwenImageEdit")
         ref_node = _fetch_node_info(base_url, "ReferenceLatent")
-        if qedit_node:
+
+        if uploaded_ref_name and qplus_node:
+            used_native_edit = True
+            used_two_image_ref = True
+            wf["20"] = {"class_type": "LoadImage", "inputs": {"image": uploaded_image_name}}
+            wf["25"] = {"class_type": "LoadImage", "inputs": {"image": uploaded_ref_name}}
+            all_keys = set(qplus_node.get("input", {}).get("required", {}).keys()) | set(
+                qplus_node.get("input", {}).get("optional", {}).keys()
+            )
+            q_inputs = {"clip": clip_ref, "prompt": prompt}
+            if "vae" in all_keys:
+                q_inputs["vae"] = vae_ref
+            if "image1" in all_keys:
+                q_inputs["image1"] = ["20", 0]
+            elif "image" in all_keys:
+                q_inputs["image"] = ["20", 0]
+            if "image2" in all_keys:
+                q_inputs["image2"] = ["25", 0]
+            wf["6"] = {"class_type": "TextEncodeQwenImageEditPlus", "inputs": q_inputs}
+            if use_zero_neg:
+                wf["7"] = {"class_type": "ConditioningZeroOut", "inputs": {"conditioning": ["6", 0]}}
+            else:
+                neg_inputs = dict(q_inputs)
+                neg_inputs["prompt"] = ""
+                wf["7"] = {"class_type": "TextEncodeQwenImageEditPlus", "inputs": neg_inputs}
+            wf["5"] = {"class_type": "EmptySD3LatentImage", "inputs": {"width": gen_w, "height": gen_h, "batch_size": 1}}
+            pos_ref = ["6", 0]
+            neg_ref = ["7", 0]
+            latent_ref = ["5", 0]
+            actual_denoise = 1.0
+
+        elif qedit_node:
             used_native_edit = True
             wf["20"] = {"class_type": "LoadImage", "inputs": {"image": uploaded_image_name}}
             q_inputs = {"clip": clip_ref, "prompt": prompt}
@@ -937,6 +991,16 @@ def build_workflow(
             if "image" in all_keys:
                 q_inputs["image"] = ["20", 0]
             wf["6"] = {"class_type": "TextEncodeQwenImageEdit", "inputs": q_inputs}
+            pos_ref = ["6", 0]
+            if uploaded_ref_name and ref_node:
+                used_two_image_ref = True
+                wf["25"] = {"class_type": "LoadImage", "inputs": {"image": uploaded_ref_name}}
+                wf["26"] = {"class_type": "VAEEncode", "inputs": {"pixels": ["25", 0], "vae": vae_ref}}
+                wf["27"] = {
+                    "class_type": "ReferenceLatent",
+                    "inputs": {"conditioning": ["6", 0], "latent": ["26", 0]},
+                }
+                pos_ref = ["27", 0]
             if use_zero_neg:
                 wf["7"] = {"class_type": "ConditioningZeroOut", "inputs": {"conditioning": ["6", 0]}}
             else:
@@ -944,19 +1008,25 @@ def build_workflow(
                 neg_inputs["prompt"] = ""
                 wf["7"] = {"class_type": "TextEncodeQwenImageEdit", "inputs": neg_inputs}
             wf["5"] = {"class_type": "EmptySD3LatentImage", "inputs": {"width": gen_w, "height": gen_h, "batch_size": 1}}
-            pos_ref = ["6", 0]
             neg_ref = ["7", 0]
             latent_ref = ["5", 0]
             actual_denoise = 1.0
+
         elif ref_node:
             used_native_edit = True
             wf["20"] = {"class_type": "LoadImage", "inputs": {"image": uploaded_image_name}}
             wf["21"] = {"class_type": "VAEEncode", "inputs": {"pixels": ["20", 0], "vae": vae_ref}}
             wf["6"] = {"class_type": "CLIPTextEncode", "inputs": {"text": prompt, "clip": clip_ref}}
             wf["23"] = {"class_type": "ReferenceLatent", "inputs": {"conditioning": ["6", 0], "latent": ["21", 0]}}
+            pos_ref = ["23", 0]
+            if uploaded_ref_name:
+                used_two_image_ref = True
+                wf["25"] = {"class_type": "LoadImage", "inputs": {"image": uploaded_ref_name}}
+                wf["26"] = {"class_type": "VAEEncode", "inputs": {"pixels": ["25", 0], "vae": vae_ref}}
+                wf["27"] = {"class_type": "ReferenceLatent", "inputs": {"conditioning": ["23", 0], "latent": ["26", 0]}}
+                pos_ref = ["27", 0]
             wf["7"] = {"class_type": "ConditioningZeroOut", "inputs": {"conditioning": ["6", 0]}}
             wf["5"] = {"class_type": "EmptySD3LatentImage", "inputs": {"width": gen_w, "height": gen_h, "batch_size": 1}}
-            pos_ref = ["23", 0]
             neg_ref = ["7", 0]
             latent_ref = ["5", 0]
             actual_denoise = 1.0
@@ -1050,13 +1120,12 @@ def build_workflow(
     else:
         final_img_ref = ["8", 0]
 
-    # auto_save=False のときは一時プレビューノードを使い、ComfyUI の output フォルダへ溜まらないようにする
     if auto_save or not _fetch_node_info(base_url, "PreviewImage"):
         wf["9"] = {"class_type": "SaveImage", "inputs": {"filename_prefix": "LCS", "images": final_img_ref}}
     else:
         wf["9"] = {"class_type": "PreviewImage", "inputs": {"images": final_img_ref}}
 
-    return wf, "", used_native_edit
+    return wf, "", used_native_edit, used_two_image_ref
 
 
 def _extract_raw_error(entry: dict) -> str:
@@ -1088,6 +1157,7 @@ def generate_image(
     lora_strength: float = 0.8,
     vram_gb: float = 0.0,
     init_image_data_url: str = "",
+    ref_character_image_data_url: str = "",
     mask_data_url: str = "",
     denoise: float = 0.65,
     auto_masked: bool = False,
@@ -1138,6 +1208,7 @@ def generate_image(
     effective_denoise = float(denoise)
 
     uploaded_name = ""
+    uploaded_ref_name = ""
     prep = None
     target_w = max(256, min(4096, int(width)))
     target_h = max(256, min(4096, int(height)))
@@ -1167,6 +1238,11 @@ def generate_image(
         use_hires_pass = False
         if prep["erased_bg"]:
             effective_denoise = max(0.95, min(1.0, effective_denoise))
+
+        if ref_character_image_data_url and not mask_data_url and is_edit_family(family):
+            if on_progress:
+                on_progress(5, "2枚同時参照用の登録キャラ画像をComfyUIへ送信中…")
+            uploaded_ref_name = _upload_reference_character_image(base_url, ref_character_image_data_url)
     else:
         base_w, base_h, gen_w, gen_h, use_hires_pass = _plan_generation_dims(
             target_w, target_h, step, family, vram_gb, hires_fix=bool(hires_fix)
@@ -1176,7 +1252,7 @@ def generate_image(
         return _cancelled_result()
 
     has_mask = bool(prep and (prep["mask_gray"] is not None or prep["stitch_mask"] is not None))
-    wf, wf_err, used_native_edit = build_workflow(
+    wf, wf_err, used_native_edit, used_two_image_ref = build_workflow(
         base_url,
         model_name,
         source,
@@ -1189,6 +1265,7 @@ def generate_image(
         lora=lora,
         lora_strength=lora_strength,
         uploaded_image_name=uploaded_name,
+        uploaded_ref_name=uploaded_ref_name,
         has_mask=has_mask,
         denoise=effective_denoise,
         use_hires_pass=use_hires_pass,
@@ -1230,20 +1307,24 @@ def generate_image(
 
         prompt_id = data["prompt_id"]
         crop_suffix = " [切り出し高精細]" if (prep and prep["used_crop_stitch"]) else ""
+        ref_suffix = " [2枚同時参照]" if used_two_image_ref else ""
         node_labels = {
             "4": "本体モデル読み込み中…",
             "11": "頭脳パーツ(CLIP/Text Encoder)読み込み中…",
             "12": "現像パーツ(VAE)読み込み中…",
             "10": "LoRA適用中…",
-            "20": "元画像を読み込み中…",
-            "21": "元画像を解析(VAE Encode)中…",
+            "20": "背景画像を読み込み中…",
+            "21": "背景画像を解析(VAE Encode)中…",
             "22": "部分修正マスクを適用中…",
-            "23": "元画像の構造を参照設定中…",
+            "23": "背景画像の構造を参照設定中…",
+            "25": "登録キャラ画像を読み込み中…",
+            "26": "登録キャラ画像を解析中…",
+            "27": "背景＋キャラの2枚参照を統合中…",
             "5": "キャンバス準備中…",
             "6": "プロンプト解析中…",
             "7": "ネガティブ解析中…",
             "13": "ガイダンス設定中…",
-            "3": f"1段階目生成中 ({base_w}×{base_h})…" if use_hires_pass else f"画像生成中 ({gen_w}×{gen_h}){crop_suffix}…",
+            "3": f"1段階目生成中 ({base_w}×{base_h})…" if use_hires_pass else f"画像生成中 ({gen_w}×{gen_h}){crop_suffix}{ref_suffix}…",
             "8": "1段階目を現像中…" if use_hires_pass else "画像を現像(VAE)中…",
             "30": f"高解像度へ拡大中 ({gen_w}×{gen_h})…",
             "31": "高解像度画像を再エンコード中…",
@@ -1308,7 +1389,7 @@ def generate_image(
                         label = f"2段階仕上げ {val}/{mx} ({int(ratio * 100)}%)"
                     else:
                         pct = int(ratio * 100)
-                        label = f"ステップ {val} / {mx} ({pct}%){crop_suffix}"
+                        label = f"ステップ {val} / {mx} ({pct}%){crop_suffix}{ref_suffix}"
                     if on_progress:
                         on_progress(pct, label)
 
@@ -1395,7 +1476,11 @@ def generate_image(
             if on_progress:
                 on_progress(100, "完了")
 
-            if used_native_edit:
+            if used_two_image_ref:
+                edit_mode = "spatial_2ref"
+            elif used_native_edit and composite_mode in ("spatial", "spatial_placed"):
+                edit_mode = "spatial_fusion"
+            elif used_native_edit:
                 edit_mode = "native_edit"
             elif composite_mode == "blend":
                 edit_mode = "composite_blend"
@@ -1420,6 +1505,7 @@ def generate_image(
                 "used_hires": use_hires_pass,
                 "used_crop_stitch": bool(prep and prep["used_crop_stitch"] and not used_native_edit),
                 "erased_bg": bool(prep and prep["erased_bg"] and not used_native_edit),
+                "used_two_image_ref": used_two_image_ref,
                 "applied_denoise": round(effective_denoise, 2),
                 "edit_mode": edit_mode,
             }
