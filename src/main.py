@@ -1,7 +1,9 @@
 import base64
+import io
 import mimetypes
 import os
 import sys
+import threading
 import webview
 
 from config import (
@@ -16,6 +18,8 @@ from config import (
     OUTPUTS_DIR,
 )
 from ollama_client import (
+    RequestCancelled,
+    abort_active_requests,
     check_ollama,
     delete_model,
     pick_default_model,
@@ -23,6 +27,7 @@ from ollama_client import (
     chat_with_llm,
     make_prompt,
     detect_edit_regions_via_vision,
+    extract_character_profile,
 )
 from comfy_client import (
     check_comfy,
@@ -30,6 +35,7 @@ from comfy_client import (
     free_memory,
     detect_family,
     build_mask_from_boxes,
+    interrupt_comfy,
 )
 from model_inspector import (
     auto_sort_all,
@@ -37,6 +43,17 @@ from model_inspector import (
     scan_local_models,
     get_missing_parts,
     is_edit_family,
+)
+from character_manager import (
+    CHARACTERS_DIR,
+    ensure_characters_dir,
+    auto_cutout_character,
+    list_characters,
+    get_character_by_id,
+    save_character,
+    update_character_meta,
+    delete_character,
+    compose_character_on_background,
 )
 from engine_manager import (
     ENGINES_DIR,
@@ -67,6 +84,46 @@ gen_state = {
 chat_history: list[dict] = []
 _main_window = None
 
+_cancel_lock = threading.Lock()
+_active_cancel_events: list[threading.Event] = []
+
+
+def _register_cancel_token() -> threading.Event:
+    ev = threading.Event()
+    with _cancel_lock:
+        _active_cancel_events.append(ev)
+    return ev
+
+
+def _unregister_cancel_token(ev: threading.Event) -> None:
+    with _cancel_lock:
+        if ev in _active_cancel_events:
+            _active_cancel_events.remove(ev)
+
+
+def _trigger_cancel_all(comfy_url: str = "") -> None:
+    with _cancel_lock:
+        targets = list(_active_cancel_events)
+    for ev in targets:
+        ev.set()
+
+    if gen_state.get("busy"):
+        gen_state["llm_msg"] = "停止中…"
+        gen_state["img_msg"] = "停止中…"
+
+    abort_active_requests()
+    if comfy_url:
+        threading.Thread(target=interrupt_comfy, args=(comfy_url,), daemon=True).start()
+
+
+def _on_window_closed() -> None:
+    try:
+        cfg = load_config()
+        _trigger_cancel_all(cfg.get("comfy_url", ""))
+    except Exception:
+        pass
+    stop_all()
+
 
 def resource_path(relative_path: str) -> str:
     base_path = getattr(
@@ -88,6 +145,11 @@ class LCSApi:
     def get_gen_state(self) -> dict:
         return dict(gen_state)
 
+    def cancel_generation(self) -> dict:
+        cfg = load_config()
+        _trigger_cancel_all(cfg.get("comfy_url", ""))
+        return {"ok": True, "cancelled": True}
+
     def reset_chat(self) -> dict:
         chat_history.clear()
         return {"ok": True, "history_count": 0}
@@ -107,6 +169,165 @@ class LCSApi:
             save_config(cfg)
         return res
 
+    # ===== マイキャラ図鑑 / 2枚合成 API =====
+    def get_characters(self) -> dict:
+        ensure_characters_dir()
+        return {
+            "ok": True,
+            "characters": list_characters(include_images=True),
+            "characters_dir": CHARACTERS_DIR,
+        }
+
+    def get_character_detail(self, char_id: str) -> dict:
+        item = get_character_by_id((char_id or "").strip(), include_full_image=True)
+        if not item:
+            return {"ok": False, "error": "指定されたキャラクターが見つかりませんでした。"}
+        return {"ok": True, "character": item}
+
+    def analyze_character(
+        self,
+        image_data_url: str,
+        hint_name: str = "",
+        cutout_tolerance: int = 38,
+    ) -> dict:
+        if not image_data_url:
+            return {"ok": False, "error": "解析する画像がありません。"}
+        cfg = load_config()
+        ollama_info = check_ollama(cfg["ollama_url"])
+        if not ollama_info["ok"]:
+            return {"ok": False, "error": "Ollama に接続できません。"}
+        llm = pick_default_model(ollama_info["models"], cfg.get("ollama_model", ""))
+        if not llm:
+            return {"ok": False, "error": "対話用LLMがありません。"}
+
+        cancel_ev = _register_cancel_token()
+        try:
+            profile = extract_character_profile(
+                cfg["ollama_url"],
+                llm,
+                image_data_url,
+                hint_name=hint_name,
+                cancel_event=cancel_ev,
+            )
+            if cancel_ev.is_set():
+                return {"ok": False, "cancelled": True, "error": "ユーザーにより処理が停止されました。"}
+
+            cut_img = auto_cutout_character(
+                image_data_url,
+                tolerance=int(cutout_tolerance),
+                subject_box=profile.get("subject_box"),
+            )
+            buf = io.BytesIO()
+            cut_img.save(buf, format="PNG")
+            cutout_data_url = "data:image/png;base64," + base64.b64encode(buf.getvalue()).decode("ascii")
+
+            return {
+                "ok": True,
+                "name": profile.get("name", "マイキャラ"),
+                "prompt_tags": profile.get("prompt_tags", ""),
+                "summary_ja": profile.get("summary_ja", ""),
+                "subject_box": profile.get("subject_box"),
+                "cutout_data_url": cutout_data_url,
+            }
+        except RequestCancelled:
+            return {"ok": False, "cancelled": True, "error": "ユーザーにより処理が停止されました。"}
+        except Exception as e:
+            return {"ok": False, "error": str(e)}
+        finally:
+            _unregister_cancel_token(cancel_ev)
+
+    def preview_character_cutout(
+        self,
+        image_data_url: str,
+        tolerance: int = 38,
+        subject_box: list | None = None,
+    ) -> dict:
+        if not image_data_url:
+            return {"ok": False, "error": "切り抜く画像がありません。"}
+        try:
+            box = subject_box if isinstance(subject_box, list) and len(subject_box) >= 4 else None
+            cut_img = auto_cutout_character(image_data_url, tolerance=int(tolerance), subject_box=box)
+            buf = io.BytesIO()
+            cut_img.save(buf, format="PNG")
+            cutout_data_url = "data:image/png;base64," + base64.b64encode(buf.getvalue()).decode("ascii")
+            return {"ok": True, "cutout_data_url": cutout_data_url}
+        except Exception as e:
+            return {"ok": False, "error": str(e)}
+
+    def save_character_item(
+        self,
+        name: str,
+        image_data_url: str,
+        prompt_tags: str,
+        summary_ja: str = "",
+        cutout_tolerance: int = 38,
+        char_id: str = "",
+        custom_cutout_data_url: str = "",
+    ) -> dict:
+        if not image_data_url:
+            return {"ok": False, "error": "保存する画像がありません。"}
+        try:
+            rec = save_character(
+                name=name,
+                image_data_url=image_data_url,
+                prompt_tags=prompt_tags,
+                summary_ja=summary_ja,
+                cutout_tolerance=int(cutout_tolerance),
+                char_id=char_id,
+            )
+            if custom_cutout_data_url:
+                raw_cut = (
+                    custom_cutout_data_url.split(",", 1)[-1]
+                    if "," in custom_cutout_data_url
+                    else custom_cutout_data_url
+                )
+                cut_path = os.path.join(CHARACTERS_DIR, rec["cutout_file"])
+                with open(cut_path, "wb") as f:
+                    f.write(base64.b64decode(raw_cut))
+                rec["cutout_data_url"] = custom_cutout_data_url
+            return {"ok": True, "character": rec}
+        except Exception as e:
+            return {"ok": False, "error": str(e)}
+
+    def update_character(self, char_id: str, name: str, prompt_tags: str, summary_ja: str = "") -> dict:
+        updated = update_character_meta(char_id, name, prompt_tags, summary_ja)
+        if not updated:
+            return {"ok": False, "error": "更新対象のキャラクターが見つかりませんでした。"}
+        return {"ok": True, "character": updated}
+
+    def remove_character(self, char_id: str) -> dict:
+        ok = delete_character((char_id or "").strip())
+        if not ok:
+            return {"ok": False, "error": "削除対象のキャラクターが見つかりませんでした。"}
+        return {"ok": True, "deleted": char_id}
+
+    def compose_images(
+        self,
+        bg_data_url: str,
+        char_cutout_data_url: str,
+        x_ratio: float = 0.5,
+        y_ratio: float = 0.55,
+        scale_ratio: float = 0.65,
+        flip_h: bool = False,
+        add_drop_shadow: bool = True,
+    ) -> dict:
+        if not bg_data_url or not char_cutout_data_url:
+            return {"ok": False, "error": "背景画像とキャラ画像の両方を選択してください。"}
+        try:
+            res = compose_character_on_background(
+                bg_data_url=bg_data_url,
+                char_cutout_data_url=char_cutout_data_url,
+                x_ratio=float(x_ratio),
+                y_ratio=float(y_ratio),
+                scale_ratio=float(scale_ratio),
+                flip_h=bool(flip_h),
+                add_drop_shadow=bool(add_drop_shadow),
+            )
+            return {"ok": True, **res}
+        except Exception as e:
+            return {"ok": False, "error": str(e)}
+
+    # ===== AI自動マスク検出 =====
     def detect_mask(self, image_data_url: str, target_part: str = "auto", user_text: str = "") -> dict:
         if not image_data_url:
             return {"ok": False, "error": "対象の画像がありません。"}
@@ -127,6 +348,7 @@ class LCSApi:
         }
         req_text = user_text.strip() or part_labels.get(target_part, target_part)
 
+        cancel_ev = _register_cancel_token()
         try:
             det = detect_edit_regions_via_vision(
                 cfg["ollama_url"],
@@ -134,7 +356,11 @@ class LCSApi:
                 req_text,
                 image_data_url,
                 target_part=target_part,
+                cancel_event=cancel_ev,
             )
+            if cancel_ev.is_set():
+                return {"ok": False, "cancelled": True, "error": "ユーザーにより処理が停止されました。"}
+
             boxes = det.get("boxes") or []
             mask_url, _ = build_mask_from_boxes(
                 image_data_url,
@@ -144,7 +370,7 @@ class LCSApi:
             )
             if not mask_url:
                 return {"ok": False, "error": "範囲をうまく検出できませんでした。別の部位ボタンか手動ブラシをお試しください。"}
-            rec_denoise = max(0.35, min(0.92, float(det.get("denoise", 0.78))))
+            rec_denoise = max(0.35, min(0.95, float(det.get("denoise", 0.78))))
             return {
                 "ok": True,
                 "mask_data_url": mask_url,
@@ -152,8 +378,12 @@ class LCSApi:
                 "reason": det.get("reason") or f"「{req_text}」の範囲を自動選択しました",
                 "boxes": boxes,
             }
+        except RequestCancelled:
+            return {"ok": False, "cancelled": True, "error": "ユーザーにより処理が停止されました。"}
         except Exception as e:
             return {"ok": False, "error": str(e)}
+        finally:
+            _unregister_cancel_token(cancel_ev)
 
     def pick_image_file(self) -> dict:
         if not _main_window:
@@ -215,6 +445,7 @@ class LCSApi:
         ollama = check_ollama(cfg["ollama_url"])
         comfy = check_comfy(cfg["comfy_url"])
         selected_llm = pick_default_model(ollama.get("models", []), cfg.get("ollama_model", ""))
+        chars = list_characters(include_images=False)
         return {
             "ollama": ollama,
             "comfy": comfy,
@@ -224,9 +455,11 @@ class LCSApi:
             "configured_llm": cfg.get("ollama_model", ""),
             "history_count": len(chat_history),
             "history_max": MAX_HISTORY,
+            "character_count": len(chars),
             "models_dir": MODELS_DIR,
             "loras_dir": LORAS_DIR,
             "outputs_dir": OUTPUTS_DIR,
+            "characters_dir": CHARACTERS_DIR,
             "engines_dir": ENGINES_DIR,
             "comfy_dir": COMFY_DIR,
             "setup": get_setup_state(),
@@ -256,6 +489,7 @@ class LCSApi:
 
     def open_folder(self, kind: str = "models") -> dict:
         ensure_dirs()
+        ensure_characters_dir()
         target = {
             "models": MODELS_DIR,
             "diffusion_models": DIFFUSION_MODELS_DIR,
@@ -263,6 +497,7 @@ class LCSApi:
             "text_encoders": TEXT_ENCODERS_DIR,
             "vae": VAE_DIR,
             "outputs": OUTPUTS_DIR,
+            "characters": CHARACTERS_DIR,
             "engines": ENGINES_DIR,
         }.get(kind, MODELS_DIR)
         os.makedirs(target, exist_ok=True)
@@ -282,6 +517,7 @@ class LCSApi:
 
         t_level = think_level or cfg.get("think_level", "medium")
         memory_mode = cfg.get("memory_mode", "handoff")
+        cancel_ev = _register_cancel_token()
 
         gen_state.update({
             "busy": True,
@@ -292,8 +528,9 @@ class LCSApi:
         })
 
         def on_llm(pct: int, msg: str) -> None:
-            gen_state["llm_pct"] = pct
-            gen_state["llm_msg"] = msg
+            if not cancel_ev.is_set():
+                gen_state["llm_pct"] = pct
+                gen_state["llm_msg"] = msg
 
         try:
             res = chat_with_llm(
@@ -305,7 +542,11 @@ class LCSApi:
                 memory_mode=memory_mode,
                 think_level=t_level,
                 on_progress=on_llm,
+                cancel_event=cancel_ev,
             )
+            if cancel_ev.is_set():
+                return {"ok": False, "cancelled": True, "error": "ユーザーにより処理が停止されました。"}
+
             prefix = "[画像添付あり] " if image_data_url else ""
             chat_history.append({"role": "user", "content": f"{prefix}{user_text}"})
             chat_history.append({"role": "assistant", "content": res["text"]})
@@ -320,9 +561,14 @@ class LCSApi:
                 "think_level": t_level,
                 "history_count": len(chat_history),
             }
+        except RequestCancelled:
+            return {"ok": False, "cancelled": True, "error": "ユーザーにより処理が停止されました。"}
         except Exception as e:
+            if cancel_ev.is_set():
+                return {"ok": False, "cancelled": True, "error": "ユーザーにより処理が停止されました。"}
             return {"ok": False, "error": str(e)}
         finally:
+            _unregister_cancel_token(cancel_ev)
             gen_state["busy"] = False
 
     def generate(
@@ -340,6 +586,11 @@ class LCSApi:
         denoise: float = 0.65,
         auto_edit: bool = True,
         hires_fix: bool | None = None,
+        character_id: str = "",
+        erase_masked_bg: bool = False,
+        crop_stitch: bool = True,
+        composite_mode: str = "",
+        real_anime_fusion: bool = False,
     ) -> dict:
         cfg = load_config()
         ollama_info = check_ollama(cfg["ollama_url"])
@@ -373,7 +624,17 @@ class LCSApi:
         use_strength = float(lora_strength) if lora_strength is not None else 0.8
         use_denoise = float(denoise) if denoise is not None else 0.65
         use_hires = bool(cfg.get("hires_fix", True) if hires_fix is None else hires_fix)
+        use_comp_mode = (composite_mode or "").strip()
+        use_fusion = bool(real_anime_fusion)
+        use_crop_stitch = bool(crop_stitch)
 
+        character_info = (
+            get_character_by_id(character_id.strip(), include_full_image=False)
+            if (character_id or "").strip()
+            else None
+        )
+
+        cancel_ev = _register_cancel_token()
         gen_state.update({
             "busy": True,
             "llm_pct": 0,
@@ -383,12 +644,14 @@ class LCSApi:
         })
 
         def on_llm(pct: int, msg: str) -> None:
-            gen_state["llm_pct"] = pct
-            gen_state["llm_msg"] = msg
+            if not cancel_ev.is_set():
+                gen_state["llm_pct"] = pct
+                gen_state["llm_msg"] = msg
 
         def on_img(pct: int, msg: str) -> None:
-            gen_state["img_pct"] = pct
-            gen_state["img_msg"] = msg
+            if not cancel_ev.is_set():
+                gen_state["img_pct"] = pct
+                gen_state["img_msg"] = msg
 
         try:
             local = scan_local_models()
@@ -397,6 +660,7 @@ class LCSApi:
                 return generate_image(
                     cfg["comfy_url"], ckpt, "", w, h, OUTPUTS_DIR,
                     lora=use_lora, lora_strength=use_strength, vram_gb=comfy_info.get("vram_gb", 0.0),
+                    cancel_event=cancel_ev,
                 )
 
             model_family = model_info.get("family", detect_family(ckpt)) if model_info else detect_family(ckpt)
@@ -407,7 +671,15 @@ class LCSApi:
             auto_masked = False
             auto_detect_info = None
 
-            if init_image_data_url and not effective_mask and not edit_specialized and auto_edit:
+            # 塗らずに送った通常編集時のみ Vision LLM で部位と強さを自動検出
+            if (
+                init_image_data_url
+                and not effective_mask
+                and not edit_specialized
+                and auto_edit
+                and use_comp_mode != "blend"
+                and not use_fusion
+            ):
                 on_llm(6, "AIが画像から変更部位を自動検出中…")
                 det = detect_edit_regions_via_vision(
                     cfg["ollama_url"],
@@ -415,7 +687,12 @@ class LCSApi:
                     user_text,
                     init_image_data_url,
                     target_part="auto",
+                    cancel_event=cancel_ev,
+                    on_progress=on_llm,
                 )
+                if cancel_ev.is_set():
+                    return {"ok": False, "cancelled": True, "error": "ユーザーにより処理が停止されました。"}
+
                 if det.get("detected") and det.get("boxes"):
                     auto_mask_url, is_full = build_mask_from_boxes(
                         init_image_data_url,
@@ -427,7 +704,7 @@ class LCSApi:
                     if auto_mask_url:
                         effective_mask = auto_mask_url
                         auto_masked = True
-                        effective_denoise = round(max(0.45, min(0.92, rec_denoise)), 2)
+                        effective_denoise = round(max(0.45, min(0.95, rec_denoise)), 2)
                     else:
                         effective_denoise = round(max(0.35, min(0.88, rec_denoise)), 2)
 
@@ -437,6 +714,14 @@ class LCSApi:
                         "masked": auto_masked,
                         "is_full": is_full,
                     }
+
+            # 背景ノイズ消去は「馴染ませ(blend)」と「既存キャラ髪・服の自動マスク」では無効にして顔・貼付キャラを保護
+            should_erase_bg = (
+                bool(erase_masked_bg)
+                and use_comp_mode != "blend"
+                and bool(effective_mask)
+                and (not auto_masked or use_fusion or use_comp_mode == "repose")
+            )
 
             prompt_family = "KONTEXT" if (edit_specialized and init_image_data_url and not effective_mask) else model_family
             prompt_res = make_prompt(
@@ -450,8 +735,15 @@ class LCSApi:
                 history=chat_history,
                 image_data_url=init_image_data_url,
                 has_mask=bool(effective_mask),
+                character_info=character_info,
+                composite_mode=use_comp_mode,
+                real_anime_fusion=use_fusion,
                 on_progress=on_llm,
+                cancel_event=cancel_ev,
             )
+            if cancel_ev.is_set():
+                return {"ok": False, "cancelled": True, "error": "ユーザーにより処理が停止されました。"}
+
             eng_prompt = prompt_res["prompt"]
             gen_state["llm_pct"] = 100
             gen_state["llm_msg"] = "完了"
@@ -471,21 +763,33 @@ class LCSApi:
                 denoise=effective_denoise,
                 auto_masked=auto_masked,
                 hires_fix=use_hires,
+                erase_masked_bg=should_erase_bg,
+                crop_stitch=use_crop_stitch,
+                composite_mode=use_comp_mode,
+                real_anime_fusion=use_fusion,
                 on_progress=on_img,
+                cancel_event=cancel_ev,
             )
-            if memory_mode == "handoff":
+            if memory_mode == "handoff" and not cancel_ev.is_set():
                 free_memory(cfg["comfy_url"])
+
+            if cancel_ev.is_set() or result.get("cancelled"):
+                return {"ok": False, "cancelled": True, "error": "ユーザーにより処理が停止されました。"}
 
             if result.get("ok"):
                 emode = result.get("edit_mode", "txt2img")
                 tag_map = {
                     "native_edit": "[ネイティブ編集]",
+                    "composite_blend": "[2枚合成・馴染ませ]",
+                    "fusion_inpaint": "[リアル×アニメ融合]",
                     "auto_inpaint": "[AI自動部分修正]",
                     "inpaint": "[部分修正]",
                     "img2img": "[画像改変]",
                     "txt2img": "[作画指示]",
                 }
                 tag = tag_map.get(emode, "[作画指示]")
+                if character_info:
+                    tag += f"[キャラ: {character_info.get('name', '')}]"
                 chat_history.append({"role": "user", "content": f"{tag} {user_text}"})
                 chat_history.append({"role": "assistant", "content": f"[画像を生成しました] 使用した英語プロンプト: {eng_prompt}"})
                 if len(chat_history) > MAX_HISTORY:
@@ -498,19 +802,28 @@ class LCSApi:
             result["lora_strength"] = use_strength
             result["memory_mode"] = memory_mode
             result["think_level"] = t_level
-            result["applied_denoise"] = effective_denoise
+            result["applied_denoise"] = result.get("applied_denoise", effective_denoise)
             result["auto_detect"] = auto_detect_info
+            result["character_name"] = character_info.get("name", "") if character_info else ""
+            result["composite_mode"] = use_comp_mode
+            result["real_anime_fusion"] = use_fusion
             result["history_count"] = len(chat_history)
             return result
+        except RequestCancelled:
+            return {"ok": False, "cancelled": True, "error": "ユーザーにより処理が停止されました。"}
         except Exception as e:
+            if cancel_ev.is_set():
+                return {"ok": False, "cancelled": True, "error": "ユーザーにより処理が停止されました。"}
             return {"ok": False, "error": str(e)}
         finally:
+            _unregister_cancel_token(cancel_ev)
             gen_state["busy"] = False
 
 
 def main() -> None:
     global _main_window
     ensure_dirs()
+    ensure_characters_dir()
     auto_sort_all()
     cfg = load_config()
     start_ollama(cfg["ollama_url"])
@@ -530,7 +843,7 @@ def main() -> None:
         background_color="#0f1115",
         text_select=True,
     )
-    _main_window.events.closed += stop_all
+    _main_window.events.closed += _on_window_closed
     webview.start()
 
 
