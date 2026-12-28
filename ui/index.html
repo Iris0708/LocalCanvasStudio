@@ -19,6 +19,7 @@
       --warn: #f59e0b;
       --err: #ef4444;
       --purple: #a855f7;
+      --teal: #14b8a6;
     }
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
@@ -69,6 +70,14 @@
       color: #e9d5ff;
       border: 1px solid rgba(168, 85, 247, 0.45);
     }
+    .badge-fusion {
+      font-size: 11px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: rgba(20, 184, 166, 0.2);
+      color: #99f6e4;
+      border: 1px solid rgba(20, 184, 166, 0.45);
+    }
     .btn {
       background: var(--panel-2);
       border: 1px solid var(--border);
@@ -92,6 +101,14 @@
     .btn-xs:hover { background: rgba(255, 255, 255, 0.16); }
     .btn-primary { background: var(--accent); border-color: var(--accent); font-weight: 600; }
     .btn-primary:hover { background: var(--accent-hover); }
+    .btn-stop {
+      background: #dc2626;
+      border-color: #ef4444;
+      color: #fff;
+      font-weight: 700;
+      box-shadow: 0 0 0 1px rgba(239, 68, 68, 0.4);
+    }
+    .btn-stop:hover { background: #b91c1c; }
     .btn-warn { background: rgba(245, 158, 11, 0.18); border-color: rgba(245, 158, 11, 0.55); color: #fcd34d; font-weight: 600; }
     .btn-danger { background: rgba(239, 68, 68, 0.14); border-color: rgba(239, 68, 68, 0.45); color: #fca5a5; }
     .btn-danger:hover { background: rgba(239, 68, 68, 0.25); }
@@ -105,6 +122,19 @@
     }
     .btn-ai:hover { background: rgba(168, 85, 247, 0.3); }
     .btn-ai.off {
+      background: var(--panel);
+      border-color: var(--border);
+      color: var(--muted);
+      font-weight: 500;
+    }
+    .btn-fusion {
+      background: rgba(20, 184, 166, 0.18);
+      border: 1px solid rgba(20, 184, 166, 0.55);
+      color: #99f6e4;
+      font-weight: 600;
+    }
+    .btn-fusion:hover { background: rgba(20, 184, 166, 0.3); }
+    .btn-fusion.off {
       background: var(--panel);
       border-color: var(--border);
       color: var(--muted);
@@ -234,6 +264,14 @@
       font-size: 11.5px;
       color: #e9d5ff;
     }
+    .cancelled-note {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      color: #fca5a5;
+      font-size: 13px;
+    }
     .chat-body {
       white-space: pre-wrap;
       word-break: break-word;
@@ -307,7 +345,7 @@
     .attach-bar {
       display: none;
       align-items: center;
-      gap: 10px;
+      gap: 8px;
       flex-wrap: wrap;
       padding: 8px 10px;
       background: var(--panel-2);
@@ -343,9 +381,21 @@
       padding: 4px 8px;
     }
     .slider-pill input[type="range"] { width: 84px; accent-color: var(--accent); }
+    .check-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 11.5px;
+      color: #cbd5e1;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 4px 8px;
+      cursor: pointer;
+    }
 
-    .composer-tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-    .draw-only-tools { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; transition: opacity 0.15s; }
+    .composer-tools { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
+    .draw-only-tools { display: inline-flex; align-items: center; gap: 7px; flex-wrap: wrap; transition: opacity 0.15s; }
     .draw-only-tools.dim { opacity: 0.45; }
     .lora-strength-wrap {
       display: inline-flex;
@@ -358,7 +408,7 @@
       border-radius: 8px;
       padding: 4px 8px;
     }
-    .lora-strength-wrap input[type="range"] { width: 80px; accent-color: var(--accent); }
+    .lora-strength-wrap input[type="range"] { width: 76px; accent-color: var(--accent); }
     .lora-strength-wrap.disabled { opacity: 0.45; }
     .composer-input-row { display: flex; gap: 8px; }
     .composer-input-row textarea {
@@ -416,19 +466,19 @@
       padding: 18px;
       display: flex;
       flex-direction: column;
-      gap: 14px;
+      gap: 12px;
       max-height: 92vh;
       overflow-y: auto;
     }
-    .modal.wide { width: min(760px, 100%); }
-    .modal.xl { width: min(920px, 96vw); }
+    .modal.wide { width: min(780px, 100%); }
+    .modal.xl { width: min(960px, 96vw); }
     .modal h2 { font-size: 16px; }
     .modal h3 { font-size: 13.5px; color: #9ec0ff; margin-top: 4px; }
     .tabs { display: flex; gap: 6px; border-bottom: 1px solid var(--border); padding-bottom: 8px; }
     .tab-pane { display: none; flex-direction: column; gap: 10px; }
     .tab-pane.active { display: flex; }
     label { font-size: 12px; color: var(--muted); display: flex; flex-direction: column; gap: 4px; }
-    label input[type="text"], label input[type="number"], label select, .inline-input {
+    label input[type="text"], label input[type="number"], label select, label textarea, .inline-input {
       background: var(--panel-2);
       border: 1px solid var(--border);
       border-radius: 8px;
@@ -438,7 +488,6 @@
     .progress-wrap { height: 8px; background: var(--panel-2); border-radius: 999px; overflow: hidden; }
     .progress-bar { height: 100%; width: 0%; background: var(--accent); transition: width 0.25s; }
 
-    /* サイズ設定モーダル用 */
     .size-section {
       display: flex;
       flex-direction: column;
@@ -474,6 +523,117 @@
     }
     .llm-row-info { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; min-width: 0; word-break: break-all; }
     .llm-size { font-size: 11px; color: var(--muted); }
+
+    /* マイキャラ図鑑・2枚合成用 */
+    .checker-bg {
+      background-color: #20242d;
+      background-image:
+        linear-gradient(45deg, #2d3340 25%, transparent 25%),
+        linear-gradient(-45deg, #2d3340 25%, transparent 25%),
+        linear-gradient(45deg, transparent 75%, #2d3340 75%),
+        linear-gradient(-45deg, transparent 75%, #2d3340 75%);
+      background-size: 16px 16px;
+      background-position: 0 0, 0 8px, 8px -8px, -8px 0px;
+    }
+    .char-editor {
+      display: none;
+      flex-direction: column;
+      gap: 10px;
+      padding: 12px;
+      background: #131720;
+      border: 1px solid rgba(79, 140, 255, 0.4);
+      border-radius: 12px;
+    }
+    .char-editor.show { display: flex; }
+    .char-preview-pair { display: flex; gap: 12px; flex-wrap: wrap; }
+    .char-preview-box {
+      flex: 1;
+      min-width: 140px;
+      height: 180px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      padding: 6px;
+      position: relative;
+      background: var(--panel-2);
+    }
+    .char-preview-box img { max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 6px; }
+    .char-preview-tag {
+      position: absolute;
+      top: 6px;
+      left: 6px;
+      font-size: 10px;
+      padding: 2px 6px;
+      border-radius: 999px;
+      background: rgba(0, 0, 0, 0.65);
+      color: #dbeafe;
+    }
+    .char-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+      gap: 10px;
+      max-height: 360px;
+      overflow-y: auto;
+    }
+    .char-card {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .char-card-head { display: flex; gap: 10px; align-items: flex-start; }
+    .char-card-head img {
+      width: 64px;
+      height: 64px;
+      object-fit: cover;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+    .char-card-meta { min-width: 0; flex: 1; }
+    .char-card-name { font-weight: 700; font-size: 13px; word-break: break-word; }
+    .char-card-sum { font-size: 11px; color: var(--muted); line-height: 1.4; margin-top: 2px; }
+    .char-card-tags {
+      font-size: 10.5px;
+      color: #cbd5e1;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 4px 6px;
+      max-height: 46px;
+      overflow: hidden;
+      word-break: break-word;
+    }
+    .char-card-actions { display: flex; gap: 5px; flex-wrap: wrap; }
+
+    .compose-stage {
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      background: #0b0d12;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px;
+      min-height: 260px;
+      max-height: 54vh;
+      overflow: hidden;
+    }
+    #composeCanvas {
+      max-width: 100%;
+      max-height: 50vh;
+      border-radius: 6px;
+      cursor: grab;
+      touch-action: none;
+      display: block;
+    }
+    #composeCanvas:active { cursor: grabbing; }
 
     .ai-mask-bar {
       display: flex;
@@ -551,6 +711,7 @@
         <option value="">画像モデル読込中…</option>
       </select>
       <button class="btn btn-primary" id="addModelBtn">＋ モデル追加</button>
+      <button class="btn" id="charModalBtn" title="保存済みキャラクターの管理・登録">👤 キャラ図鑑 (<span id="charCount">0</span>)</button>
       <button class="btn" id="newChatBtn" title="会話の記憶をリセット">＋ 新しい会話 (<span id="histCount">0</span>/20)</button>
       <button class="btn" id="reloadBtn">再読込</button>
       <button class="btn" id="modelsFolderBtn">モデルフォルダ</button>
@@ -567,10 +728,10 @@
       <div class="timeline" id="timeline">
         <div class="msg ai">
           ようこそ <b>Local Canvas Studio (LCS)</b> へ。<br>
-          ・そのまま話しかけると <b>通常チャット（構図相談・添付画像のアドバイス）</b> ができます。<br>
-          ・画像を添付（または <code>Ctrl+V</code>）して <b>「🎨 画像を作成」ON</b> で送れば、<b>塗らなくても AI が髪・服・顔などを自動認識して対話だけで修正</b>できます。<br>
-          ・解像度は <b>FHD / WQHD / 4K（最大4096×4096）</b>・アスペクト比固定／自由入力に対応しています。
-          <div class="meta">※編集特化モデル（FLUX.1 Kontext / Qwen-Image-Edit）を入れた場合は自動でネイティブ編集に切り替わります。</div>
+          ・そのまま話しかけると <b>通常チャット</b>、<b>「🎨 画像を作成」ON</b> で <b>新規生成・編集</b> ができます。<br>
+          ・<b>処理中の右下のボタンは赤い「■ 停止」</b> に変わり、思考ループや生成を途中で止められます。<br>
+          ・<b>「👤 キャラ図鑑」</b> で手元写真や生成画像からキャラを保存し、<b>「🖼️ キャラを配置（2枚合成）」</b> や <b>「✨ リアル背景×アニメ融合」</b> で現実の写真に立たせられます。
+          <div class="meta">※解像度は FHD / WQHD / 4K（最大4096×4096）・比率固定／自由入力に対応。</div>
         </div>
       </div>
 
@@ -580,18 +741,33 @@
           <div style="display:flex; flex-direction:column; gap:3px; min-width:160px; flex:1;">
             <div class="row" style="flex-wrap:wrap;">
               <strong id="attachName">元画像</strong>
-              <span class="mask-badge" id="maskBadge" style="display:none;">🖌️ 手動マスク適用中</span>
+              <span class="mask-badge" id="maskBadge" style="display:none;">🖌️ マスク適用中</span>
+              <span class="badge-fusion" id="compBadge" style="display:none;">🖼️ 2枚合成セット済</span>
+              <span class="badge-fusion" id="fusionBadge" style="display:none;">✨ リアル×アニメ融合</span>
               <span class="badge-ai" id="nativeEditBadge" style="display:none;">✨ 編集特化モデル（マスク不要）</span>
             </div>
-            <span class="meta" style="margin:0;" id="attachHint">作画ONで対話だけで要素を自動修正、作画OFFで相談ができます</span>
+            <span class="meta" style="margin:0;" id="attachHint">作画ONで編集・合成、作画OFFで画像について相談ができます</span>
           </div>
           <button class="btn btn-ai" id="autoEditToggleBtn" title="塗らずに送信したとき、AIが変更部位と強さを自動設定します">✨ AI自動範囲認識 ON</button>
-          <div class="slider-pill" id="denoiseWrap" title="手動マスク時やAI自動認識OFF時の変化の強さ">
+          <button class="btn btn-fusion off" id="fusionToggleBtn" title="現実の写真の塗った場所へアニメキャラを立たせるモード（背景消去＋強さ1.00）">✨ リアル×アニメ融合</button>
+          <div class="slider-pill" id="denoiseWrap" title="手動マスク時や全体改変時の変化の強さ（背景消去時は1.00推奨）">
             <span>変化の強さ</span>
-            <input type="range" id="denoiseSlider" min="0.15" max="0.95" step="0.05" value="0.65">
+            <input type="range" id="denoiseSlider" min="0.15" max="1.00" step="0.05" value="0.65">
             <span id="denoiseVal">0.65</span>
           </div>
+          <div class="row" id="inpaintOptsWrap" style="display:none; flex-wrap:wrap; gap:6px;">
+            <label class="check-pill" title="手すりや柵など元背景の線をノイズで消してからキャラを描き込みます">
+              <input type="checkbox" id="eraseBgCheck">
+              <span>塗った背景を消去</span>
+            </label>
+            <label class="check-pill" title="塗った周辺だけ切り抜いて高精細に描画し元解像度へ戻します">
+              <input type="checkbox" id="cropStitchCheck" checked>
+              <span>切り出し高精細</span>
+            </label>
+          </div>
           <button class="btn btn-primary" id="openInpaintBtn">🖌️ 部分塗り</button>
+          <button class="btn btn-fusion" id="openComposeBtn">🖼️ キャラを配置</button>
+          <button class="btn" id="saveAttachCharBtn" title="この添付画像をキャラ図鑑に登録">👤 キャラ保存</button>
           <button class="btn" id="clearMaskBtn" style="display:none;">マスク解除</button>
           <button class="btn" id="clearAttachBtn">× 画像を外す</button>
         </div>
@@ -599,10 +775,14 @@
         <div class="composer-tools">
           <button class="draw-toggle" id="drawToggleBtn" title="ONにすると画像生成モードになります">🎨 画像を作成</button>
           <button class="btn" id="attachImgBtn" title="手元の写真やイラストを添付（Ctrl+V貼り付けも可）">📎 画像添付</button>
-          <select class="top-select" id="llmQuickSelect" style="max-width:210px;" title="使用する対話用LLM">
+          <button class="btn" id="quickComposeBtn" title="背景写真にキャラを切り抜いて配置する2枚合成エディタを開く">🖼️ 2枚合成</button>
+          <select class="top-select" id="charSelect" style="max-width:170px;" title="保存済みキャラクターを適用">
+            <option value="">キャラ: なし</option>
+          </select>
+          <select class="top-select" id="llmQuickSelect" style="max-width:200px;" title="使用する対話用LLM">
             <option value="">LLM: 自動選択</option>
           </select>
-          <select class="top-select" id="thinkLevelSelect" style="max-width:145px;" title="LLMの思考モード・トークン上限">
+          <select class="top-select" id="thinkLevelSelect" style="max-width:138px;" title="LLMの思考モード・トークン上限">
             <option value="low">思考: 低（高速）</option>
             <option value="medium" selected>思考: 標準</option>
             <option value="high">思考: 高（じっくり）</option>
@@ -615,7 +795,7 @@
               <option value="photo">画風: 写真調</option>
               <option value="anime">画風: アニメ調</option>
             </select>
-            <select class="top-select" id="loraSelect" style="max-width:190px;" title="追加パーツ (LoRA)">
+            <select class="top-select" id="loraSelect" style="max-width:180px;" title="追加パーツ (LoRA)">
               <option value="">LoRA: なし</option>
             </select>
             <div class="lora-strength-wrap disabled" id="loraStrengthWrap">
@@ -628,7 +808,7 @@
         </div>
         <div class="composer-input-row">
           <textarea id="promptInput" placeholder="構図や雰囲気の相談、雑談など何でもどうぞ（描くときは「🎨 画像を作成」をON）"></textarea>
-          <button class="btn btn-primary" id="sendBtn" style="padding:0 18px;">送信</button>
+          <button class="btn btn-primary" id="sendBtn" style="padding:0 18px; min-width:96px;">送信</button>
         </div>
       </div>
     </section>
@@ -640,6 +820,130 @@
       </div>
       <div class="preview-box" id="previewBox">ここに生成した画像が大きく表示されます</div>
     </aside>
+  </div>
+
+  <!-- 👤 マイキャラ図鑑モーダル -->
+  <div class="modal-bg" id="charModal">
+    <div class="modal wide">
+      <div class="row" style="justify-content:space-between; flex-wrap:wrap;">
+        <h2>👤 マイキャラ図鑑（特徴保存＆背景透過切り抜き）</h2>
+        <div class="row" style="flex-wrap:wrap;">
+          <button class="btn btn-primary" id="charPickFileBtn">＋ 手元画像から登録</button>
+          <button class="btn" id="charOpenFolderBtn">フォルダを開く</button>
+        </div>
+      </div>
+
+      <div class="char-editor" id="charEditorCard">
+        <div class="row" style="justify-content:space-between; flex-wrap:wrap;">
+          <strong style="font-size:13.5px; color:#9ec0ff;" id="charEditorTitle">キャラクター登録・編集</strong>
+          <div class="row" style="flex-wrap:wrap;">
+            <button class="btn btn-ai" id="charAnalyzeBtn">✨ AIで特徴を抽出＆切り抜き</button>
+            <button class="btn btn-stop" id="charStopAnalyzeBtn" style="display:none;">■ 停止</button>
+          </div>
+        </div>
+        <div class="char-preview-pair">
+          <div class="char-preview-box">
+            <span class="char-preview-tag">元画像</span>
+            <img id="charOrigPreview" src="" alt="元画像" />
+          </div>
+          <div class="char-preview-box checker-bg">
+            <span class="char-preview-tag">透過切り抜きプレビュー</span>
+            <img id="charCutPreview" src="" alt="透過プレビュー" />
+          </div>
+        </div>
+        <div class="row" style="flex-wrap:wrap;">
+          <div class="slider-pill">
+            <span>切り抜き許容度</span>
+            <input type="range" id="charTolSlider" min="10" max="90" step="2" value="38">
+            <span id="charTolVal">38</span>
+          </div>
+          <button class="btn" id="charRecutBtn">切り抜き再計算</button>
+          <span class="meta" style="margin:0;">※白・単色背景や透過PNG向き。複雑な背景は値を調整してください。</span>
+        </div>
+        <div class="row" style="flex-wrap:wrap;">
+          <label style="flex:1; min-width:180px;">キャラ名
+            <input type="text" id="charNameInput" placeholder="例：黒髪ツインテの子">
+          </label>
+          <label style="flex:2; min-width:240px;">日本語メモ（どんな見た目か）
+            <input type="text" id="charSummaryInput" placeholder="例：黒髪ロング、青い瞳、白いブラウス">
+          </label>
+        </div>
+        <label>英語特徴タグ（prompt_tags / 別ポーズや別シーンで再現するための特徴）
+          <textarea id="charTagsInput" rows="2" placeholder="例：1girl, black hair, long hair, blue eyes, white blouse, pleated skirt"></textarea>
+        </label>
+        <div class="row" style="justify-content:space-between; flex-wrap:wrap;">
+          <span class="meta" id="charEditorStatus" style="margin:0;">「✨ AIで特徴を抽出＆切り抜き」を押すと自動入力されます。</span>
+          <div class="row">
+            <button class="btn" id="charCancelEditBtn">編集を閉じる</button>
+            <button class="btn btn-primary" id="charSaveBtn">このキャラを保存</button>
+          </div>
+        </div>
+      </div>
+
+      <h3>保存済みキャラクター一覧</h3>
+      <div class="char-grid" id="charListWrap">
+        <div class="meta">読み込み中…</div>
+      </div>
+
+      <div class="row" style="justify-content:flex-end;">
+        <button class="btn" onclick="closeModal('charModal')">閉じる</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 🖼️ 2枚合成（キャラ切り抜き配置＆馴染ませ）エディタ -->
+  <div class="modal-bg" id="composeModal">
+    <div class="modal xl">
+      <div class="row" style="justify-content:space-between; flex-wrap:wrap;">
+        <h2>🖼️ 2枚合成 — 背景写真にキャラを配置</h2>
+        <div class="row" style="flex-wrap:wrap;">
+          <button class="btn" id="composePickBgBtn">背景写真を選ぶ</button>
+          <select class="top-select" id="composeCharSelect" style="max-width:190px;">
+            <option value="">保存済みキャラを選択…</option>
+          </select>
+          <button class="btn" id="composePickCharBtn">手元のキャラ画像を選ぶ</button>
+        </div>
+      </div>
+
+      <div class="row" style="flex-wrap:wrap; justify-content:space-between; background:var(--panel-2); padding:8px 10px; border-radius:10px; border:1px solid var(--border);">
+        <div class="row" style="flex-wrap:wrap;">
+          <button class="btn btn-fusion" id="composeModeBlendBtn">A. そのまま馴染ませ（ポーズ維持）</button>
+          <button class="btn" id="composeModeReposeBtn">B. 別ポーズで描き込み（融合再描画）</button>
+        </div>
+        <span class="meta" id="composeModeHint" style="margin:0;">キャラの顔・絵柄・ポーズを保って、輪郭と光・影だけ弱く馴染ませます。</span>
+      </div>
+
+      <div class="compose-stage">
+        <canvas id="composeCanvas"></canvas>
+      </div>
+
+      <div class="row" style="flex-wrap:wrap; justify-content:space-between;">
+        <div class="row" style="flex-wrap:wrap;">
+          <div class="slider-pill">
+            <span>大きさ</span>
+            <input type="range" id="composeScaleSlider" min="0.15" max="1.60" step="0.02" value="0.65">
+            <span id="composeScaleVal">65%</span>
+          </div>
+          <div class="slider-pill" title="手元の通常画像から切り抜く際の許容度">
+            <span>透過許容度</span>
+            <input type="range" id="composeTolSlider" min="10" max="90" step="2" value="38">
+            <span id="composeTolVal">38</span>
+          </div>
+          <button class="btn" id="composeRecutBtn">再切り抜き</button>
+          <button class="btn" id="composeFlipBtn">⇄ 左右反転</button>
+          <label class="check-pill">
+            <input type="checkbox" id="composeShadowCheck" checked>
+            <span>足元の影を敷く</span>
+          </label>
+        </div>
+        <span class="meta" id="composeStatus" style="margin:0;">※キャラをドラッグして位置移動、マウスホイールで拡大縮小できます。</span>
+      </div>
+
+      <div class="row" style="justify-content:flex-end;">
+        <button class="btn" onclick="closeModal('composeModal')">キャンセル</button>
+        <button class="btn btn-primary" id="applyComposeBtn">この配置で適用する</button>
+      </div>
+    </div>
   </div>
 
   <!-- 部分修正（インペイント）モーダル -->
@@ -670,7 +974,17 @@
           <button class="btn" id="undoMaskBtn">↶ 1つ戻す</button>
           <button class="btn" id="resetMaskBtn">全消去</button>
         </div>
-        <div class="meta" style="margin:0;">※赤く塗った範囲だけ描き直され、それ以外は元のまま残ります。</div>
+        <div class="row" style="flex-wrap:wrap;">
+          <button class="btn btn-fusion off" id="inpaintFusionBtn" title="風景写真にアニメキャラを新しく描き込むための最適設定（背景消去＋強さ1.00）">✨ リアル×アニメ融合設定</button>
+          <label class="check-pill">
+            <input type="checkbox" id="inpaintEraseBgCheck">
+            <span>塗った背景を消去</span>
+          </label>
+          <label class="check-pill">
+            <input type="checkbox" id="inpaintCropStitchCheck" checked>
+            <span>切り出し高精細</span>
+          </label>
+        </div>
       </div>
       <div class="inpaint-stage">
         <div class="canvas-stack">
@@ -678,9 +992,12 @@
           <canvas id="inpaintMaskCanvas"></canvas>
         </div>
       </div>
-      <div class="row" style="justify-content:flex-end;">
-        <button class="btn" onclick="closeModal('inpaintModal')">キャンセル</button>
-        <button class="btn btn-primary" id="applyMaskBtn">この範囲で適用する</button>
+      <div class="row" style="justify-content:space-between; flex-wrap:wrap;">
+        <span class="meta" style="margin:0;">※風景写真にキャラを新しく立たせるときは人型に少し広めに塗り、「✨ リアル×アニメ融合設定」をONにしてください。</span>
+        <div class="row">
+          <button class="btn" onclick="closeModal('inpaintModal')">キャンセル</button>
+          <button class="btn btn-primary" id="applyMaskBtn">この範囲で適用する</button>
+        </div>
       </div>
     </div>
   </div>
@@ -738,10 +1055,10 @@
 
       <label style="flex-direction:row; align-items:center; gap:8px; cursor:pointer;">
         <input type="checkbox" id="hiresFixCheck" checked>
-        <span>✨ 高解像度2段階仕上げ（Hires.fix）を使う（1344px超で構図崩れ＆VRAM不足を自動防止）</span>
+        <span>✨ 高解像度2段階仕上げ（Hires.fix）を使う（1344px超で構図崩れ＆VRAM不足を自動抑制）</span>
       </label>
 
-      <div class="meta" style="margin:0;">※FHD・WQHD・4Kもきっちり指定ピクセルで保存されます。画像改変・部分修正時は元画像の比率に自動調整されます。</div>
+      <div class="meta" style="margin:0;">※FHD・WQHD・4Kも指定ピクセルで保存されます。画像改変・部分修正時は元画像の比率に自動調整されます。</div>
       <div class="row" style="justify-content:flex-end;">
         <button class="btn" onclick="closeModal('sizeModal')">キャンセル</button>
         <button class="btn btn-primary" id="applySizeBtn">適用して保存</button>
@@ -752,67 +1069,46 @@
   <!-- モデル・用語ガイドモーダル -->
   <div class="modal-bg" id="guideModal">
     <div class="modal wide">
-      <h2>モデル・編集ガイド</h2>
+      <h2>モデル・合成・編集ガイド</h2>
 
-      <h3>1. 対話だけで修正する 3 つのモード（自動切替）</h3>
+      <h3>1. リアル写真×アニメキャラ融合のやり方</h3>
       <table class="guide-table">
         <thead>
           <tr>
-            <th>モード</th>
-            <th>発動条件</th>
-            <th>特徴・おすすめの使いどころ</th>
+            <th>方法</th>
+            <th>手順・特徴</th>
           </tr>
         </thead>
         <tbody>
+          <tr>
+            <td><b>🖼️ 2枚合成（ポーズ維持）</b></td>
+            <td>背景写真を添付 →「キャラを配置」→ <b>A. そのまま馴染ませ</b>。顔・絵柄・ポーズを保って、輪郭と光・影だけ弱く馴染ませます。</td>
+          </tr>
+          <tr>
+            <td><b>🖼️ 2枚合成（別ポーズ）</b></td>
+            <td>保存キャラを配置 → <b>B. 別ポーズで描き込み</b>。背景消去＋強さ 1.00 で、配置した位置に新しいポーズで描き直します。</td>
+          </tr>
+          <tr>
+            <td><b>🖌️ 部分塗り（融合設定）</b></td>
+            <td>風景写真の立たせたい場所を人型に塗り、<b>「✨ リアル×アニメ融合設定」</b>（背景消去＋切り出し高精細＋強さ 1.00）を ON にして生成。</td>
+          </tr>
           <tr>
             <td><b>✨ ネイティブ対話編集</b></td>
-            <td><b>FLUX.1 Kontext / Qwen-Image-Edit</b> を選択し、画像を添付してそのまま送信</td>
-            <td><b>一番自然で崩れない。</b> 髪型や服のシルエットが大きく変わってもマスク塗り不要で顔や構図を維持。</td>
-          </tr>
-          <tr>
-            <td><b>✨ AI自動範囲認識</b></td>
-            <td>通常モデル（Anima / SDXL / Krea 2 等）で「AI自動範囲認識 ON」のまま塗らずに送信</td>
-            <td>今のモデルですぐ使える。LLMが指示から部位と変化の強さを自動判断してマスク＆生成。</td>
-          </tr>
-          <tr>
-            <td><b>🖌️ 部分塗り (手動+AI下塗り)</b></td>
-            <td>「🖌️ 部分塗り」を開いて AI自動選択 or ブラシで範囲指定</td>
-            <td>絶対に崩したくない箇所があるときの精密修正向け。</td>
+            <td><b>FLUX.1 Kontext / Qwen-Image-Edit</b> を選んだ場合はマスク塗り不要で自然に対話編集できます。</td>
           </tr>
         </tbody>
       </table>
 
-      <h3>2. 自動対応しているモデル系統</h3>
-      <table class="guide-table">
-        <thead>
-          <tr>
-            <th>種類</th>
-            <th>対象モデル系統</th>
-            <th>ポイント（LCSが自動仕分け＆自動配線）</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr>
-            <td><b>✨ 編集特化本体</b></td>
-            <td><b>FLUX.1 Kontext / Qwen-Image-Edit</b></td>
-            <td>対話編集専用。不足パーツ（T5 / CLIP-L / Qwen2.5-VL / VAE）は自動取得可能。</td>
-          </tr>
-          <tr>
-            <td><b>全部入り本体</b><br>(Checkpoint)</td>
-            <td><b>SDXL / Illustrious / Pony / NoobAI / SD 1.5</b></td>
-            <td>2〜6.5 GB。頭脳(CLIP)と現像(VAE)が内蔵なのでそのまま動く。</td>
-          </tr>
-          <tr>
-            <td><b>パーツ分離型本体</b><br>(Diffusion Model)</td>
-            <td><b>Anima / Krea 2 / FLUX / Z-Image / Qwen-Image / Lumina 2 / SD 3.5</b></td>
-            <td>不足パーツはLCSが検知してワンクリックで自動DL＆配線します。</td>
-          </tr>
-        </tbody>
-      </table>
+      <h3>2. マイキャラ図鑑・途中停止ボタン</h3>
+      <div class="guide-note">
+        ・<b>👤 キャラ図鑑：</b> 生成画像や添付画像、手元の写真・イラストから外見特徴タグを自動抽出して保存できます。保存したキャラは入力欄の「キャラ」プルダウンから選ぶだけで別シーン・別ポーズにも使えます。<br>
+        ・<b>■ 停止ボタン：</b> 応答・生成中は右下のボタンが赤い「■ 停止」に変わります。途中で止めると会話履歴は汚れず、指示文をワンクリックで入力欄に戻せます。
+      </div>
 
       <div class="row" style="justify-content:flex-end;">
         <button class="btn" id="guideOpenModelsBtn">モデルフォルダを開く</button>
         <button class="btn" id="guideOpenLorasBtn">LoRAフォルダを開く</button>
+        <button class="btn" id="guideOpenCharsBtn">キャラフォルダを開く</button>
         <button class="btn btn-primary" onclick="closeModal('guideModal')">閉じる</button>
       </div>
     </div>
@@ -925,22 +1221,31 @@
   <script>
     let currentW = 1024, currentH = 1024;
     let ratioLocked = true;
-    let lockedRatio = 1.0; // width / height
+    let lockedRatio = 1.0;
     let hiresFixEnabled = true;
 
     let drawMode = false;
     let autoEditMode = true;
+    let realAnimeFusion = false;
+    let compositeMode = ""; // "", "blend", "repose"
     let appConfig = {};
     let appInitialized = false;
     let isRefreshing = false;
     let lastCkptJson = "";
     let lastLoraJson = "";
     let lastLlmUiKey = "";
+    let lastCharUiKey = "";
     let latestModels = [];
     let latestLoras = [];
+    let latestCharacters = [];
     let latestOllamaModels = [];
     let latestOllamaDetails = [];
     let currentSelectedLlm = "";
+
+    // 処理中・停止管理
+    let isBusy = false;
+    let cancelRequested = false;
+    let activeBubble = null;
 
     const imageStore = [];
     const textStore = [];
@@ -948,10 +1253,36 @@
     let attachedImageName = "";
     let attachedMaskUrl = "";
 
+    // 部分塗り（インペイント）状態
     let paintTool = "brush";
     let isDrawingMask = false;
     let lastPt = null;
     let maskUndoStack = [];
+
+    // マイキャラ編集ドラフト状態
+    let charDraftId = "";
+    let charDraftOrigUrl = "";
+    let charDraftCutUrl = "";
+    let charDraftSubjectBox = null;
+    let charCutDirty = false;
+    let isAnalyzingChar = false;
+
+    // 2枚合成エディタ状態
+    let compBgUrl = "";
+    let compRawCharUrl = "";
+    let compCutCharUrl = "";
+    let compCharId = "";
+    let compMode = "blend"; // "blend" | "repose"
+    let compXRatio = 0.5;
+    let compYRatio = 0.58;
+    let compScaleRatio = 0.65;
+    let compFlipH = false;
+    let compShadow = true;
+    let compBgImg = null;
+    let compCharTrimmed = null;
+    let isDraggingComp = false;
+    let compDragOffX = 0;
+    let compDragOffY = 0;
 
     const $ = (id) => document.getElementById(id);
     const openModal = (id) => $(id).classList.add("open");
@@ -983,7 +1314,7 @@
           : "超高解像度（安全上限で生成 → 指定サイズ仕上げ）";
       } else if (longSide > 1344) {
         $("sizeQualityHint").textContent = hiresOn
-          ? "高解像度（2段階 Hires.fix で構図崩れ防止）"
+          ? "高解像度（2段階 Hires.fix で構図崩れ抑制）"
           : "高解像度（1段階直接生成）";
       } else {
         $("sizeQualityHint").textContent = "標準サイズ（1段階生成）";
@@ -1047,11 +1378,7 @@
       const h = clampDim($("sizeH").value || currentH);
       $("sizeW").value = h;
       $("sizeH").value = w;
-      if (lockedRatio > 0) {
-        lockedRatio = 1.0 / lockedRatio;
-      } else {
-        lockedRatio = h / w;
-      }
+      lockedRatio = lockedRatio > 0 ? (1.0 / lockedRatio) : (h / w);
       updateSizeModalStatus();
     }
 
@@ -1067,6 +1394,12 @@
 
     function saveCopyText(str) {
       return textStore.push(String(str || "")) - 1;
+    }
+
+    function restoreTextFromStore(idx) {
+      const text = textStore[idx] ?? "";
+      $("promptInput").value = text;
+      $("promptInput").focus();
     }
 
     async function copyFromStore(idx, btnEl) {
@@ -1102,6 +1435,37 @@
       $(id).classList.add("active");
     }
 
+    function setBusyUI(busy) {
+      isBusy = !!busy;
+      const sendBtn = $("sendBtn");
+      if (isBusy) {
+        sendBtn.className = "btn btn-stop";
+        sendBtn.textContent = "■ 停止";
+        sendBtn.disabled = false;
+      } else {
+        sendBtn.className = "btn btn-primary";
+        sendBtn.disabled = false;
+        setDrawMode(drawMode);
+      }
+    }
+
+    async function requestCancel() {
+      if (!window.pywebview || !window.pywebview.api || cancelRequested) return;
+      cancelRequested = true;
+      const sendBtn = $("sendBtn");
+      sendBtn.disabled = true;
+      sendBtn.textContent = "停止中…";
+      if (activeBubble) {
+        const lm = activeBubble.querySelector(".llm-msg");
+        const im = activeBubble.querySelector(".img-msg");
+        if (lm) lm.textContent = "停止中…";
+        if (im) im.textContent = "停止中…";
+      }
+      try {
+        await window.pywebview.api.cancel_generation();
+      } catch (_) {}
+    }
+
     function setDrawMode(on) {
       drawMode = !!on;
       const btn = $("drawToggleBtn");
@@ -1116,22 +1480,28 @@
         tools.className = "draw-only-tools";
         input.className = "draw-mode";
         if (attachedImageUrl) {
-          if (attachedMaskUrl) {
+          if (compositeMode === "blend") {
+            input.placeholder = "光や影の馴染ませ方（例：夕方の光に合わせて、自然な影を付けて）";
+            if (!isBusy) sendBtn.textContent = "🖼️ 馴染ませ";
+          } else if (compositeMode === "repose" || realAnimeFusion) {
+            input.placeholder = "塗った位置に描くアニメキャラのポーズ・表情・服装を指示";
+            if (!isBusy) sendBtn.textContent = "✨ 融合生成";
+          } else if (attachedMaskUrl) {
             input.placeholder = "赤く塗った部分をどう変える？（例：黒髪ロングにして、白いブラウスに）";
-            sendBtn.textContent = "🖌️ 部分修正";
+            if (!isBusy) sendBtn.textContent = "🖌️ 部分修正";
           } else if (isEditSpec) {
             input.placeholder = "どこをどう変える？塗らずに対話だけでOK（例：髪を黒髪ロング、服を清楚系に）";
-            sendBtn.textContent = "✨ 対話編集";
+            if (!isBusy) sendBtn.textContent = "✨ 対話編集";
           } else if (autoEditMode) {
             input.placeholder = "変えたい要素を対話で指示（例：髪を黒髪ロング、服を清楚系白ブラウスに）";
-            sendBtn.textContent = "✨ AI自動修正";
+            if (!isBusy) sendBtn.textContent = "✨ AI自動修正";
           } else {
             input.placeholder = "添付画像全体の改変指示（例：アニメ調にして、背景を夜の街に）";
-            sendBtn.textContent = "✏️ 画像改変";
+            if (!isBusy) sendBtn.textContent = "✏️ 画像改変";
           }
         } else {
           input.placeholder = "描きたい画像の指示（相談した内容なら「この案で描いて！」でもOK）";
-          sendBtn.textContent = "🎨 生成";
+          if (!isBusy) sendBtn.textContent = "🎨 生成";
         }
       } else {
         btn.className = "draw-toggle";
@@ -1139,9 +1509,9 @@
         tools.className = "draw-only-tools dim";
         input.className = "";
         input.placeholder = attachedImageUrl
-          ? "添付画像について相談できます（修正したいときは「🎨 画像を作成」をON）"
+          ? "添付画像について相談できます（修正・合成したいときは「🎨 画像を作成」をON）"
           : "構図や雰囲気の相談、雑談など何でもどうぞ（描くときは「🎨 画像を作成」をON）";
-        sendBtn.textContent = "送信";
+        if (!isBusy) sendBtn.textContent = "送信";
       }
     }
 
@@ -1149,6 +1519,9 @@
       attachedImageUrl = dataUrl || "";
       attachedImageName = name || "添付画像";
       attachedMaskUrl = "";
+      compositeMode = "";
+      realAnimeFusion = false;
+      $("eraseBgCheck").checked = false;
       syncAttachUI();
       if (attachedImageUrl && openInpaintAfter) {
         setDrawMode(true);
@@ -1160,6 +1533,9 @@
       attachedImageUrl = "";
       attachedImageName = "";
       attachedMaskUrl = "";
+      compositeMode = "";
+      realAnimeFusion = false;
+      $("eraseBgCheck").checked = false;
       syncAttachUI();
     }
 
@@ -1174,12 +1550,15 @@
       bar.className = "attach-bar show";
       $("attachThumb").src = attachedImageUrl;
       $("attachName").textContent = attachedImageName;
-      $("maskBadge").style.display = attachedMaskUrl ? "inline-block" : "none";
+      $("maskBadge").style.display = (attachedMaskUrl && !compositeMode) ? "inline-block" : "none";
+      $("compBadge").style.display = compositeMode ? "inline-block" : "none";
+      $("compBadge").textContent = compositeMode === "blend" ? "🖼️ 2枚合成（馴染ませ）" : "🖼️ 2枚合成（別ポーズ）";
+      $("fusionBadge").style.display = (realAnimeFusion && compositeMode !== "blend") ? "inline-block" : "none";
       $("clearMaskBtn").style.display = attachedMaskUrl ? "inline-block" : "none";
-      $("nativeEditBadge").style.display = (isEditSpec && !attachedMaskUrl) ? "inline-block" : "none";
+      $("nativeEditBadge").style.display = (isEditSpec && !attachedMaskUrl && !compositeMode) ? "inline-block" : "none";
 
       const autoBtn = $("autoEditToggleBtn");
-      if (isEditSpec || attachedMaskUrl) {
+      if (isEditSpec || attachedMaskUrl || compositeMode || realAnimeFusion) {
         autoBtn.style.display = "none";
       } else {
         autoBtn.style.display = "inline-block";
@@ -1187,12 +1566,28 @@
         autoBtn.textContent = autoEditMode ? "✨ AI自動範囲認識 ON" : "AI自動範囲認識 OFF";
       }
 
-      $("denoiseWrap").style.opacity = (isEditSpec && !attachedMaskUrl) ? "0.45" : "1";
+      const fusionBtn = $("fusionToggleBtn");
+      if (compositeMode === "blend" || isEditSpec) {
+        fusionBtn.style.display = "none";
+      } else {
+        fusionBtn.style.display = "inline-block";
+        fusionBtn.className = realAnimeFusion ? "btn btn-fusion" : "btn btn-fusion off";
+        fusionBtn.textContent = realAnimeFusion ? "✨ リアル×アニメ融合 ON" : "✨ リアル×アニメ融合";
+      }
 
-      if (attachedMaskUrl) {
-        $("attachHint").textContent = "赤く塗った範囲を優先して描き直します（推奨の強さ: 0.75〜0.92）";
+      $("inpaintOptsWrap").style.display = (attachedMaskUrl && compositeMode !== "blend") ? "inline-flex" : "none";
+      $("denoiseWrap").style.opacity = (isEditSpec && !attachedMaskUrl && !compositeMode) ? "0.45" : "1";
+
+      if (compositeMode === "blend") {
+        $("attachHint").textContent = "配置済みキャラの顔・ポーズを保って、光と影だけ馴染ませます（推奨強さ: 0.25〜0.35）";
+      } else if (compositeMode === "repose") {
+        $("attachHint").textContent = "配置した枠内を背景消去し、キャラの特徴を保って別ポーズで描き込みます（強さ: 1.00）";
+      } else if (realAnimeFusion) {
+        $("attachHint").textContent = "融合モードON：塗った場所の背景線を消して、アニメキャラを優先して描き込みます";
+      } else if (attachedMaskUrl) {
+        $("attachHint").textContent = "赤く塗った範囲を優先して描き直します（背景にキャラを足すときは融合ON推奨）";
       } else if (isEditSpec) {
-        $("attachHint").textContent = "編集特化モデル選択中：塗らずに対話だけで髪・服・背景を自然に書き換えられます";
+        $("attachHint").textContent = "編集特化モデル選択中：塗らずに対話だけで髪・服・背景を書き換えられます";
       } else if (autoEditMode) {
         $("attachHint").textContent = "対話おまかせON：塗らずに送信するとAIが変更部位と強さを自動設定します";
       } else {
@@ -1216,6 +1611,425 @@
       if (url) $("previewBox").innerHTML = `<img src="${url}">`;
     }
 
+    // ===== 👤 マイキャラ図鑑 =====
+    async function refreshCharacters() {
+      if (!window.pywebview || !window.pywebview.api) return;
+      try {
+        const res = await window.pywebview.api.get_characters();
+        if (!res.ok) return;
+        latestCharacters = res.characters || [];
+        $("charCount").textContent = latestCharacters.length;
+
+        const key = JSON.stringify(latestCharacters.map((c) => [c.id, c.name, c.summary_ja, c.prompt_tags, c.created_at]));
+        if (key === lastCharUiKey) return;
+        lastCharUiKey = key;
+
+        const prevChar = $("charSelect").value;
+        const cSel = $("charSelect");
+        cSel.innerHTML = `<option value="">キャラ: なし</option>`;
+        latestCharacters.forEach((c) => {
+          const opt = document.createElement("option");
+          opt.value = c.id;
+          opt.textContent = `👤 ${c.name}`;
+          cSel.appendChild(opt);
+        });
+        if (prevChar && latestCharacters.some((c) => c.id === prevChar)) cSel.value = prevChar;
+
+        const prevCompChar = $("composeCharSelect").value;
+        const compSel = $("composeCharSelect");
+        compSel.innerHTML = `<option value="">保存済みキャラを選択…</option>`;
+        latestCharacters.forEach((c) => {
+          const opt = document.createElement("option");
+          opt.value = c.id;
+          opt.textContent = c.name;
+          compSel.appendChild(opt);
+        });
+        if (prevCompChar && latestCharacters.some((c) => c.id === prevCompChar)) compSel.value = prevCompChar;
+
+        renderCharGrid();
+      } catch (_) {}
+    }
+
+    function renderCharGrid() {
+      const wrap = $("charListWrap");
+      wrap.innerHTML = "";
+      if (!latestCharacters.length) {
+        wrap.innerHTML = `<div class="meta">まだ保存済みキャラクターがありません。「＋ 手元画像から登録」または生成画像・添付画像の「👤 キャラ保存」から登録できます。</div>`;
+        return;
+      }
+
+      latestCharacters.forEach((c) => {
+        const card = document.createElement("div");
+        card.className = "char-card";
+
+        const head = document.createElement("div");
+        head.className = "char-card-head";
+        const img = document.createElement("img");
+        img.src = c.thumb_data_url || "";
+        img.alt = c.name;
+        const meta = document.createElement("div");
+        meta.className = "char-card-meta";
+        meta.innerHTML =
+          `<div class="char-card-name">${esc(c.name)}</div>` +
+          `<div class="char-card-sum">${esc(c.summary_ja || "メモなし")}</div>`;
+        head.appendChild(img);
+        head.appendChild(meta);
+
+        const tags = document.createElement("div");
+        tags.className = "char-card-tags";
+        tags.textContent = c.prompt_tags || "(特徴タグ未設定)";
+
+        const actions = document.createElement("div");
+        actions.className = "char-card-actions";
+
+        const useBtn = document.createElement("button");
+        useBtn.className = "btn btn-xs btn-primary";
+        useBtn.textContent = "選択して使う";
+        useBtn.onclick = () => {
+          $("charSelect").value = c.id;
+          closeModal("charModal");
+        };
+
+        const compBtn = document.createElement("button");
+        compBtn.className = "btn btn-xs btn-fusion";
+        compBtn.textContent = "🖼️ 合成へ";
+        compBtn.onclick = () => {
+          closeModal("charModal");
+          openComposeModal(c.id);
+        };
+
+        const editBtn = document.createElement("button");
+        editBtn.className = "btn btn-xs";
+        editBtn.textContent = "編集";
+        editBtn.onclick = () => openEditCharacter(c.id);
+
+        const delBtn = document.createElement("button");
+        delBtn.className = "btn btn-xs btn-danger";
+        delBtn.textContent = "削除";
+        let timer = null;
+        delBtn.onclick = async () => {
+          if (delBtn.dataset.armed !== "1") {
+            delBtn.dataset.armed = "1";
+            delBtn.className = "btn btn-xs btn-danger armed";
+            delBtn.textContent = "確認";
+            timer = setTimeout(() => {
+              delBtn.dataset.armed = "0";
+              delBtn.className = "btn btn-xs btn-danger";
+              delBtn.textContent = "削除";
+            }, 4000);
+            return;
+          }
+          clearTimeout(timer);
+          delBtn.disabled = true;
+          const r = await window.pywebview.api.remove_character(c.id);
+          if (r.ok) {
+            if ($("charSelect").value === c.id) $("charSelect").value = "";
+            lastCharUiKey = "";
+            await refreshCharacters();
+          } else {
+            delBtn.disabled = false;
+            $("charEditorStatus").textContent = `削除エラー: ${r.error}`;
+          }
+        };
+
+        actions.appendChild(useBtn);
+        actions.appendChild(compBtn);
+        actions.appendChild(editBtn);
+        actions.appendChild(delBtn);
+
+        card.appendChild(head);
+        card.appendChild(tags);
+        card.appendChild(actions);
+        wrap.appendChild(card);
+      });
+    }
+
+    async function openCharEditorWithImage(dataUrl, suggestedName = "") {
+      charDraftId = "";
+      charDraftOrigUrl = dataUrl;
+      charDraftCutUrl = "";
+      charDraftSubjectBox = null;
+      charCutDirty = true;
+
+      $("charEditorTitle").textContent = "新規キャラクター登録";
+      $("charOrigPreview").src = dataUrl;
+      $("charCutPreview").src = "";
+      $("charNameInput").value = suggestedName || "";
+      $("charSummaryInput").value = "";
+      $("charTagsInput").value = "";
+      $("charTolSlider").value = "38";
+      $("charTolVal").textContent = "38";
+      $("charEditorStatus").textContent = "切り抜きプレビュー作成中…「✨ AIで特徴を抽出＆切り抜き」で自動解析できます。";
+      $("charEditorCard").className = "char-editor show";
+      openModal("charModal");
+      await refreshCharCutoutPreview();
+    }
+
+    function saveCharFromStore(idx) {
+      const url = imageStore[idx];
+      if (!url) return;
+      openCharEditorWithImage(url, `マイキャラ${latestCharacters.length + 1}`);
+    }
+
+    async function openEditCharacter(charId) {
+      if (!window.pywebview) return;
+      const res = await window.pywebview.api.get_character_detail(charId);
+      if (!res.ok) {
+        $("charEditorStatus").textContent = `読込エラー: ${res.error}`;
+        return;
+      }
+      const c = res.character;
+      charDraftId = c.id;
+      charDraftOrigUrl = c.image_data_url || "";
+      charDraftCutUrl = c.cutout_data_url || "";
+      charDraftSubjectBox = null;
+      charCutDirty = false;
+
+      $("charEditorTitle").textContent = `キャラクター編集：${c.name}`;
+      $("charOrigPreview").src = charDraftOrigUrl;
+      $("charCutPreview").src = charDraftCutUrl;
+      $("charNameInput").value = c.name || "";
+      $("charSummaryInput").value = c.summary_ja || "";
+      $("charTagsInput").value = c.prompt_tags || "";
+      $("charTolSlider").value = "38";
+      $("charTolVal").textContent = "38";
+      $("charEditorStatus").textContent = "テキスト修正や切り抜きのやり直しができます。";
+      $("charEditorCard").className = "char-editor show";
+    }
+
+    async function refreshCharCutoutPreview() {
+      if (!charDraftOrigUrl || !window.pywebview) return;
+      const tol = parseInt($("charTolSlider").value || "38", 10);
+      $("charEditorStatus").textContent = "透過切り抜きを計算中…";
+      const res = await window.pywebview.api.preview_character_cutout(charDraftOrigUrl, tol, charDraftSubjectBox);
+      if (res.ok) {
+        charDraftCutUrl = res.cutout_data_url;
+        $("charCutPreview").src = charDraftCutUrl;
+        charCutDirty = true;
+        $("charEditorStatus").textContent = "透過プレビューを更新しました。問題なければ保存できます。";
+      } else {
+        $("charEditorStatus").textContent = `切り抜きエラー: ${res.error}`;
+      }
+    }
+
+    async function runAnalyzeCharacter() {
+      if (!charDraftOrigUrl || !window.pywebview || isAnalyzingChar) return;
+      isAnalyzingChar = true;
+      $("charAnalyzeBtn").disabled = true;
+      $("charStopAnalyzeBtn").style.display = "inline-block";
+      $("charEditorStatus").textContent = "✨ Vision LLM でキャラの特徴タグと切り抜き範囲を解析中…";
+      const tol = parseInt($("charTolSlider").value || "38", 10);
+      const hint = $("charNameInput").value.trim();
+
+      try {
+        const res = await window.pywebview.api.analyze_character(charDraftOrigUrl, hint, tol);
+        if (res.cancelled) {
+          $("charEditorStatus").textContent = "⏹ 特徴抽出を停止しました。";
+        } else if (!res.ok) {
+          $("charEditorStatus").textContent = `⚠️ 解析エラー: ${res.error}`;
+        } else {
+          if (!$("charNameInput").value.trim() && res.name) $("charNameInput").value = res.name;
+          if (res.prompt_tags) $("charTagsInput").value = res.prompt_tags;
+          if (res.summary_ja) $("charSummaryInput").value = res.summary_ja;
+          charDraftSubjectBox = res.subject_box || null;
+          if (res.cutout_data_url) {
+            charDraftCutUrl = res.cutout_data_url;
+            $("charCutPreview").src = charDraftCutUrl;
+            charCutDirty = true;
+          }
+          $("charEditorStatus").textContent = "✅ 特徴抽出＆切り抜きが完了しました！内容を確認して保存してください。";
+        }
+      } catch (e) {
+        $("charEditorStatus").textContent = `⚠️ 通信エラー: ${e}`;
+      } finally {
+        isAnalyzingChar = false;
+        $("charAnalyzeBtn").disabled = false;
+        $("charStopAnalyzeBtn").style.display = "none";
+      }
+    }
+
+    // ===== 🖼️ 2枚合成（キャラ切り抜き配置）エディタ =====
+    function trimTransparentToCanvas(img) {
+      const w = img.naturalWidth || img.width;
+      const h = img.naturalHeight || img.height;
+      const tmp = document.createElement("canvas");
+      tmp.width = w; tmp.height = h;
+      const tCtx = tmp.getContext("2d");
+      tCtx.drawImage(img, 0, 0);
+      try {
+        const data = tCtx.getImageData(0, 0, w, h).data;
+        let minX = w, minY = h, maxX = 0, maxY = 0, found = false;
+        for (let y = 0; y < h; y++) {
+          for (let x = 0; x < w; x++) {
+            if (data[(y * w + x) * 4 + 3] > 10) {
+              if (x < minX) minX = x;
+              if (y < minY) minY = y;
+              if (x > maxX) maxX = x;
+              if (y > maxY) maxY = y;
+              found = true;
+            }
+          }
+        }
+        if (!found) return tmp;
+        const cw = maxX - minX + 1;
+        const ch = maxY - minY + 1;
+        const out = document.createElement("canvas");
+        out.width = cw; out.height = ch;
+        out.getContext("2d").drawImage(tmp, minX, minY, cw, ch, 0, 0, cw, ch);
+        return out;
+      } catch (_) {
+        return tmp;
+      }
+    }
+
+    function loadCompBg(url) {
+      compBgUrl = url || "";
+      compBgImg = null;
+      if (!compBgUrl) { renderComposeCanvas(); return; }
+      const img = new Image();
+      img.onload = () => { compBgImg = img; renderComposeCanvas(); };
+      img.src = compBgUrl;
+    }
+
+    function loadCompCharCutout(url) {
+      compCutCharUrl = url || "";
+      compCharTrimmed = null;
+      if (!compCutCharUrl) { renderComposeCanvas(); return; }
+      const img = new Image();
+      img.onload = () => { compCharTrimmed = trimTransparentToCanvas(img); renderComposeCanvas(); };
+      img.src = compCutCharUrl;
+    }
+
+    function syncCompModeUI() {
+      if (compMode === "blend") {
+        $("composeModeBlendBtn").className = "btn btn-fusion";
+        $("composeModeReposeBtn").className = "btn";
+        $("composeModeHint").textContent = "元の顔・絵柄・ポーズを保って、輪郭と光・影だけ弱く馴染ませます（推奨強さ: 0.28）。";
+      } else {
+        $("composeModeBlendBtn").className = "btn";
+        $("composeModeReposeBtn").className = "btn btn-fusion";
+        $("composeModeHint").textContent = "配置した枠の背景を消去し、キャラの特徴を使って新しいポーズで描き込みます（強さ: 1.00）。";
+      }
+    }
+
+    function getComposeDrawRect(cw, ch) {
+      if (!compCharTrimmed) return null;
+      const th = Math.max(24, ch * compScaleRatio);
+      const tw = Math.max(24, compCharTrimmed.width * (th / Math.max(1, compCharTrimmed.height)));
+      const dx = cw * compXRatio - tw / 2;
+      const dy = ch * compYRatio - th / 2;
+      return { dx, dy, tw, th };
+    }
+
+    function renderComposeCanvas() {
+      const canvas = $("composeCanvas");
+      const ctx = canvas.getContext("2d");
+      let cw = 800, ch = 500;
+      if (compBgImg) {
+        const maxSide = 900;
+        const s = Math.min(1, maxSide / Math.max(compBgImg.naturalWidth, compBgImg.naturalHeight));
+        cw = Math.max(240, Math.round(compBgImg.naturalWidth * s));
+        ch = Math.max(200, Math.round(compBgImg.naturalHeight * s));
+      }
+      if (canvas.width !== cw || canvas.height !== ch) {
+        canvas.width = cw;
+        canvas.height = ch;
+      }
+      ctx.clearRect(0, 0, cw, ch);
+
+      if (compBgImg) {
+        ctx.drawImage(compBgImg, 0, 0, cw, ch);
+      } else {
+        ctx.fillStyle = "#1f2430";
+        ctx.fillRect(0, 0, cw, ch);
+        ctx.fillStyle = "#94a0b8";
+        ctx.font = "16px sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText("「背景写真を選ぶ」から背景を読み込んでください", cw / 2, ch / 2);
+      }
+
+      if (compCharTrimmed) {
+        const rect = getComposeDrawRect(cw, ch);
+        if (rect) {
+          ctx.save();
+          if (compShadow && compMode === "blend") {
+            ctx.shadowColor = "rgba(0,0,0,0.45)";
+            ctx.shadowBlur = Math.max(6, Math.min(cw, ch) * 0.02);
+            ctx.shadowOffsetX = Math.max(3, rect.tw * 0.02);
+            ctx.shadowOffsetY = Math.max(3, rect.th * 0.015);
+          }
+          if (compFlipH) {
+            ctx.translate(rect.dx + rect.tw, rect.dy);
+            ctx.scale(-1, 1);
+            ctx.drawImage(compCharTrimmed, 0, 0, rect.tw, rect.th);
+          } else {
+            ctx.drawImage(compCharTrimmed, rect.dx, rect.dy, rect.tw, rect.th);
+          }
+          ctx.restore();
+
+          // 配置枠ガイド（うっすら表示）
+          ctx.save();
+          ctx.strokeStyle = compMode === "repose" ? "rgba(168,85,247,0.85)" : "rgba(20,184,166,0.85)";
+          ctx.setLineDash([6, 4]);
+          ctx.lineWidth = 2;
+          ctx.strokeRect(rect.dx, rect.dy, rect.tw, rect.th);
+          ctx.restore();
+        }
+      }
+    }
+
+    async function selectSavedCharForCompose(charId) {
+      compCharId = charId || "";
+      if (!charId || !window.pywebview) {
+        compRawCharUrl = "";
+        loadCompCharCutout("");
+        return;
+      }
+      $("composeStatus").textContent = "保存済みキャラ画像を読み込み中…";
+      const res = await window.pywebview.api.get_character_detail(charId);
+      if (res.ok && res.character) {
+        compRawCharUrl = res.character.image_data_url || "";
+        loadCompCharCutout(res.character.cutout_data_url || compRawCharUrl);
+        $("composeStatus").textContent = `「${res.character.name}」を配置しました。ドラッグで位置調整してください。`;
+      } else {
+        $("composeStatus").textContent = `読込エラー: ${res.error}`;
+      }
+    }
+
+    async function openComposeModal(initialCharId = "") {
+      await refreshCharacters();
+      compMode = "blend";
+      compXRatio = 0.5;
+      compYRatio = 0.58;
+      compScaleRatio = 0.65;
+      compFlipH = false;
+      compShadow = true;
+      $("composeScaleSlider").value = "0.65";
+      $("composeScaleVal").textContent = "65%";
+      $("composeTolSlider").value = "38";
+      $("composeTolVal").textContent = "38";
+      $("composeShadowCheck").checked = true;
+      syncCompModeUI();
+
+      if (attachedImageUrl && !compositeMode) {
+        loadCompBg(attachedImageUrl);
+      } else if (!compBgUrl) {
+        renderComposeCanvas();
+      }
+
+      const pickId = initialCharId || $("charSelect").value || "";
+      $("composeCharSelect").value = pickId;
+      if (pickId) {
+        await selectSavedCharForCompose(pickId);
+      } else if (!compCutCharUrl) {
+        $("composeStatus").textContent = "保存済みキャラを選ぶか、「手元のキャラ画像を選ぶ」を押してください。";
+        renderComposeCanvas();
+      }
+
+      openModal("composeModal");
+    }
+
+    // ===== インペイント（ブラシ＋AI自動下塗り）エディタ =====
     function drawBinaryMaskOnCanvas(maskDataUrl) {
       return new Promise((resolve) => {
         const c = $("inpaintMaskCanvas");
@@ -1252,6 +2066,10 @@
       statusEl.textContent = "✨ AIが画像を解析して範囲を検出しています…";
       try {
         const res = await window.pywebview.api.detect_mask(attachedImageUrl, targetPart, customText || "");
+        if (res.cancelled) {
+          statusEl.textContent = "⏹ 範囲検出を停止しました。";
+          return;
+        }
         if (!res.ok) {
           statusEl.textContent = `⚠️ ${res.error}`;
           return;
@@ -1268,6 +2086,17 @@
       }
     }
 
+    function syncInpaintFusionBtn() {
+      const btn = $("inpaintFusionBtn");
+      if (realAnimeFusion) {
+        btn.className = "btn btn-fusion";
+        btn.textContent = "✨ リアル×アニメ融合 ON";
+      } else {
+        btn.className = "btn btn-fusion off";
+        btn.textContent = "✨ リアル×アニメ融合設定";
+      }
+    }
+
     function openInpaintEditor() {
       if (!attachedImageUrl) return;
       const bgCanvas = $("inpaintBgCanvas");
@@ -1275,6 +2104,9 @@
       const bgCtx = bgCanvas.getContext("2d");
       const mCtx = maskCanvas.getContext("2d");
       maskUndoStack = [];
+      $("inpaintEraseBgCheck").checked = $("eraseBgCheck").checked;
+      $("inpaintCropStitchCheck").checked = $("cropStitchCheck").checked;
+      syncInpaintFusionBtn();
       $("aiMaskStatus").textContent = "ボタンを押すとAIが範囲を赤く自動下塗りします。ズレた箇所だけブラシ/消しゴムで微調整できます。";
 
       const img = new Image();
@@ -1590,9 +2422,9 @@
         const ok = st.ollama.ok && st.comfy.ok;
         $("statusDot").className = "dot" + (ok ? " ok" : "");
         $("statusText").textContent = ok ? "準備OK" : "準備待ち";
-        if (typeof st.history_count === "number") {
-          $("histCount").textContent = st.history_count;
-        }
+        if (typeof st.history_count === "number") $("histCount").textContent = st.history_count;
+        if (typeof st.character_count === "number") $("charCount").textContent = st.character_count;
+
         latestOllamaModels = st.ollama.models || [];
         latestOllamaDetails = st.ollama.model_details || [];
         currentSelectedLlm = st.selected_llm || "";
@@ -1653,7 +2485,7 @@
         $("setupStatusDetail").innerHTML =
           `Ollama: ${st.ollama.ok ? "稼働中 (使用中: " + esc(st.selected_llm || "LLM未取得") + ")" : (st.ollama_installed ? "停止中" : "未導入")}<br>` +
           `ComfyUI: ${st.comfy.ok ? "稼働中 (" + esc(st.comfy.gpu) + " / " + st.comfy.vram_gb + "GB)" : (st.comfy_installed ? "停止中" : "未導入（「ComfyUIを自動導入」を押してください）")}<br>` +
-          `本体モデル: ${models.length}件 / LoRA: ${loras.length}件 / 取得済みLLM: ${latestOllamaModels.length}件`;
+          `本体モデル: ${models.length}件 / LoRA: ${loras.length}件 / 保存キャラ: ${st.character_count || 0}件 / 取得済みLLM: ${latestOllamaModels.length}件`;
 
         if (st.setup) {
           $("setupBar").style.width = `${st.setup.progress || 0}%`;
@@ -1693,21 +2525,35 @@
     }
 
     async function sendPrompt() {
+      if (isBusy) return;
       const text = $("promptInput").value.trim();
       if (!text) return;
       $("promptInput").value = "";
-      $("sendBtn").disabled = true;
+
+      cancelRequested = false;
+      setBusyUI(true);
 
       const thinkLevel = $("thinkLevelSelect").value;
       const isDrawing = drawMode;
       const sendImgUrl = attachedImageUrl;
       const sendMaskUrl = attachedMaskUrl;
       const sendDenoise = parseFloat($("denoiseSlider").value || "0.65");
+      const sendCharId = $("charSelect").value || "";
+      const sendCompMode = compositeMode || "";
+      const sendFusion = Boolean(realAnimeFusion && sendCompMode !== "blend");
+      const sendEraseBg = Boolean($("eraseBgCheck").checked && sendCompMode !== "blend");
+      const sendCropStitch = Boolean($("cropStitchCheck").checked);
       const isEditSpec = isCurrentModelEditSpecialized();
 
       let tagLabel = "";
       if (isDrawing) {
-        if (sendMaskUrl) {
+        if (sendCompMode === "blend") {
+          tagLabel = `🖼️ 2枚合成・馴染ませ (強さ ${sendDenoise.toFixed(2)})`;
+        } else if (sendCompMode === "repose") {
+          tagLabel = "🖼️ 2枚合成・別ポーズ融合";
+        } else if (sendFusion && sendMaskUrl) {
+          tagLabel = `✨ リアル×アニメ融合 (強さ ${sendDenoise.toFixed(2)})`;
+        } else if (sendMaskUrl) {
           tagLabel = `🖌️ 部分修正 (強さ ${sendDenoise.toFixed(2)})`;
         } else if (sendImgUrl && isEditSpec) {
           tagLabel = "✨ ネイティブ対話編集";
@@ -1721,6 +2567,11 @@
       } else if (sendImgUrl) {
         tagLabel = "💬 画像付き相談";
       }
+      if (isDrawing && sendCharId) {
+        const ch = latestCharacters.find((x) => x.id === sendCharId);
+        if (ch) tagLabel += ` / 👤 ${ch.name}`;
+      }
+
       const userTag = tagLabel ? `<div class="msg-tag">${esc(tagLabel)}</div>` : "";
       const userThumb = sendImgUrl ? `<img class="user-thumb" src="${sendImgUrl}">` : "";
       const userCopyIdx = saveCopyText(text);
@@ -1752,15 +2603,18 @@
             </div>
             <div class="meta elapsed-msg">経過: 0秒</div>`
       );
+      activeBubble = bubble;
 
       const startedAt = Date.now();
       const pollTimer = setInterval(async () => {
+        if (cancelRequested) return;
         const sec = Math.floor((Date.now() - startedAt) / 1000);
         const el = bubble.querySelector(".elapsed-msg");
         if (el) el.textContent = `経過: ${sec}秒`;
 
         try {
           const g = await window.pywebview.api.get_gen_state();
+          if (cancelRequested) return;
           const llmFill = bubble.querySelector(".llm-fill");
           const llmMsg = bubble.querySelector(".llm-msg");
           const imgFill = bubble.querySelector(".img-fill");
@@ -1782,7 +2636,11 @@
       try {
         if (!isDrawing) {
           const res = await window.pywebview.api.chat(text, thinkLevel, sendImgUrl);
-          if (!res.ok) {
+          if (cancelRequested || res.cancelled) {
+            bubble.innerHTML =
+              `<div class="cancelled-note">⏹ 処理を停止しました（会話履歴は更新されていません）` +
+              `<button class="btn-xs" onclick="restoreTextFromStore(${userCopyIdx})">↩ 指示文を入力欄に戻す</button></div>`;
+          } else if (!res.ok) {
             bubble.innerHTML = `エラー: ${esc(res.error)}`;
           } else {
             if (typeof res.history_count === "number") $("histCount").textContent = res.history_count;
@@ -1815,22 +2673,38 @@
             sendMaskUrl,
             sendDenoise,
             autoEditMode,
-            hiresFixEnabled
+            hiresFixEnabled,
+            sendCharId,
+            sendEraseBg,
+            sendCropStitch,
+            sendCompMode,
+            sendFusion
           );
-          if (!res.ok) {
+          if (cancelRequested || res.cancelled) {
+            bubble.innerHTML =
+              `<div class="cancelled-note">⏹ 生成を停止しました（添付画像と指示はそのまま使えます）` +
+              `<button class="btn-xs" onclick="restoreTextFromStore(${userCopyIdx})">↩ 指示文を入力欄に戻す</button></div>`;
+          } else if (!res.ok) {
             bubble.innerHTML = renderDiagnosisHtml(res.diagnosis, res.error, selectedModel);
           } else {
             if (typeof res.history_count === "number") $("histCount").textContent = res.history_count;
             const idx = imageStore.push(res.image_data_url) - 1;
             const modeLabels = {
               native_edit: "✨ ネイティブ対話編集",
+              composite_blend: "🖼️ 2枚合成・馴染ませ",
+              fusion_inpaint: "✨ リアル×アニメ融合",
               auto_inpaint: "✨ AI自動部分修正",
               inpaint: "🖌️ 部分修正",
               img2img: "✏️ 画像改変",
               txt2img: "新規生成",
             };
             const modeTag = modeLabels[res.edit_mode] || "生成";
-            const hiresTag = res.used_hires ? " / ✨2段階仕上げ" : "";
+            const extraFlags = [];
+            if (res.used_hires) extraFlags.push("✨2段階仕上げ");
+            if (res.used_crop_stitch) extraFlags.push("切り出し高精細");
+            if (res.erased_bg) extraFlags.push(`背景消去/強さ${Number(res.applied_denoise).toFixed(2)}`);
+            if (res.character_name) extraFlags.push(`👤${res.character_name}`);
+            const extraStr = extraFlags.length ? ` / ${extraFlags.join("・")}` : "";
             const loraInfo = res.lora ? ` / LoRA: ${res.lora} (${Number(res.lora_strength).toFixed(2)})` : "";
             const openAttr = appConfig.show_english_prompt ? " open" : "";
 
@@ -1851,11 +2725,12 @@
               promptCopyBtn = `<button class="btn" onclick="copyFromStore(${pCopyIdx}, this)">📋 プロンプトをコピー</button>`;
             }
             bubble.innerHTML =
-              `${modeTag}しました（${res.width}×${res.height}${hiresTag} / ${esc(res.checkpoint)}${esc(loraInfo)}）${autoNoteHtml}${thinkHtml}${engHtml}` +
+              `${modeTag}しました（${res.width}×${res.height}${esc(extraStr)} / ${esc(res.checkpoint)}${esc(loraInfo)}）${autoNoteHtml}${thinkHtml}${engHtml}` +
               `<img src="${res.image_data_url}" onclick="showPreviewByIndex(${idx})">` +
               `<div class="msg-actions">` +
                 `<button class="btn btn-ai" onclick="startEditFromStore(${idx}, false)">✨ 対話でさらに修正</button>` +
                 `<button class="btn" onclick="startEditFromStore(${idx}, true)">🖌️ 部分だけ塗って直す</button>` +
+                `<button class="btn btn-fusion" onclick="saveCharFromStore(${idx})">👤 キャラ保存</button>` +
                 `${promptCopyBtn}` +
               `</div>`;
             showPreviewByIndex(idx);
@@ -1863,20 +2738,51 @@
           }
         }
       } catch (e) {
-        bubble.innerHTML = `通信エラー: ${esc(e)}`;
+        if (cancelRequested) {
+          bubble.innerHTML =
+            `<div class="cancelled-note">⏹ 処理を停止しました` +
+            `<button class="btn-xs" onclick="restoreTextFromStore(${userCopyIdx})">↩ 指示文を入力欄に戻す</button></div>`;
+        } else {
+          bubble.innerHTML = `通信エラー: ${esc(e)}`;
+        }
       } finally {
         clearInterval(pollTimer);
-        $("sendBtn").disabled = false;
+        activeBubble = null;
+        cancelRequested = false;
+        setBusyUI(false);
         $("genState").textContent = "";
       }
     }
 
     // ===== イベント登録 =====
+    $("sendBtn").onclick = () => {
+      if (isBusy) requestCancel();
+      else sendPrompt();
+    };
+    $("promptInput").addEventListener("keydown", (e) => {
+      if (e.key === "Enter" && !e.shiftKey) {
+        e.preventDefault();
+        if (!isBusy) sendPrompt();
+      }
+    });
+
     $("drawToggleBtn").onclick = () => setDrawMode(!drawMode);
     $("autoEditToggleBtn").onclick = () => {
       autoEditMode = !autoEditMode;
       syncAttachUI();
     };
+    $("fusionToggleBtn").onclick = () => {
+      realAnimeFusion = !realAnimeFusion;
+      if (realAnimeFusion) {
+        $("eraseBgCheck").checked = true;
+        $("cropStitchCheck").checked = true;
+        if (parseFloat($("denoiseSlider").value) < 0.95) {
+          $("denoiseSlider").value = "1.00";
+        }
+      }
+      syncAttachUI();
+    };
+
     $("attachImgBtn").onclick = async () => {
       if (!window.pywebview) return;
       const res = await window.pywebview.api.pick_image_file();
@@ -1887,20 +2793,237 @@
       }
     };
     $("clearAttachBtn").onclick = clearAttachment;
-    $("clearMaskBtn").onclick = () => { attachedMaskUrl = ""; syncAttachUI(); };
+    $("clearMaskBtn").onclick = () => {
+      attachedMaskUrl = "";
+      compositeMode = "";
+      $("eraseBgCheck").checked = false;
+      syncAttachUI();
+    };
     $("openInpaintBtn").onclick = openInpaintEditor;
+    $("openComposeBtn").onclick = () => openComposeModal();
+    $("quickComposeBtn").onclick = () => openComposeModal();
+    $("saveAttachCharBtn").onclick = () => {
+      if (attachedImageUrl) openCharEditorWithImage(attachedImageUrl, attachedImageName || "マイキャラ");
+    };
     $("denoiseSlider").oninput = () => { $("denoiseVal").textContent = parseFloat($("denoiseSlider").value).toFixed(2); };
 
-    $("aiMaskCustomBtn").onclick = () => {
-      const txt = $("aiMaskCustomInput").value.trim();
-      runAiAutoMask("auto", txt);
+    // マイキャラ図鑑イベント
+    $("charModalBtn").onclick = async () => {
+      await refreshCharacters();
+      openModal("charModal");
     };
+    $("charPickFileBtn").onclick = async () => {
+      if (!window.pywebview) return;
+      const res = await window.pywebview.api.pick_image_file();
+      if (res.ok && !res.cancelled && res.data_url) {
+        const baseName = (res.filename || "").replace(/\.[^.]+$/, "");
+        openCharEditorWithImage(res.data_url, baseName);
+      } else if (!res.ok) {
+        $("charEditorStatus").textContent = `読込エラー: ${res.error}`;
+      }
+    };
+    $("charOpenFolderBtn").onclick = () => window.pywebview && window.pywebview.api.open_folder("characters");
+    $("guideOpenCharsBtn").onclick = () => window.pywebview && window.pywebview.api.open_folder("characters");
+    $("charTolSlider").oninput = () => { $("charTolVal").textContent = $("charTolSlider").value; };
+    $("charTolSlider").onchange = refreshCharCutoutPreview;
+    $("charRecutBtn").onclick = refreshCharCutoutPreview;
+    $("charAnalyzeBtn").onclick = runAnalyzeCharacter;
+    $("charStopAnalyzeBtn").onclick = () => window.pywebview && window.pywebview.api.cancel_generation();
+    $("charCancelEditBtn").onclick = () => { $("charEditorCard").className = "char-editor"; };
+    $("charSaveBtn").onclick = async () => {
+      if (!window.pywebview) return;
+      const name = $("charNameInput").value.trim() || "マイキャラ";
+      const tags = $("charTagsInput").value.trim();
+      const summary = $("charSummaryInput").value.trim();
+      const tol = parseInt($("charTolSlider").value || "38", 10);
+
+      $("charSaveBtn").disabled = true;
+      try {
+        let res;
+        if (charDraftId && !charCutDirty) {
+          res = await window.pywebview.api.update_character(charDraftId, name, tags, summary);
+        } else {
+          res = await window.pywebview.api.save_character_item(
+            name, charDraftOrigUrl, tags, summary, tol, charDraftId, charDraftCutUrl
+          );
+        }
+        if (res.ok && res.character) {
+          $("charEditorStatus").textContent = `✅ 「${res.character.name}」を保存しました！`;
+          $("charEditorCard").className = "char-editor";
+          lastCharUiKey = "";
+          await refreshCharacters();
+          $("charSelect").value = res.character.id;
+        } else {
+          $("charEditorStatus").textContent = `保存エラー: ${res.error}`;
+        }
+      } finally {
+        $("charSaveBtn").disabled = false;
+      }
+    };
+
+    // 2枚合成エディタイベント
+    $("composePickBgBtn").onclick = async () => {
+      if (!window.pywebview) return;
+      const res = await window.pywebview.api.pick_image_file();
+      if (res.ok && !res.cancelled && res.data_url) {
+        loadCompBg(res.data_url);
+        $("composeStatus").textContent = `背景「${res.filename}」を読み込みました。`;
+      }
+    };
+    $("composeCharSelect").onchange = () => selectSavedCharForCompose($("composeCharSelect").value);
+    $("composePickCharBtn").onclick = async () => {
+      if (!window.pywebview) return;
+      const res = await window.pywebview.api.pick_image_file();
+      if (res.ok && !res.cancelled && res.data_url) {
+        compCharId = "";
+        $("composeCharSelect").value = "";
+        compRawCharUrl = res.data_url;
+        const tol = parseInt($("composeTolSlider").value || "38", 10);
+        $("composeStatus").textContent = "キャラ画像の背景を切り抜き中…";
+        const cut = await window.pywebview.api.preview_character_cutout(res.data_url, tol, null);
+        if (cut.ok) {
+          loadCompCharCutout(cut.cutout_data_url);
+          $("composeStatus").textContent = `「${res.filename}」を切り抜いて配置しました。`;
+        } else {
+          $("composeStatus").textContent = `切り抜きエラー: ${cut.error}`;
+        }
+      }
+    };
+    $("composeTolSlider").oninput = () => { $("composeTolVal").textContent = $("composeTolSlider").value; };
+    $("composeRecutBtn").onclick = async () => {
+      if (!compRawCharUrl || !window.pywebview) return;
+      const tol = parseInt($("composeTolSlider").value || "38", 10);
+      $("composeStatus").textContent = "切り抜きを再計算中…";
+      const cut = await window.pywebview.api.preview_character_cutout(compRawCharUrl, tol, null);
+      if (cut.ok) {
+        loadCompCharCutout(cut.cutout_data_url);
+        $("composeStatus").textContent = "切り抜きを更新しました。";
+      } else {
+        $("composeStatus").textContent = `切り抜きエラー: ${cut.error}`;
+      }
+    };
+    $("composeScaleSlider").oninput = () => {
+      compScaleRatio = parseFloat($("composeScaleSlider").value || "0.65");
+      $("composeScaleVal").textContent = `${Math.round(compScaleRatio * 100)}%`;
+      renderComposeCanvas();
+    };
+    $("composeFlipBtn").onclick = () => {
+      compFlipH = !compFlipH;
+      $("composeFlipBtn").className = compFlipH ? "btn btn-active" : "btn";
+      renderComposeCanvas();
+    };
+    $("composeShadowCheck").onchange = () => {
+      compShadow = $("composeShadowCheck").checked;
+      renderComposeCanvas();
+    };
+    $("composeModeBlendBtn").onclick = () => { compMode = "blend"; syncCompModeUI(); renderComposeCanvas(); };
+    $("composeModeReposeBtn").onclick = () => { compMode = "repose"; syncCompModeUI(); renderComposeCanvas(); };
+
+    const compCanvas = $("composeCanvas");
+    function getCompPoint(e) {
+      const rect = compCanvas.getBoundingClientRect();
+      return {
+        x: (e.clientX - rect.left) * (compCanvas.width / rect.width),
+        y: (e.clientY - rect.top) * (compCanvas.height / rect.height),
+      };
+    }
+    compCanvas.addEventListener("pointerdown", (e) => {
+      if (!compCharTrimmed) return;
+      e.preventDefault();
+      compCanvas.setPointerCapture(e.pointerId);
+      const pt = getCompPoint(e);
+      isDraggingComp = true;
+      compDragOffX = pt.x - compCanvas.width * compXRatio;
+      compDragOffY = pt.y - compCanvas.height * compYRatio;
+    });
+    compCanvas.addEventListener("pointermove", (e) => {
+      if (!isDraggingComp) return;
+      const pt = getCompPoint(e);
+      compXRatio = Math.max(-0.1, Math.min(1.1, (pt.x - compDragOffX) / Math.max(1, compCanvas.width)));
+      compYRatio = Math.max(-0.1, Math.min(1.1, (pt.y - compDragOffY) / Math.max(1, compCanvas.height)));
+      renderComposeCanvas();
+    });
+    compCanvas.addEventListener("pointerup", () => { isDraggingComp = false; });
+    compCanvas.addEventListener("pointercancel", () => { isDraggingComp = false; });
+    compCanvas.addEventListener("wheel", (e) => {
+      if (!compCharTrimmed) return;
+      e.preventDefault();
+      const delta = e.deltaY < 0 ? 0.04 : -0.04;
+      compScaleRatio = Math.max(0.15, Math.min(1.60, compScaleRatio + delta));
+      $("composeScaleSlider").value = compScaleRatio.toFixed(2);
+      $("composeScaleVal").textContent = `${Math.round(compScaleRatio * 100)}%`;
+      renderComposeCanvas();
+    }, { passive: false });
+
+    $("applyComposeBtn").onclick = async () => {
+      if (!window.pywebview) return;
+      if (!compBgUrl || !compCutCharUrl) {
+        $("composeStatus").textContent = "背景写真とキャラ画像の両方を選択してください。";
+        return;
+      }
+      $("applyComposeBtn").disabled = true;
+      $("composeStatus").textContent = "合成画像と馴染ませマスクを作成中…";
+      try {
+        const res = await window.pywebview.api.compose_images(
+          compBgUrl,
+          compCutCharUrl,
+          compXRatio,
+          compYRatio,
+          compScaleRatio,
+          compFlipH,
+          compMode === "blend" && compShadow
+        );
+        if (!res.ok) {
+          $("composeStatus").textContent = `合成エラー: ${res.error}`;
+          return;
+        }
+        if (compCharId) $("charSelect").value = compCharId;
+
+        if (compMode === "blend") {
+          attachedImageUrl = res.composite_data_url;
+          attachedImageName = "2枚合成（馴染ませ）";
+          attachedMaskUrl = res.blend_mask_data_url;
+          compositeMode = "blend";
+          realAnimeFusion = false;
+          $("eraseBgCheck").checked = false;
+          $("cropStitchCheck").checked = true;
+          $("denoiseSlider").value = "0.28";
+        } else {
+          // 保存キャラがある場合は元背景＋マスクをそのまま送ると切り抜き跡が残らず自然
+          attachedImageUrl = compCharId ? compBgUrl : res.composite_data_url;
+          attachedImageName = "2枚合成（別ポーズ融合）";
+          attachedMaskUrl = res.blend_mask_data_url;
+          compositeMode = "repose";
+          realAnimeFusion = true;
+          $("eraseBgCheck").checked = true;
+          $("cropStitchCheck").checked = true;
+          $("denoiseSlider").value = "1.00";
+        }
+        setDrawMode(true);
+        syncAttachUI();
+        closeModal("composeModal");
+        $("promptInput").focus();
+      } finally {
+        $("applyComposeBtn").disabled = false;
+      }
+    };
+
+    // AI自動範囲選択（インペイントモーダル内）
+    $("aiMaskCustomBtn").onclick = () => runAiAutoMask("auto", $("aiMaskCustomInput").value.trim());
     $("aiMaskCustomInput").addEventListener("keydown", (e) => {
       if (e.key === "Enter") {
         e.preventDefault();
         runAiAutoMask("auto", $("aiMaskCustomInput").value.trim());
       }
     });
+    $("inpaintFusionBtn").onclick = () => {
+      realAnimeFusion = !realAnimeFusion;
+      if (realAnimeFusion) {
+        $("inpaintEraseBgCheck").checked = true;
+        $("inpaintCropStitchCheck").checked = true;
+      }
+      syncInpaintFusionBtn();
+    };
 
     window.addEventListener("paste", (e) => {
       const items = (e.clipboardData && e.clipboardData.items) || [];
@@ -1958,8 +3081,15 @@
     };
     $("applyMaskBtn").onclick = () => {
       attachedMaskUrl = exportBinaryMaskDataUrl();
-      if (attachedMaskUrl && parseFloat($("denoiseSlider").value) < 0.70) {
-        $("denoiseSlider").value = "0.80";
+      compositeMode = "";
+      $("eraseBgCheck").checked = $("inpaintEraseBgCheck").checked;
+      $("cropStitchCheck").checked = $("inpaintCropStitchCheck").checked;
+      if (attachedMaskUrl) {
+        if (realAnimeFusion || $("eraseBgCheck").checked) {
+          $("denoiseSlider").value = "1.00";
+        } else if (parseFloat($("denoiseSlider").value) < 0.70) {
+          $("denoiseSlider").value = "0.80";
+        }
       }
       setDrawMode(true);
       syncAttachUI();
@@ -2040,6 +3170,7 @@
     };
 
     $("newChatBtn").onclick = async () => {
+      if (isBusy) await requestCancel();
       if (window.pywebview && window.pywebview.api) {
         await window.pywebview.api.reset_chat();
       }
@@ -2077,6 +3208,8 @@
       lastCkptJson = "";
       lastLoraJson = "";
       lastLlmUiKey = "";
+      lastCharUiKey = "";
+      await refreshCharacters();
       await refreshStatus();
     };
     $("modelsFolderBtn").onclick = () => window.pywebview && window.pywebview.api.open_folder("models");
@@ -2120,10 +3253,6 @@
     };
     $("pullLlmBtn").onclick = () => window.pywebview && window.pywebview.api.start_llm_pull($("llmPreset").value);
     $("pullCustomBtn").onclick = () => window.pywebview && window.pywebview.api.start_llm_pull($("llmCustom").value);
-    $("sendBtn").onclick = sendPrompt;
-    $("promptInput").addEventListener("keydown", (e) => {
-      if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); sendPrompt(); }
-    });
 
     async function initApp() {
       if (appInitialized) return;
@@ -2133,6 +3262,7 @@
       syncRatioLockUI();
       await loadCfg();
       await runAutoSort();
+      await refreshCharacters();
       await refreshStatus();
       setInterval(refreshStatus, 3000);
     }
