@@ -210,6 +210,78 @@
     }
     .model-bar.info { color: var(--muted); }
 
+    /* AI背景切り抜き ワンクリック導入バー */
+    .cutout-bar {
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      padding: 9px 12px;
+      border-radius: 10px;
+      background: rgba(168, 85, 247, 0.10);
+      border: 1px solid rgba(168, 85, 247, 0.38);
+      font-size: 12px;
+    }
+    .cutout-bar.ready {
+      background: rgba(34, 197, 94, 0.10);
+      border-color: rgba(34, 197, 94, 0.38);
+    }
+    .cutout-bar.busy {
+      background: rgba(79, 140, 255, 0.12);
+      border-color: rgba(79, 140, 255, 0.45);
+    }
+    .cutout-bar.warn {
+      background: rgba(245, 158, 11, 0.10);
+      border-color: rgba(245, 158, 11, 0.42);
+    }
+    .cutout-bar-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .cutout-bar-text {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      min-width: 180px;
+      flex: 1;
+    }
+    .cutout-bar .cb-title { font-size: 12.5px; color: var(--text); }
+    .cutout-bar.ready .cb-title { color: #86efac; }
+    .cutout-bar.warn .cb-title { color: #fcd34d; }
+    .cutout-bar .cb-msg { font-size: 11.5px; color: var(--muted); line-height: 1.4; }
+    .cutout-err {
+      font-size: 11.5px;
+      color: #fca5a5;
+      background: rgba(239, 68, 68, 0.12);
+      border: 1px solid rgba(239, 68, 68, 0.35);
+      border-radius: 7px;
+      padding: 6px 8px;
+      white-space: pre-wrap;
+      word-break: break-word;
+      user-select: text;
+      -webkit-user-select: text;
+    }
+    .cutout-details {
+      font-size: 11.5px;
+      color: var(--muted);
+    }
+    .cutout-details summary {
+      cursor: pointer;
+      user-select: none;
+      color: #cbd5e1;
+      display: inline-block;
+      padding: 2px 0;
+    }
+    .cutout-details-body {
+      margin-top: 6px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
     .main {
       flex: 1;
       display: grid;
@@ -730,7 +802,7 @@
           ようこそ <b>Local Canvas Studio (LCS)</b> へ。<br>
           ・そのまま話しかけると <b>通常チャット</b>、<b>「🎨 画像を作成」ON</b> で <b>新規生成・編集</b> ができます。<br>
           ・<b>処理中の右下のボタンは赤い「■ 停止」</b> に変わり、思考ループや生成を途中で止められます。<br>
-          ・<b>「👤 キャラ図鑑」</b> で手元写真や生成画像からキャラを保存し、<b>「🖼️ キャラを配置（2枚合成）」</b> や <b>「✨ リアル背景×アニメ融合」</b> で現実の写真に立たせられます。
+          ・<b>「👤 キャラ図鑑」</b> や <b>「🖼️ 2枚合成」</b> の中で、AI 高精度切り抜きを <b>ボタン 1 回</b> で導入できます（コマンド操作不要）。
           <div class="meta">※解像度は FHD / WQHD / 4K（最大4096×4096）・比率固定／自由入力に対応。</div>
         </div>
       </div>
@@ -833,6 +905,9 @@
         </div>
       </div>
 
+      <!-- AI背景切り抜きワンクリック導入バー -->
+      <div class="cutout-bar" id="charCutoutBar"></div>
+
       <div class="char-editor" id="charEditorCard">
         <div class="row" style="justify-content:space-between; flex-wrap:wrap;">
           <strong style="font-size:13.5px; color:#9ec0ff;" id="charEditorTitle">キャラクター登録・編集</strong>
@@ -851,14 +926,20 @@
             <img id="charCutPreview" src="" alt="透過プレビュー" />
           </div>
         </div>
-        <div class="row" style="flex-wrap:wrap;">
-          <div class="slider-pill">
-            <span>切り抜き許容度</span>
-            <input type="range" id="charTolSlider" min="10" max="90" step="2" value="38">
-            <span id="charTolVal">38</span>
-          </div>
-          <button class="btn" id="charRecutBtn">切り抜き再計算</button>
-          <span class="meta" style="margin:0;">※白・単色背景や透過PNG向き。複雑な背景は値を調整してください。</span>
+        <div class="row" style="flex-wrap:wrap; justify-content:space-between;">
+          <button class="btn" id="charQuickRecutBtn" style="display:none;">🔄 切り抜きやり直し</button>
+          <details class="cutout-details" id="charTolDetails" open>
+            <summary>詳細調整（簡易切り抜き用・許容度スライダー）</summary>
+            <div class="cutout-details-body">
+              <div class="slider-pill">
+                <span>切り抜き許容度</span>
+                <input type="range" id="charTolSlider" min="10" max="90" step="2" value="38">
+                <span id="charTolVal">38</span>
+              </div>
+              <button class="btn" id="charRecutBtn">切り抜き再計算</button>
+              <span class="meta" style="margin:0;">※AI切り抜き未導入時や単色背景の微調整で使います。</span>
+            </div>
+          </details>
         </div>
         <div class="row" style="flex-wrap:wrap;">
           <label style="flex:1; min-width:180px;">キャラ名
@@ -905,6 +986,9 @@
         </div>
       </div>
 
+      <!-- AI背景切り抜きワンクリック導入バー -->
+      <div class="cutout-bar" id="composeCutoutBar"></div>
+
       <div class="row" style="flex-wrap:wrap; justify-content:space-between; background:var(--panel-2); padding:8px 10px; border-radius:10px; border:1px solid var(--border);">
         <div class="row" style="flex-wrap:wrap;">
           <button class="btn btn-fusion" id="composeModeBlendBtn">A. そのまま馴染ませ（ポーズ維持）</button>
@@ -924,12 +1008,7 @@
             <input type="range" id="composeScaleSlider" min="0.15" max="1.60" step="0.02" value="0.65">
             <span id="composeScaleVal">65%</span>
           </div>
-          <div class="slider-pill" title="手元の通常画像から切り抜く際の許容度">
-            <span>透過許容度</span>
-            <input type="range" id="composeTolSlider" min="10" max="90" step="2" value="38">
-            <span id="composeTolVal">38</span>
-          </div>
-          <button class="btn" id="composeRecutBtn">再切り抜き</button>
+          <button class="btn" id="composeQuickRecutBtn" style="display:none;">🔄 切り抜きやり直し</button>
           <button class="btn" id="composeFlipBtn">⇄ 左右反転</button>
           <label class="check-pill">
             <input type="checkbox" id="composeShadowCheck" checked>
@@ -938,6 +1017,19 @@
         </div>
         <span class="meta" id="composeStatus" style="margin:0;">※キャラをドラッグして位置移動、マウスホイールで拡大縮小できます。</span>
       </div>
+
+      <details class="cutout-details" id="composeTolDetails" open>
+        <summary>詳細調整（簡易切り抜き用・透過許容度）</summary>
+        <div class="cutout-details-body">
+          <div class="slider-pill" title="手元の通常画像から切り抜く際の許容度">
+            <span>透過許容度</span>
+            <input type="range" id="composeTolSlider" min="10" max="90" step="2" value="38">
+            <span id="composeTolVal">38</span>
+          </div>
+          <button class="btn" id="composeRecutBtn">再切り抜き</button>
+          <span class="meta" style="margin:0;">※AI切り抜き未導入時や単色背景の微調整で使います。</span>
+        </div>
+      </details>
 
       <div class="row" style="justify-content:flex-end;">
         <button class="btn" onclick="closeModal('composeModal')">キャンセル</button>
@@ -1086,7 +1178,7 @@
           </tr>
           <tr>
             <td><b>🖼️ 2枚合成（別ポーズ）</b></td>
-            <td>保存キャラを配置 → <b>B. 別ポーズで描き込み</b>。背景消去＋強さ 1.00 で、配置した位置に新しいポーズで描き直します。</td>
+            <td>保存キャラを配置 → <b>B. 別ポーズで描き込み</b>。元背景の枠内を消去して強さ 1.00 で新しいポーズを描き込みます。</td>
           </tr>
           <tr>
             <td><b>🖌️ 部分塗り（融合設定）</b></td>
@@ -1099,10 +1191,11 @@
         </tbody>
       </table>
 
-      <h3>2. マイキャラ図鑑・途中停止ボタン</h3>
+      <h3>2. マイキャラ図鑑・AI切り抜き・停止ボタン</h3>
       <div class="guide-note">
-        ・<b>👤 キャラ図鑑：</b> 生成画像や添付画像、手元の写真・イラストから外見特徴タグを自動抽出して保存できます。保存したキャラは入力欄の「キャラ」プルダウンから選ぶだけで別シーン・別ポーズにも使えます。<br>
-        ・<b>■ 停止ボタン：</b> 応答・生成中は右下のボタンが赤い「■ 停止」に変わります。途中で止めると会話履歴は汚れず、指示文をワンクリックで入力欄に戻せます。
+        ・<b>✨ AI高精度切り抜き：</b> コマンド操作は不要です。「キャラ図鑑」「2枚合成」「セットアップ」内のボタン 1 回で <code>lcs_data</code> フォルダ内に導入できます（安全な CPU 版を使用）。<br>
+        ・<b>👤 キャラ図鑑：</b> 生成画像や添付画像、手元の写真・イラストから外見特徴タグを自動抽出して保存できます。<br>
+        ・<b>■ 停止ボタン：</b> 応答・生成中は右下のボタンが赤い「■ 停止」に変わります。途中で止めると会話履歴は更新されず、指示文をワンクリックで入力欄に戻せます。
       </div>
 
       <div class="row" style="justify-content:flex-end;">
@@ -1125,6 +1218,11 @@
         <button class="btn" id="openModelsInSetupBtn">モデルフォルダを開く</button>
         <button class="btn" id="openLorasInSetupBtn">LoRAフォルダを開く</button>
         <button class="btn" id="restartEnginesBtn">エンジン再起動</button>
+      </div>
+      <hr style="border-color:var(--border);">
+      <div style="display:flex; flex-direction:column; gap:6px;">
+        <strong style="font-size:12.5px;">AI 背景切り抜きエンジン（キャラ図鑑・2枚合成用）</strong>
+        <div class="cutout-bar" id="setupCutoutBar"></div>
       </div>
       <hr style="border-color:var(--border);">
       <label>対話用LLMをダウンロード（ソフト内から取得）
@@ -1242,6 +1340,14 @@
     let latestOllamaDetails = [];
     let currentSelectedLlm = "";
 
+    // AI背景切り抜きエンジン状態
+    let latestCutoutStatus = null;
+    let prevCutoutReady = null;
+    let prevCutoutBusy = false;
+    let cutoutPollTimer = null;
+    let isRecuttingChar = false;
+    let isRecuttingCompose = false;
+
     // 処理中・停止管理
     let isBusy = false;
     let cancelRequested = false;
@@ -1289,6 +1395,208 @@
     const closeModal = (id) => $(id).classList.remove("open");
     const esc = (s) => String(s || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
     const clampDim = (v) => Math.max(256, Math.min(4096, Math.round(Number(v) || 1024)));
+
+    // ===== ✨ AI背景切り抜き ワンクリック導入 UI =====
+    const CUTOUT_BAR_IDS = ["charCutoutBar", "composeCutoutBar", "setupCutoutBar"];
+
+    function ensureCutoutBarDOM(containerId) {
+      const el = $(containerId);
+      if (!el || el.dataset.inited === "1") return el;
+      el.dataset.inited = "1";
+      el.innerHTML =
+        `<div class="cutout-bar-head">` +
+          `<div class="cutout-bar-text">` +
+            `<strong class="cb-title"></strong>` +
+            `<span class="cb-msg"></span>` +
+          `</div>` +
+          `<div class="row" style="flex-wrap:wrap; gap:6px;">` +
+            `<button class="btn btn-ai cb-install-btn" type="button">✨ AI切り抜きをワンクリック導入</button>` +
+            `<button class="btn cb-setup-btn" type="button" style="display:none;">セットアップを開く</button>` +
+          `</div>` +
+        `</div>` +
+        `<div class="progress-wrap cb-prog-wrap" style="display:none;"><div class="progress-bar cb-prog-bar"></div></div>` +
+        `<div class="cutout-err cb-err" style="display:none;"></div>`;
+      el.querySelector(".cb-install-btn").onclick = triggerCutoutInstall;
+      el.querySelector(".cb-setup-btn").onclick = () => {
+        closeModal("charModal");
+        closeModal("composeModal");
+        lastLlmUiKey = "";
+        refreshStatus();
+        openModal("setupModal");
+      };
+      return el;
+    }
+
+    function applyCutoutStatusUI(st) {
+      if (!st || typeof st !== "object") return;
+      const wasReady = prevCutoutReady;
+      const wasBusy = prevCutoutBusy;
+      const isReady = !!st.ready;
+      const isBusyInst = !!st.busy;
+      const rembgReady = !!st.rembg_ready;
+      const hasEnginePy = !!st.has_engine_python;
+
+      latestCutoutStatus = st;
+      prevCutoutReady = isReady;
+      prevCutoutBusy = isBusyInst;
+
+      // 3か所のバーをまとめて更新（DOM再利用でチラつき・クリック抜けを防止）
+      CUTOUT_BAR_IDS.forEach((cid) => {
+        const el = ensureCutoutBarDOM(cid);
+        if (!el) return;
+        const titleEl = el.querySelector(".cb-title");
+        const msgEl = el.querySelector(".cb-msg");
+        const instBtn = el.querySelector(".cb-install-btn");
+        const setupBtn = el.querySelector(".cb-setup-btn");
+        const progWrap = el.querySelector(".cb-prog-wrap");
+        const progBar = el.querySelector(".cb-prog-bar");
+        const errEl = el.querySelector(".cb-err");
+
+        let barClass = "cutout-bar";
+        if (isReady) {
+          barClass += " ready";
+          titleEl.textContent = "✅ AI高精度切り抜き: 利用可能（アニメ用モデル準備済み）";
+          msgEl.textContent = "空や草原などの複雑な背景でも人物を自動で抜きやすくなっています（lcs_data 内にポータブル保存）。";
+          instBtn.style.display = "none";
+          setupBtn.style.display = "none";
+          progWrap.style.display = "none";
+        } else if (isBusyInst) {
+          barClass += " busy";
+          titleEl.textContent = "⏳ AI切り抜きエンジンを自動導入しています…";
+          msgEl.textContent = st.message || "処理中…";
+          instBtn.style.display = "inline-block";
+          instBtn.disabled = true;
+          instBtn.textContent = "導入中…";
+          setupBtn.style.display = "none";
+          progWrap.style.display = "block";
+          progBar.style.width = `${Math.max(0, Math.min(100, Number(st.progress) || 0))}%`;
+        } else if (rembgReady && !isReady) {
+          barClass += " ready";
+          titleEl.textContent = "✅ AI切り抜き本体: 導入済み（モデルは初回実行時に自動取得）";
+          msgEl.textContent = st.message || "このまま切り抜きを実行できます。事前にモデルを入れておく場合は右のボタンを押してください。";
+          instBtn.style.display = "inline-block";
+          instBtn.disabled = false;
+          instBtn.textContent = "モデルを事前取得";
+          setupBtn.style.display = "none";
+          progWrap.style.display = "none";
+        } else if (!hasEnginePy) {
+          barClass += " warn";
+          titleEl.textContent = "⚠️ ComfyUIの環境が見つかりません";
+          msgEl.textContent = "先に左上のランプから「ComfyUIを自動導入」を完了すると、ボタン 1 回で AI 切り抜きを追加できます（現在は簡易切り抜きモードで動作）。";
+          instBtn.style.display = "none";
+          setupBtn.style.display = (cid === "setupCutoutBar") ? "none" : "inline-block";
+          progWrap.style.display = "none";
+        } else {
+          titleEl.textContent = "✨ AI高精度切り抜き（おすすめ・未導入）";
+          msgEl.textContent = "ボタン 1 回で自動導入できます（コマンド操作不要・安全な CPU 版を lcs_data 内に保存）。未導入時は簡易切り抜きで動きます。";
+          instBtn.style.display = "inline-block";
+          instBtn.disabled = false;
+          instBtn.textContent = st.error ? "もう一度導入を試す" : "✨ AI切り抜きをワンクリック導入";
+          setupBtn.style.display = "none";
+          progWrap.style.display = "none";
+        }
+
+        el.className = barClass;
+        if (st.error) {
+          errEl.style.display = "block";
+          errEl.textContent = st.error;
+        } else {
+          errEl.style.display = "none";
+          errEl.textContent = "";
+        }
+      });
+
+      // 許容度スライダーの自動折りたたみ（状態が切り替わったタイミングだけ自動開閉）
+      if (wasReady !== isReady) {
+        const charDet = $("charTolDetails");
+        const compDet = $("composeTolDetails");
+        const charQuick = $("charQuickRecutBtn");
+        const compQuick = $("composeQuickRecutBtn");
+        if (isReady || rembgReady) {
+          if (charDet) charDet.open = false;
+          if (compDet) compDet.open = false;
+          if (charQuick) charQuick.style.display = "inline-block";
+          if (compQuick) compQuick.style.display = "inline-block";
+        } else {
+          if (charDet) charDet.open = true;
+          if (compDet) compDet.open = true;
+          if (charQuick) charQuick.style.display = "none";
+          if (compQuick) compQuick.style.display = "none";
+        }
+      }
+
+      // 導入完了を検知したら、開いているプレビューを自動で切り抜き直す
+      const finishedInstall =
+        (wasBusy && !isBusyInst && (isReady || rembgReady)) ||
+        (wasReady === false && isReady);
+
+      if (finishedInstall) {
+        autoRecutOpenPreviews();
+      }
+
+      if (isBusyInst && !cutoutPollTimer) {
+        startCutoutPolling();
+      } else if (!isBusyInst && cutoutPollTimer) {
+        stopCutoutPolling();
+      }
+    }
+
+    function startCutoutPolling() {
+      if (cutoutPollTimer) return;
+      cutoutPollTimer = setInterval(async () => {
+        if (!window.pywebview || !window.pywebview.api) return;
+        try {
+          const st = await window.pywebview.api.get_cutout_status();
+          if (st && st.ok) {
+            applyCutoutStatusUI(st);
+          }
+        } catch (_) {}
+      }, 1000);
+    }
+
+    function stopCutoutPolling() {
+      if (cutoutPollTimer) {
+        clearInterval(cutoutPollTimer);
+        cutoutPollTimer = null;
+      }
+    }
+
+    async function triggerCutoutInstall() {
+      if (!window.pywebview || !window.pywebview.api) return;
+      try {
+        const res = await window.pywebview.api.start_cutout_install();
+        if (!res.ok) {
+          applyCutoutStatusUI({
+            ...(latestCutoutStatus || {}),
+            busy: false,
+            error: res.error || "導入を開始できませんでした。",
+          });
+          return;
+        }
+        startCutoutPolling();
+        const st = await window.pywebview.api.get_cutout_status();
+        if (st && st.ok) applyCutoutStatusUI(st);
+      } catch (e) {
+        applyCutoutStatusUI({
+          ...(latestCutoutStatus || {}),
+          busy: false,
+          error: `通信エラー: ${e}`,
+        });
+      }
+    }
+
+    async function autoRecutOpenPreviews() {
+      if ($("charModal").classList.contains("open") &&
+          $("charEditorCard").classList.contains("show") &&
+          charDraftOrigUrl) {
+        $("charEditorStatus").textContent = "✅ AI切り抜きが有効になったため、自動で切り抜き直しています…";
+        await refreshCharCutoutPreview(true);
+      }
+      if ($("composeModal").classList.contains("open") && compRawCharUrl) {
+        $("composeStatus").textContent = "✅ AI切り抜きが有効になったため、自動で切り抜き直しています…";
+        await recutComposeChar(true);
+      }
+    }
 
     function gcd(a, b) {
       a = Math.abs(Math.round(a));
@@ -1581,7 +1889,10 @@
       if (compositeMode === "blend") {
         $("attachHint").textContent = "配置済みキャラの顔・ポーズを保って、光と影だけ馴染ませます（推奨強さ: 0.25〜0.35）";
       } else if (compositeMode === "repose") {
-        $("attachHint").textContent = "配置した枠内を背景消去し、キャラの特徴を保って別ポーズで描き込みます（強さ: 1.00）";
+        const hasChar = !!$("charSelect").value;
+        $("attachHint").textContent = hasChar
+          ? "元背景＋選択キャラの特徴タグを使い、配置枠に別ポーズで描き込みます（切り抜き跡なし・強さ: 1.00）"
+          : "元背景の配置枠を消去して別ポーズで描き込みます（見た目を反映するにはキャラ選択または文章で特徴指定）";
       } else if (realAnimeFusion) {
         $("attachHint").textContent = "融合モードON：塗った場所の背景線を消して、アニメキャラを優先して描き込みます";
       } else if (attachedMaskUrl) {
@@ -1617,6 +1928,8 @@
       try {
         const res = await window.pywebview.api.get_characters();
         if (!res.ok) return;
+        if (res.cutout) applyCutoutStatusUI(res.cutout);
+
         latestCharacters = res.characters || [];
         $("charCount").textContent = latestCharacters.length;
 
@@ -1687,6 +2000,7 @@
         useBtn.textContent = "選択して使う";
         useBtn.onclick = () => {
           $("charSelect").value = c.id;
+          syncAttachUI();
           closeModal("charModal");
         };
 
@@ -1762,6 +2076,7 @@
       $("charEditorStatus").textContent = "切り抜きプレビュー作成中…「✨ AIで特徴を抽出＆切り抜き」で自動解析できます。";
       $("charEditorCard").className = "char-editor show";
       openModal("charModal");
+      await refreshCharacters();
       await refreshCharCutoutPreview();
     }
 
@@ -1797,18 +2112,38 @@
       $("charEditorCard").className = "char-editor show";
     }
 
-    async function refreshCharCutoutPreview() {
-      if (!charDraftOrigUrl || !window.pywebview) return;
+    async function refreshCharCutoutPreview(fromAuto = false) {
+      if (!charDraftOrigUrl || !window.pywebview || isRecuttingChar) return;
+      isRecuttingChar = true;
+      const quickBtn = $("charQuickRecutBtn");
+      const recutBtn = $("charRecutBtn");
+      if (quickBtn) quickBtn.disabled = true;
+      if (recutBtn) recutBtn.disabled = true;
+
       const tol = parseInt($("charTolSlider").value || "38", 10);
-      $("charEditorStatus").textContent = "透過切り抜きを計算中…";
-      const res = await window.pywebview.api.preview_character_cutout(charDraftOrigUrl, tol, charDraftSubjectBox);
-      if (res.ok) {
-        charDraftCutUrl = res.cutout_data_url;
-        $("charCutPreview").src = charDraftCutUrl;
-        charCutDirty = true;
-        $("charEditorStatus").textContent = "透過プレビューを更新しました。問題なければ保存できます。";
-      } else {
-        $("charEditorStatus").textContent = `切り抜きエラー: ${res.error}`;
+      const aiOn = !!(latestCutoutStatus && (latestCutoutStatus.ready || latestCutoutStatus.rembg_ready));
+      $("charEditorStatus").textContent = fromAuto
+        ? "✨ AI高精度切り抜きで自動的に切り抜き直しています…"
+        : (aiOn ? "✨ AI高精度切り抜きを計算中…（数秒お待ちください）" : "透過切り抜きを計算中…");
+      try {
+        const res = await window.pywebview.api.preview_character_cutout(charDraftOrigUrl, tol, charDraftSubjectBox);
+        if (res.cutout) applyCutoutStatusUI(res.cutout);
+        if (res.ok) {
+          charDraftCutUrl = res.cutout_data_url;
+          $("charCutPreview").src = charDraftCutUrl;
+          charCutDirty = true;
+          $("charEditorStatus").textContent = fromAuto
+            ? "✅ AI高精度切り抜きで自動更新しました！問題なければ「このキャラを保存」を押してください。"
+            : "透過プレビューを更新しました。問題なければ保存できます。";
+        } else {
+          $("charEditorStatus").textContent = `切り抜きエラー: ${res.error}`;
+        }
+      } catch (e) {
+        $("charEditorStatus").textContent = `切り抜きエラー: ${e}`;
+      } finally {
+        isRecuttingChar = false;
+        if (quickBtn) quickBtn.disabled = false;
+        if (recutBtn) recutBtn.disabled = false;
       }
     }
 
@@ -1817,12 +2152,13 @@
       isAnalyzingChar = true;
       $("charAnalyzeBtn").disabled = true;
       $("charStopAnalyzeBtn").style.display = "inline-block";
-      $("charEditorStatus").textContent = "✨ Vision LLM でキャラの特徴タグと切り抜き範囲を解析中…";
+      $("charEditorStatus").textContent = "✨ Vision LLM でキャラの特徴タグと切り抜きを解析中…";
       const tol = parseInt($("charTolSlider").value || "38", 10);
       const hint = $("charNameInput").value.trim();
 
       try {
         const res = await window.pywebview.api.analyze_character(charDraftOrigUrl, hint, tol);
+        if (res.cutout) applyCutoutStatusUI(res.cutout);
         if (res.cancelled) {
           $("charEditorStatus").textContent = "⏹ 特徴抽出を停止しました。";
         } else if (!res.ok) {
@@ -1908,7 +2244,9 @@
       } else {
         $("composeModeBlendBtn").className = "btn";
         $("composeModeReposeBtn").className = "btn btn-fusion";
-        $("composeModeHint").textContent = "配置した枠の背景を消去し、キャラの特徴を使って新しいポーズで描き込みます（強さ: 1.00）。";
+        $("composeModeHint").textContent = compCharId
+          ? "元背景＋選択キャラの特徴タグを使い、配置枠に新しいポーズで描き込みます（切り抜き跡なし・強さ: 1.00）。"
+          : "元背景のみを使い、配置枠に新しいポーズで描き込みます（手元画像の見た目を再現するには先にキャラ図鑑へ登録するか、文章で特徴指定）。";
       }
     }
 
@@ -1967,7 +2305,6 @@
           }
           ctx.restore();
 
-          // 配置枠ガイド（うっすら表示）
           ctx.save();
           ctx.strokeStyle = compMode === "repose" ? "rgba(168,85,247,0.85)" : "rgba(20,184,166,0.85)";
           ctx.setLineDash([6, 4]);
@@ -1978,8 +2315,42 @@
       }
     }
 
+    async function recutComposeChar(fromAuto = false) {
+      if (!compRawCharUrl || !window.pywebview || isRecuttingCompose) return;
+      isRecuttingCompose = true;
+      const qBtn = $("composeQuickRecutBtn");
+      const rBtn = $("composeRecutBtn");
+      if (qBtn) qBtn.disabled = true;
+      if (rBtn) rBtn.disabled = true;
+
+      const tol = parseInt($("composeTolSlider").value || "38", 10);
+      const aiOn = !!(latestCutoutStatus && (latestCutoutStatus.ready || latestCutoutStatus.rembg_ready));
+      $("composeStatus").textContent = fromAuto
+        ? "✨ AI高精度切り抜きで自動的に切り抜き直しています…"
+        : (aiOn ? "✨ AI高精度切り抜きで背景を透過中…（数秒お待ちください）" : "切り抜きを再計算中…");
+      try {
+        const cut = await window.pywebview.api.preview_character_cutout(compRawCharUrl, tol, null);
+        if (cut.cutout) applyCutoutStatusUI(cut.cutout);
+        if (cut.ok) {
+          loadCompCharCutout(cut.cutout_data_url);
+          $("composeStatus").textContent = fromAuto
+            ? "✅ AI高精度切り抜きで自動更新しました！（保存済みキャラ自体の透過画像も更新したい場合は「キャラ図鑑」で編集→保存してください）"
+            : "切り抜きを更新しました。";
+        } else {
+          $("composeStatus").textContent = `切り抜きエラー: ${cut.error}`;
+        }
+      } catch (e) {
+        $("composeStatus").textContent = `切り抜きエラー: ${e}`;
+      } finally {
+        isRecuttingCompose = false;
+        if (qBtn) qBtn.disabled = false;
+        if (rBtn) rBtn.disabled = false;
+      }
+    }
+
     async function selectSavedCharForCompose(charId) {
       compCharId = charId || "";
+      syncCompModeUI();
       if (!charId || !window.pywebview) {
         compRawCharUrl = "";
         loadCompCharCutout("");
@@ -2425,6 +2796,8 @@
         if (typeof st.history_count === "number") $("histCount").textContent = st.history_count;
         if (typeof st.character_count === "number") $("charCount").textContent = st.character_count;
 
+        if (st.cutout) applyCutoutStatusUI(st.cutout);
+
         latestOllamaModels = st.ollama.models || [];
         latestOllamaDetails = st.ollama.model_details || [];
         currentSelectedLlm = st.selected_llm || "";
@@ -2482,10 +2855,13 @@
           updateModelInfoBar();
         }
 
+        const cutoutLabel = st.cutout && st.cutout.ready
+          ? "利用可能"
+          : (st.cutout && st.cutout.rembg_ready ? "本体導入済" : "未導入");
         $("setupStatusDetail").innerHTML =
           `Ollama: ${st.ollama.ok ? "稼働中 (使用中: " + esc(st.selected_llm || "LLM未取得") + ")" : (st.ollama_installed ? "停止中" : "未導入")}<br>` +
           `ComfyUI: ${st.comfy.ok ? "稼働中 (" + esc(st.comfy.gpu) + " / " + st.comfy.vram_gb + "GB)" : (st.comfy_installed ? "停止中" : "未導入（「ComfyUIを自動導入」を押してください）")}<br>` +
-          `本体モデル: ${models.length}件 / LoRA: ${loras.length}件 / 保存キャラ: ${st.character_count || 0}件 / 取得済みLLM: ${latestOllamaModels.length}件`;
+          `AI背景切り抜き: ${cutoutLabel} / 本体モデル: ${models.length}件 / LoRA: ${loras.length}件 / 保存キャラ: ${st.character_count || 0}件 / LLM: ${latestOllamaModels.length}件`;
 
         if (st.setup) {
           $("setupBar").style.width = `${st.setup.progress || 0}%`;
@@ -2767,6 +3143,7 @@
     });
 
     $("drawToggleBtn").onclick = () => setDrawMode(!drawMode);
+    $("charSelect").onchange = syncAttachUI;
     $("autoEditToggleBtn").onclick = () => {
       autoEditMode = !autoEditMode;
       syncAttachUI();
@@ -2825,8 +3202,9 @@
     $("charOpenFolderBtn").onclick = () => window.pywebview && window.pywebview.api.open_folder("characters");
     $("guideOpenCharsBtn").onclick = () => window.pywebview && window.pywebview.api.open_folder("characters");
     $("charTolSlider").oninput = () => { $("charTolVal").textContent = $("charTolSlider").value; };
-    $("charTolSlider").onchange = refreshCharCutoutPreview;
-    $("charRecutBtn").onclick = refreshCharCutoutPreview;
+    $("charTolSlider").onchange = () => refreshCharCutoutPreview(false);
+    $("charRecutBtn").onclick = () => refreshCharCutoutPreview(false);
+    $("charQuickRecutBtn").onclick = () => refreshCharCutoutPreview(false);
     $("charAnalyzeBtn").onclick = runAnalyzeCharacter;
     $("charStopAnalyzeBtn").onclick = () => window.pywebview && window.pywebview.api.cancel_generation();
     $("charCancelEditBtn").onclick = () => { $("charEditorCard").className = "char-editor"; };
@@ -2853,6 +3231,7 @@
           lastCharUiKey = "";
           await refreshCharacters();
           $("charSelect").value = res.character.id;
+          syncAttachUI();
         } else {
           $("charEditorStatus").textContent = `保存エラー: ${res.error}`;
         }
@@ -2878,30 +3257,16 @@
         compCharId = "";
         $("composeCharSelect").value = "";
         compRawCharUrl = res.data_url;
-        const tol = parseInt($("composeTolSlider").value || "38", 10);
-        $("composeStatus").textContent = "キャラ画像の背景を切り抜き中…";
-        const cut = await window.pywebview.api.preview_character_cutout(res.data_url, tol, null);
-        if (cut.ok) {
-          loadCompCharCutout(cut.cutout_data_url);
-          $("composeStatus").textContent = `「${res.filename}」を切り抜いて配置しました。`;
-        } else {
-          $("composeStatus").textContent = `切り抜きエラー: ${cut.error}`;
+        syncCompModeUI();
+        await recutComposeChar(false);
+        if (compCutCharUrl) {
+          $("composeStatus").textContent = `「${res.filename}」を切り抜いて配置しました。ドラッグで位置調整してください。`;
         }
       }
     };
     $("composeTolSlider").oninput = () => { $("composeTolVal").textContent = $("composeTolSlider").value; };
-    $("composeRecutBtn").onclick = async () => {
-      if (!compRawCharUrl || !window.pywebview) return;
-      const tol = parseInt($("composeTolSlider").value || "38", 10);
-      $("composeStatus").textContent = "切り抜きを再計算中…";
-      const cut = await window.pywebview.api.preview_character_cutout(compRawCharUrl, tol, null);
-      if (cut.ok) {
-        loadCompCharCutout(cut.cutout_data_url);
-        $("composeStatus").textContent = "切り抜きを更新しました。";
-      } else {
-        $("composeStatus").textContent = `切り抜きエラー: ${cut.error}`;
-      }
-    };
+    $("composeRecutBtn").onclick = () => recutComposeChar(false);
+    $("composeQuickRecutBtn").onclick = () => recutComposeChar(false);
     $("composeScaleSlider").oninput = () => {
       compScaleRatio = parseFloat($("composeScaleSlider").value || "0.65");
       $("composeScaleVal").textContent = `${Math.round(compScaleRatio * 100)}%`;
@@ -2989,8 +3354,8 @@
           $("cropStitchCheck").checked = true;
           $("denoiseSlider").value = "0.28";
         } else {
-          // 保存キャラがある場合は元背景＋マスクをそのまま送ると切り抜き跡が残らず自然
-          attachedImageUrl = compCharId ? compBgUrl : res.composite_data_url;
+          // 別ポーズ融合では保存キャラ・手元画像を問わず元背景のみを送り、切り抜き跡の混入を防ぐ
+          attachedImageUrl = compBgUrl;
           attachedImageName = "2枚合成（別ポーズ融合）";
           attachedMaskUrl = res.blend_mask_data_url;
           compositeMode = "repose";
@@ -3258,6 +3623,7 @@
       if (appInitialized) return;
       if (!window.pywebview || !window.pywebview.api) return;
       appInitialized = true;
+      CUTOUT_BAR_IDS.forEach(ensureCutoutBarDOM);
       setDrawMode(false);
       syncRatioLockUI();
       await loadCfg();
