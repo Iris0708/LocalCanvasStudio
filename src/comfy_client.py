@@ -411,7 +411,6 @@ def _compute_crop_box(
     cx2 = min(img_w, bx2 + pad_x)
     cy2 = min(img_h, by2 + pad_y)
 
-    # 極端に細長い切り抜きを避けて構図を安定させる
     cw = cx2 - cx1
     ch = cy2 - cy1
     if cw < ch * 0.55:
@@ -460,11 +459,6 @@ def _prepare_and_upload_edit_image(
     erase_masked_bg: bool = False,
     crop_stitch: bool = True,
 ) -> dict:
-    """
-    元画像（＋マスク）を準備して ComfyUI へアップロードする。
-    ・crop_stitch=True かつ局所マスクのときは周辺だけ切り出して高精細に描画し、元解像度へ戻す。
-    ・erase_masked_bg=True のときはマスク内の元背景を平均色＋ノイズで消去してから送る。
-    """
     orig = Image.open(io.BytesIO(_decode_data_url(init_image_data_url))).convert("RGB")
     ow, oh = orig.size
     exact_w = max(256, min(4096, ow))
@@ -523,7 +517,6 @@ def _prepare_and_upload_edit_image(
             "erased_bg": did_erase,
         }
 
-    # フルフレーム編集（全体改変 img2img / 広範囲マスク / crop_stitch OFF）
     scale = min(1.0, safe_max / float(max(ow, oh)))
     if max(ow, oh) < 512:
         scale = 768.0 / float(max(ow, oh))
@@ -590,6 +583,7 @@ def build_workflow(
     has_mask: bool = False,
     denoise: float = 1.0,
     use_hires_pass: bool = False,
+    auto_save: bool = False,
 ) -> tuple[dict | None, str, bool]:
     seed = random.randint(1, 2**32 - 1)
     low = model_name.lower()
@@ -1056,7 +1050,12 @@ def build_workflow(
     else:
         final_img_ref = ["8", 0]
 
-    wf["9"] = {"class_type": "SaveImage", "inputs": {"filename_prefix": "LCS", "images": final_img_ref}}
+    # auto_save=False のときは一時プレビューノードを使い、ComfyUI の output フォルダへ溜まらないようにする
+    if auto_save or not _fetch_node_info(base_url, "PreviewImage"):
+        wf["9"] = {"class_type": "SaveImage", "inputs": {"filename_prefix": "LCS", "images": final_img_ref}}
+    else:
+        wf["9"] = {"class_type": "PreviewImage", "inputs": {"images": final_img_ref}}
+
     return wf, "", used_native_edit
 
 
@@ -1099,6 +1098,7 @@ def generate_image(
     real_anime_fusion: bool = False,
     on_progress=None,
     cancel_event: threading.Event | None = None,
+    auto_save: bool = False,
 ) -> dict:
     if _is_cancelled(cancel_event):
         return _cancelled_result()
@@ -1134,7 +1134,6 @@ def generate_image(
         }
         return {"ok": False, "error": compat_warn, "diagnosis": diag}
 
-    # 2枚合成馴染ませ(blend)時は貼ったキャラを消さないため背景消去を必ずOFFにする
     should_erase_bg = bool(erase_masked_bg) and composite_mode != "blend"
     effective_denoise = float(denoise)
 
@@ -1166,7 +1165,6 @@ def generate_image(
         target_w = prep["target_w"]
         target_h = prep["target_h"]
         use_hires_pass = False
-        # 元背景をノイズ消去した場合、ノイズ残りを防ぐため強さを 0.95 以上に補正
         if prep["erased_bg"]:
             effective_denoise = max(0.95, min(1.0, effective_denoise))
     else:
@@ -1194,6 +1192,7 @@ def generate_image(
         has_mask=has_mask,
         denoise=effective_denoise,
         use_hires_pass=use_hires_pass,
+        auto_save=bool(auto_save),
     )
     if not wf:
         diag = diagnose_error(wf_err, model_info, lora_info, vram_gb)
@@ -1250,7 +1249,7 @@ def generate_image(
             "31": "高解像度画像を再エンコード中…",
             "32": f"2段階目・高解像度仕上げ中 ({gen_w}×{gen_h})…",
             "33": "高解像度画像を現像(VAE)中…",
-            "9": "画像を保存中…",
+            "9": "画像を保存中…" if auto_save else "画像を出力中…",
         }
 
         while True:
@@ -1361,7 +1360,6 @@ def generate_image(
             try:
                 gen_img = Image.open(io.BytesIO(img_bytes)).convert("RGB")
                 if prep is not None and not used_native_edit and prep["used_crop_stitch"]:
-                    # 切り出し描画した結果を元解像度画像へ滑らかに戻す（周囲は1pxも劣化しない）
                     cx1, cy1, cx2, cy2 = prep["crop_box"]
                     crop_w = cx2 - cx1
                     crop_h = cy2 - cy1
@@ -1386,10 +1384,13 @@ def generate_image(
             except Exception:
                 pass
 
-            os.makedirs(outputs_dir, exist_ok=True)
-            save_path = os.path.join(outputs_dir, f"lcs_{int(time.time())}.png")
-            with open(save_path, "wb") as f:
-                f.write(img_bytes)
+            save_path = ""
+            if auto_save:
+                os.makedirs(outputs_dir, exist_ok=True)
+                save_path = os.path.join(outputs_dir, f"lcs_{int(time.time())}.png")
+                with open(save_path, "wb") as f:
+                    f.write(img_bytes)
+
             b64 = base64.b64encode(img_bytes).decode("ascii")
             if on_progress:
                 on_progress(100, "完了")
@@ -1411,6 +1412,7 @@ def generate_image(
                 "ok": True,
                 "image_data_url": f"data:image/png;base64,{b64}",
                 "saved_path": save_path,
+                "saved": bool(save_path),
                 "width": target_w,
                 "height": target_h,
                 "gen_width": gen_w,
