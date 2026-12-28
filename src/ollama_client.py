@@ -488,6 +488,23 @@ def _think_budget_hint(think_level: str) -> str:
     return ""
 
 
+def _build_chat_character_context(character_info: dict | None) -> str:
+    if not character_info:
+        return ""
+    name = (character_info.get("name") or "マイキャラ").strip()
+    summary = (character_info.get("summary_ja") or "").strip()
+    tags = (character_info.get("prompt_tags") or "").strip()
+    parts = [f"【現在選択中のマイキャラクター】名前: {name}"]
+    if summary:
+        parts.append(f"外見メモ: {summary}")
+    if tags:
+        parts.append(f"英語特徴タグ: {tags}")
+    parts.append(
+        "ユーザーから「このキャラについて教えて」「選択中のキャラで〜」などと聞かれた場合は、この登録情報をもとに正確に回答し、衣装変更やシチュエーション・ポーズの相談にもこの特徴を活かして提案してください。"
+    )
+    return "\n".join(parts) + "\n"
+
+
 def _build_prompt_system(
     style_mode: str,
     model_family: str,
@@ -497,6 +514,7 @@ def _build_prompt_system(
     composite_mode: str = "",
     character_info: dict | None = None,
     real_anime_fusion: bool = False,
+    has_ref_character_image: bool = False,
 ) -> str:
     style_desc = {
         "auto": "Choose the most fitting visual style for the request.",
@@ -508,21 +526,70 @@ def _build_prompt_system(
 
     char_guide = ""
     if character_info and (character_info.get("prompt_tags") or character_info.get("summary_ja")):
+        c_name = (character_info.get("name") or "").strip()
         c_tags = (character_info.get("prompt_tags") or "").strip()
         c_sum = (character_info.get("summary_ja") or "").strip()
         char_guide = (
-            f"SAVED CHARACTER TO REPRODUCE: {c_tags} ({c_sum}). "
+            f"SAVED CHARACTER TO REPRODUCE ({c_name}): {c_tags} ({c_sum}). "
             "Preserve this character's core identity (hair color, hairstyle, eye color, facial traits, accessories, and default outfit "
             "unless the user explicitly asks to change clothing or hairstyle). "
         )
 
     edit_guide = ""
-    if model_family in ("KONTEXT", "QWEN_EDIT"):
+    if composite_mode == "repose_cutout":
+        edit_guide = (
+            "CRITICAL: Generate ONLY the standalone 2D anime character isolated on a completely plain, uniform solid white background "
+            "so it can be cleanly cut out and composited onto a separate photo later. "
+            "Include 'simple background, white background, plain background, isolated character' and NO scenery, NO sky, NO deck, NO railings, NO grass. "
+            "Focus 100% on crisp anime lineart, cel shading, accurate character appearance, requested pose, expression, and full/clear silhouette. "
+        )
+    elif composite_mode == "spatial" and model_family in ("KONTEXT", "QWEN_EDIT"):
+        if has_ref_character_image and model_family == "QWEN_EDIT":
+            edit_guide = (
+                "SPATIAL FUSION (2-IMAGE REFERENCE FOR QWEN-IMAGE-EDIT): "
+                "Picture 1 is the real-world background photograph. Picture 2 is the 2D anime character reference. "
+                "Place the exact 2D anime character from Picture 2 into the real-world scene of Picture 1, "
+                "keeping the character's 2D Japanese anime illustration art style, face, hair, and outfit faithful while adapting their pose naturally to the scene "
+                "(e.g., leaning on railings, sitting on benches, standing naturally in perspective). "
+                "Keep the photographic background of Picture 1 intact, and render physically accurate contact shadows under feet/hands, "
+                "directional sunlight/rim lighting, ambient bounce light, and realistic reflections on glass, water, or glossy floors. "
+                "Never turn the anime character into a real human or cosplayer. "
+            )
+        elif has_ref_character_image:
+            edit_guide = (
+                "SPATIAL FUSION (2-IMAGE REFERENCE FOR FLUX KONTEXT): "
+                "Two reference images are provided: the real-world background photograph and the 2D anime character reference. "
+                "Integrate the exact 2D anime character into the real-world photograph while keeping their 2D Japanese anime illustration art style, face, hair, and outfit faithful. "
+                "Adapt their pose naturally to interact with the environment (leaning on railings, holding objects, standing in proper perspective), "
+                "and add physically accurate contact shadows, directional sunlight, ambient bounce light, and subtle reflections on glass or water surfaces. "
+                "Keep the background photo realistic and never turn the 2D character into a live-action human. "
+            )
+        else:
+            edit_guide = (
+                "SPATIAL FUSION (INSERT NEW 2D ANIME CHARACTER INTO REAL PHOTO): "
+                "Preserve the real-world photograph's scenery, architecture, camera angle, and lighting completely. "
+                "Seamlessly insert a 2D Japanese anime illustration style character (crisp anime lineart and cel shading, NOT a real human or cosplayer) "
+                "physically interacting with the scene (e.g., leaning naturally against railings, resting hands, standing in accurate perspective). "
+                "Explicitly specify realistic physical integration: grounded contact shadows on the deck/floor, matching sunlight direction, "
+                "ambient color bounce on clothes and hair, and accurate reflections on any nearby water, glass, or wet surfaces. "
+            )
+    elif composite_mode == "spatial_placed" and model_family in ("KONTEXT", "QWEN_EDIT"):
+        edit_guide = (
+            "SPATIAL FUSION (REFINE PLACED CHARACTER IN REAL PHOTO): "
+            "A 2D anime character has already been placed into the real-world photograph as a layout guide. "
+            "Keep the character's position, scale, identity, face, outfit, and crisp 2D Japanese anime illustration art style faithful, "
+            "and keep the real-world photographic background intact. "
+            "Upgrade the physical integration so the character truly exists in that space: adjust posture/hands naturally if leaning or touching objects, "
+            "add physically accurate grounded contact shadows and cast shadows matching the scene's sun/light direction, "
+            "add matching directional rim light and environmental bounce light, and render realistic reflections on nearby glass, water, or surfaces. "
+            "Do NOT turn the 2D character into a realistic human. "
+        )
+    elif model_family in ("KONTEXT", "QWEN_EDIT"):
         edit_guide = (
             "This is an image-editing model (FLUX Kontext / Qwen-Image-Edit). "
             "Describe the EXACT modifications to perform: what to add/change and what to keep from the source image. "
-            "When placing an anime character into a real photo, clearly state that the added person is in 2D anime illustration style "
-            "while keeping the real photographic background unchanged, with matching lighting and cast shadow. "
+            "When placing an anime character into a real photo, clearly state that the added person stays in crisp 2D anime illustration style "
+            "while keeping the real photographic background unchanged, with matching lighting, grounded shadows, and reflections. "
         )
     elif composite_mode == "blend":
         edit_guide = (
@@ -531,15 +598,15 @@ def _build_prompt_system(
             "soft rim light, and grounded shadows. Do NOT alter the character's identity, outfit, or pose, "
             "and do NOT over-describe background objects. "
         )
-    elif real_anime_fusion or composite_mode == "repose":
+    elif real_anime_fusion or composite_mode in ("repose", "spatial", "spatial_placed"):
         edit_guide = (
-            "CRITICAL: The user is INSERTING/DRAWING a NEW 2D anime character inside a MASKED region of a real-world photograph. "
+            "CRITICAL: The user is INSERTING/DRAWING a 2D anime character inside a MASKED region of a real-world photograph. "
             "The unmasked background photo is preserved automatically outside the mask. "
             "Devote 85%+ of your prompt to the ANIME CHARACTER (2D anime illustration style, crisp cel shading, exact appearance, "
             "hair, outfit, pose, gesture, facial expression, gaze direction). "
             "DO NOT list or emphasize background objects such as metal handrails, glass fences, railings, wooden decks, mountains, or oceans "
             "— mentioning them makes the model draw railings instead of a person! "
-            "Include only minimal lighting integration cues (e.g., natural daylight, matching rim light, soft shadow). "
+            "Include only minimal lighting integration cues (e.g., natural daylight, matching rim light, grounded shadow). "
         )
     elif has_image and has_mask:
         edit_guide = (
@@ -564,7 +631,7 @@ def _build_prompt_system(
 
     if is_natural:
         return (
-            "You are an expert prompt writer for modern text-to-image models. "
+            "You are an expert prompt writer for modern text-to-image and image-editing models. "
             f"{budget_hint}"
             f"{faithful_rule}"
             f"{char_guide}"
@@ -675,6 +742,7 @@ def chat_with_llm(
     user_text: str,
     history: list[dict] | None = None,
     image_data_url: str = "",
+    character_info: dict | None = None,
     memory_mode: str = "handoff",
     think_level: str = "medium",
     on_progress=None,
@@ -684,12 +752,14 @@ def chat_with_llm(
     profile = THINK_PROFILES.get(think_level, THINK_PROFILES["medium"])
     ctx_size = int(profile.get("num_ctx", 8192))
     budget_hint = _think_budget_hint(think_level)
+    char_ctx = _build_chat_character_context(character_info)
 
     system_msg = (
         "あなたはローカル画像生成アプリ「Local Canvas Studio (LCS)」の専属アシスタントです。"
         "ユーザーと日本語で自然に会話しながら、架空のイラストの構図・キャラクターの特徴・服装・配色・背景・ライティング・修正案などを一緒に考えたり提案したりします。"
         "画像が添付されている場合は、その画像の内容をよく観察してアドバイスや改変案を出してください。"
-        "通常の雑談や質問にも親しみやすく丁寧に答えてください。"
+        "通常の雑談や質問にも親しみやすく丁寧に答えてください。\n"
+        f"{char_ctx}"
         f"{budget_hint}"
     )
 
@@ -774,6 +844,7 @@ def make_prompt(
     character_info: dict | None = None,
     composite_mode: str = "",
     real_anime_fusion: bool = False,
+    has_ref_character_image: bool = False,
     on_progress=None,
     cancel_event: threading.Event | None = None,
 ) -> dict:
@@ -787,7 +858,7 @@ def make_prompt(
         "anime": "anime illustration, ",
     }.get(style_mode, "")
 
-    vision_b64 = _prepare_vision_b64(image_data_url) if image_data_url else ""
+    vision_b64 = "" if composite_mode == "repose_cutout" else (_prepare_vision_b64(image_data_url) if image_data_url else "")
     messages = [
         {
             "role": "system",
@@ -800,6 +871,7 @@ def make_prompt(
                 composite_mode=composite_mode,
                 character_info=character_info,
                 real_anime_fusion=real_anime_fusion,
+                has_ref_character_image=has_ref_character_image,
             ),
         }
     ]
@@ -809,7 +881,31 @@ def make_prompt(
         if role in ("user", "assistant") and content:
             messages.append({"role": role, "content": content})
 
-    if real_anime_fusion or composite_mode == "repose":
+    if composite_mode == "repose_cutout":
+        req_prefix = (
+            "Write ONE English prompt to draw ONLY the standalone 2D anime character in the requested pose "
+            "on a completely plain solid white background (NO scenery, NO background objects, simple background, white background):\n"
+        )
+    elif composite_mode == "spatial" and model_family in ("KONTEXT", "QWEN_EDIT"):
+        if has_ref_character_image:
+            req_prefix = (
+                "Write ONE English editing prompt that places the 2D anime character from the character reference "
+                "into the real-world background photo with natural physical interaction (leaning/posing), "
+                "matching directional sunlight, grounded contact shadows, and realistic reflections on glass/water while preserving 2D anime style:\n"
+            )
+        else:
+            req_prefix = (
+                "Write ONE English editing prompt that keeps the real-world background photo unchanged and inserts "
+                "a 2D anime illustration style character naturally interacting with the space (leaning/standing), "
+                "with realistic grounded shadows, matching sunlight, and reflections on glass/water:\n"
+            )
+    elif composite_mode == "spatial_placed" and model_family in ("KONTEXT", "QWEN_EDIT"):
+        req_prefix = (
+            "Write ONE English editing prompt to seamlessly integrate the placed 2D anime character into the real-world photo "
+            "(refine posture/leaning naturally if requested, add realistic grounded shadows, matching sunlight/bounce light, "
+            "and reflections on glass or water while preserving 2D anime style and character identity):\n"
+        )
+    elif real_anime_fusion or composite_mode in ("repose", "spatial", "spatial_placed"):
         req_prefix = (
             "Write ONE English prompt focused primarily on the 2D ANIME CHARACTER to draw inside the masked area "
             "(do NOT list background railings/fences/mountains; add only brief daylight/shadow lighting match):\n"
@@ -826,7 +922,7 @@ def make_prompt(
 
     req_body = f"{req_prefix}{user_text}"
     if character_info and character_info.get("prompt_tags"):
-        req_body += f"\n\n[Character traits to preserve: {character_info['prompt_tags']}]"
+        req_body += f"\n\n[Character traits to preserve ({character_info.get('name', '')}): {character_info['prompt_tags']}]"
 
     user_msg = {"role": "user", "content": req_body}
     if vision_b64:
@@ -901,7 +997,12 @@ def make_prompt(
     eng = _ensure_character_tags_present(eng, character_info, user_text, is_natural)
 
     low_eng = eng.lower()
-    if (real_anime_fusion or composite_mode == "repose") and "anime" not in low_eng:
+    if composite_mode == "repose_cutout":
+        if "simple background" not in low_eng and "white background" not in low_eng:
+            eng = (eng + ", simple background, solid white background, plain background") if not is_natural else (eng + " Isolated on a completely plain solid white background with no scenery.")
+        if "anime" not in low_eng:
+            eng = ("2D anime illustration style, cel shading, " + eng) if not is_natural else ("2D Japanese anime illustration style. " + eng)
+    elif (real_anime_fusion or composite_mode in ("repose", "spatial", "spatial_placed")) and "anime" not in low_eng:
         eng = ("2D anime illustration style character, cel shading. " + eng) if is_natural else ("anime style, 2d illustration, cel shading, " + eng)
     elif style_mode == "anime" and "anime" not in low_eng:
         eng = f"{style_prefix}{eng}"
