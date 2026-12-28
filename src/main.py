@@ -5,6 +5,7 @@ import mimetypes
 import os
 import sys
 import threading
+import webbrowser
 import webview
 
 from config import (
@@ -73,6 +74,19 @@ from engine_manager import (
     pull_llm_model,
     get_setup_state,
 )
+from updater import (
+    APP_VERSION,
+    DEFAULT_GITHUB_REPO,
+    normalize_repo,
+    get_update_state,
+    check_for_update,
+    start_update_download,
+    launch_self_update_and_exit,
+    get_patch_notes_info,
+    get_edit_packs_status,
+    start_edit_pack_download,
+    cancel_edit_pack_download,
+)
 
 MAX_HISTORY = 20
 
@@ -137,7 +151,10 @@ def resource_path(relative_path: str) -> str:
 
 class LCSApi:
     def get_config(self) -> dict:
-        return load_config()
+        cfg = load_config()
+        if not cfg.get("github_repo"):
+            cfg["github_repo"] = DEFAULT_GITHUB_REPO
+        return cfg
 
     def update_config(self, new_cfg: dict) -> dict:
         cfg = load_config()
@@ -171,6 +188,68 @@ class LCSApi:
             cfg["ollama_model"] = ""
             save_config(cfg)
         return res
+
+    # ===== アプリ更新・パッチノート・編集特化モデルパック API =====
+    def get_app_info(self) -> dict:
+        cfg = load_config()
+        last_seen = str(cfg.get("last_seen_version") or "").strip()
+        if not last_seen:
+            # 新規インストール初回は現在バージョンを既読として記録し、誤ポップアップを防ぐ
+            cfg["last_seen_version"] = APP_VERSION
+            save_config(cfg)
+            last_seen = APP_VERSION
+
+        repo = normalize_repo(cfg.get("github_repo", ""))
+        return {
+            "ok": True,
+            "app_version": APP_VERSION,
+            "github_repo": repo,
+            "patch_notes": get_patch_notes_info(last_seen),
+            "update": get_update_state(),
+            "edit_packs": get_edit_packs_status(),
+        }
+
+    def mark_patch_notes_seen(self) -> dict:
+        cfg = load_config()
+        cfg["last_seen_version"] = APP_VERSION
+        save_config(cfg)
+        return {"ok": True, "last_seen_version": APP_VERSION}
+
+    def check_app_update(self, repo_str: str = "") -> dict:
+        cfg = load_config()
+        target_repo = (repo_str or "").strip() or cfg.get("github_repo", "")
+        return check_for_update(target_repo)
+
+    def start_app_update_download(self) -> dict:
+        return start_update_download()
+
+    def apply_app_update(self) -> dict:
+        return launch_self_update_and_exit(on_before_exit=_on_window_closed)
+
+    def open_url(self, url: str) -> dict:
+        target = (url or "").strip()
+        if target.startswith(("http://", "https://")):
+            webbrowser.open(target)
+            return {"ok": True}
+        return {"ok": False, "error": "不正なURLです。"}
+
+    def get_edit_packs(self) -> dict:
+        return {"ok": True, **get_edit_packs_status()}
+
+    def start_edit_pack_install(self, pack_id: str) -> dict:
+        cfg = load_config()
+
+        def _after_dl(_model_filename: str) -> None:
+            try:
+                auto_sort_all()
+                restart_all(cfg["ollama_url"], cfg["comfy_url"])
+            except Exception:
+                pass
+
+        return start_edit_pack_download(pack_id, on_complete=_after_dl)
+
+    def cancel_edit_pack_install(self) -> dict:
+        return cancel_edit_pack_download()
 
     # ===== 画像の手動保存 API =====
     def save_image(self, image_data_url: str, filename_hint: str = "") -> dict:
@@ -235,6 +314,7 @@ class LCSApi:
         image_data_url: str,
         hint_name: str = "",
         cutout_tolerance: int = 38,
+        cutout_mode: str = "anime",
     ) -> dict:
         if not image_data_url:
             return {"ok": False, "error": "解析する画像がありません。"}
@@ -262,6 +342,7 @@ class LCSApi:
                 image_data_url,
                 tolerance=int(cutout_tolerance),
                 subject_box=profile.get("subject_box"),
+                cutout_mode=cutout_mode,
             )
             buf = io.BytesIO()
             cut_img.save(buf, format="PNG")
@@ -288,12 +369,18 @@ class LCSApi:
         image_data_url: str,
         tolerance: int = 38,
         subject_box: list | None = None,
+        cutout_mode: str = "anime",
     ) -> dict:
         if not image_data_url:
             return {"ok": False, "error": "切り抜く画像がありません。"}
         try:
             box = subject_box if isinstance(subject_box, list) and len(subject_box) >= 4 else None
-            cut_img = auto_cutout_character(image_data_url, tolerance=int(tolerance), subject_box=box)
+            cut_img = auto_cutout_character(
+                image_data_url,
+                tolerance=int(tolerance),
+                subject_box=box,
+                cutout_mode=cutout_mode,
+            )
             buf = io.BytesIO()
             cut_img.save(buf, format="PNG")
             cutout_data_url = "data:image/png;base64," + base64.b64encode(buf.getvalue()).decode("ascii")
@@ -314,6 +401,7 @@ class LCSApi:
         cutout_tolerance: int = 38,
         char_id: str = "",
         custom_cutout_data_url: str = "",
+        cutout_mode: str = "anime",
     ) -> dict:
         if not image_data_url:
             return {"ok": False, "error": "保存する画像がありません。"}
@@ -327,6 +415,7 @@ class LCSApi:
                 cutout_tolerance=int(cutout_tolerance),
                 char_id=char_id,
                 skip_auto_cutout=use_custom_cutout,
+                cutout_mode=cutout_mode,
             )
             if use_custom_cutout:
                 raw_cut = (
@@ -340,7 +429,11 @@ class LCSApi:
                         f.write(base64.b64decode(raw_cut))
                     rec["cutout_data_url"] = custom_cutout_data_url
                 except Exception:
-                    cut_img = auto_cutout_character(image_data_url, tolerance=int(cutout_tolerance))
+                    cut_img = auto_cutout_character(
+                        image_data_url,
+                        tolerance=int(cutout_tolerance),
+                        cutout_mode=cutout_mode,
+                    )
                     cut_img.save(cut_path, format="PNG")
                     buf = io.BytesIO()
                     cut_img.save(buf, format="PNG")
@@ -370,6 +463,8 @@ class LCSApi:
         scale_ratio: float = 0.65,
         flip_h: bool = False,
         add_drop_shadow: bool = True,
+        color_match: bool = True,
+        light_wrap: bool = True,
     ) -> dict:
         if not bg_data_url or not char_cutout_data_url:
             return {"ok": False, "error": "背景画像とキャラ画像の両方を選択してください。"}
@@ -382,6 +477,8 @@ class LCSApi:
                 scale_ratio=float(scale_ratio),
                 flip_h=bool(flip_h),
                 add_drop_shadow=bool(add_drop_shadow),
+                color_match=bool(color_match),
+                light_wrap=bool(light_wrap),
             )
             return {"ok": True, **res}
         except Exception as e:
@@ -507,6 +604,7 @@ class LCSApi:
         selected_llm = pick_default_model(ollama.get("models", []), cfg.get("ollama_model", ""))
         chars = list_characters(include_images=False)
         return {
+            "app_version": APP_VERSION,
             "ollama": ollama,
             "comfy": comfy,
             "ollama_installed": is_ollama_installed(),
@@ -524,6 +622,8 @@ class LCSApi:
             "comfy_dir": COMFY_DIR,
             "setup": get_setup_state(),
             "cutout": get_cutout_engine_status(),
+            "edit_packs": get_edit_packs_status(),
+            "update": get_update_state(),
         }
 
     def start_ollama_install(self) -> dict:
@@ -566,7 +666,13 @@ class LCSApi:
             os.startfile(target)
         return {"ok": True, "path": target}
 
-    def chat(self, user_text: str, think_level: str = "", image_data_url: str = "") -> dict:
+    def chat(
+        self,
+        user_text: str,
+        think_level: str = "",
+        image_data_url: str = "",
+        character_id: str = "",
+    ) -> dict:
         cfg = load_config()
         ollama_info = check_ollama(cfg["ollama_url"])
         if not ollama_info["ok"]:
@@ -578,6 +684,11 @@ class LCSApi:
 
         t_level = think_level or cfg.get("think_level", "medium")
         memory_mode = cfg.get("memory_mode", "handoff")
+        character_info = (
+            get_character_by_id(character_id.strip(), include_full_image=False)
+            if (character_id or "").strip()
+            else None
+        )
         cancel_ev = _register_cancel_token()
 
         gen_state.update({
@@ -600,6 +711,7 @@ class LCSApi:
                 user_text,
                 history=chat_history,
                 image_data_url=image_data_url,
+                character_info=character_info,
                 memory_mode=memory_mode,
                 think_level=t_level,
                 on_progress=on_llm,
@@ -608,7 +720,12 @@ class LCSApi:
             if cancel_ev.is_set():
                 return {"ok": False, "cancelled": True, "error": "ユーザーにより処理が停止されました。"}
 
-            prefix = "[画像添付あり] " if image_data_url else ""
+            prefix_parts = []
+            if image_data_url:
+                prefix_parts.append("[画像添付あり]")
+            if character_info:
+                prefix_parts.append(f"[選択キャラ: {character_info.get('name', '')}]")
+            prefix = (" ".join(prefix_parts) + " ") if prefix_parts else ""
             chat_history.append({"role": "user", "content": f"{prefix}{user_text}"})
             chat_history.append({"role": "assistant", "content": res["text"]})
             if len(chat_history) > MAX_HISTORY:
@@ -620,6 +737,7 @@ class LCSApi:
                 "thinking": res.get("thinking", ""),
                 "llm": llm,
                 "think_level": t_level,
+                "character_name": character_info.get("name", "") if character_info else "",
                 "history_count": len(chat_history),
             }
         except RequestCancelled:
@@ -652,6 +770,7 @@ class LCSApi:
         crop_stitch: bool = True,
         composite_mode: str = "",
         real_anime_fusion: bool = False,
+        compose_params: dict | None = None,
     ) -> dict:
         cfg = load_config()
         ollama_info = check_ollama(cfg["ollama_url"])
@@ -689,8 +808,9 @@ class LCSApi:
         use_fusion = bool(real_anime_fusion)
         use_crop_stitch = bool(crop_stitch)
 
+        need_char_img = bool((character_id or "").strip()) and use_comp_mode == "spatial"
         character_info = (
-            get_character_by_id(character_id.strip(), include_full_image=False)
+            get_character_by_id(character_id.strip(), include_full_image=need_char_img)
             if (character_id or "").strip()
             else None
         )
@@ -728,17 +848,130 @@ class LCSApi:
             model_family = model_info.get("family", detect_family(ckpt)) if model_info else detect_family(ckpt)
             edit_specialized = is_edit_family(model_family)
 
+            # ===== 通常モデル向け 2ステップ別ポーズ合成（単色背景生成 → AI切り抜き → 色味＆影合成） =====
+            if use_comp_mode == "repose_cutout" and init_image_data_url:
+                prompt_res = make_prompt(
+                    cfg["ollama_url"],
+                    llm,
+                    user_text,
+                    "anime",
+                    memory_mode,
+                    model_family=model_family,
+                    think_level=t_level,
+                    history=chat_history,
+                    image_data_url="",
+                    has_mask=False,
+                    character_info=character_info,
+                    composite_mode="repose_cutout",
+                    real_anime_fusion=False,
+                    on_progress=on_llm,
+                    cancel_event=cancel_ev,
+                )
+                if cancel_ev.is_set():
+                    return {"ok": False, "cancelled": True, "error": "ユーザーにより処理が停止されました。"}
+
+                eng_prompt = prompt_res["prompt"]
+                gen_state["llm_pct"] = 100
+                gen_state["llm_msg"] = "完了"
+
+                # キャラ単体を縦長寄り 832x1216（または 1024x1024）で高品質生成
+                char_res = generate_image(
+                    cfg["comfy_url"],
+                    ckpt,
+                    eng_prompt,
+                    832,
+                    1216,
+                    OUTPUTS_DIR,
+                    lora=use_lora,
+                    lora_strength=use_strength,
+                    vram_gb=comfy_info.get("vram_gb", 0.0),
+                    hires_fix=False,
+                    on_progress=lambda p, m: on_img(int(p * 0.80), f"[1/2 キャラ生成] {m}"),
+                    cancel_event=cancel_ev,
+                    auto_save=False,
+                )
+                if memory_mode == "handoff" and not cancel_ev.is_set():
+                    free_memory(cfg["comfy_url"])
+                if cancel_ev.is_set() or char_res.get("cancelled"):
+                    return {"ok": False, "cancelled": True, "error": "ユーザーにより処理が停止されました。"}
+                if not char_res.get("ok"):
+                    return char_res
+
+                on_img(85, "[2/2 仕上げ] AI切り抜き中…")
+                cp = compose_params or {}
+                cut_mode = str(cp.get("cutout_mode") or "anime")
+                cut_img = auto_cutout_character(char_res["image_data_url"], tolerance=38, cutout_mode=cut_mode)
+                buf = io.BytesIO()
+                cut_img.save(buf, format="PNG")
+                cut_url = "data:image/png;base64," + base64.b64encode(buf.getvalue()).decode("ascii")
+
+                on_img(94, "[2/2 仕上げ] 背景の色味と影に合わせて合成中…")
+                comp = compose_character_on_background(
+                    bg_data_url=init_image_data_url,
+                    char_cutout_data_url=cut_url,
+                    x_ratio=float(cp.get("x_ratio", 0.5)),
+                    y_ratio=float(cp.get("y_ratio", 0.58)),
+                    scale_ratio=float(cp.get("scale_ratio", 0.65)),
+                    flip_h=bool(cp.get("flip_h", False)),
+                    add_drop_shadow=bool(cp.get("add_drop_shadow", True)),
+                    color_match=bool(cp.get("color_match", True)),
+                    light_wrap=bool(cp.get("light_wrap", True)),
+                )
+                on_img(100, "完了")
+
+                tag = "[別ポーズ2ステップ合成]"
+                if character_info:
+                    tag += f"[キャラ: {character_info.get('name', '')}]"
+                chat_history.append({"role": "user", "content": f"{tag} {user_text}"})
+                chat_history.append({"role": "assistant", "content": f"[別ポーズを単色生成し背景へ合成しました] プロンプト: {eng_prompt}"})
+                if len(chat_history) > MAX_HISTORY:
+                    del chat_history[:-MAX_HISTORY]
+
+                return {
+                    "ok": True,
+                    "image_data_url": comp["composite_data_url"],
+                    "saved_path": "",
+                    "saved": False,
+                    "width": comp["width"],
+                    "height": comp["height"],
+                    "used_hires": False,
+                    "used_crop_stitch": False,
+                    "erased_bg": False,
+                    "applied_denoise": 1.0,
+                    "edit_mode": "repose_cutout",
+                    "english_prompt": eng_prompt,
+                    "thinking": prompt_res.get("thinking", ""),
+                    "checkpoint": ckpt,
+                    "lora": use_lora,
+                    "lora_strength": use_strength,
+                    "memory_mode": memory_mode,
+                    "think_level": t_level,
+                    "auto_detect": None,
+                    "character_name": character_info.get("name", "") if character_info else "",
+                    "composite_mode": use_comp_mode,
+                    "real_anime_fusion": False,
+                    "history_count": len(chat_history),
+                }
+
+            # ===== 通常の生成・編集・空間融合 =====
             effective_mask = mask_data_url or ""
             effective_denoise = use_denoise
             auto_masked = False
             auto_detect_info = None
+            ref_char_img_url = ""
+
+            if use_comp_mode in ("spatial", "spatial_placed") and edit_specialized and init_image_data_url:
+                # 編集特化モデルの空間融合はマスクなしでネイティブ空間統合させる
+                effective_mask = ""
+                if use_comp_mode == "spatial" and character_info:
+                    ref_char_img_url = character_info.get("cutout_data_url") or character_info.get("image_data_url") or ""
 
             if (
                 init_image_data_url
                 and not effective_mask
                 and not edit_specialized
                 and auto_edit
-                and use_comp_mode != "blend"
+                and use_comp_mode not in ("blend", "spatial", "spatial_placed")
                 and not use_fusion
             ):
                 on_llm(6, "AIが画像から変更部位を自動検出中…")
@@ -783,7 +1016,10 @@ class LCSApi:
                 and (not auto_masked or use_fusion or use_comp_mode == "repose")
             )
 
-            prompt_family = "KONTEXT" if (edit_specialized and init_image_data_url and not effective_mask) else model_family
+            prompt_family = model_family
+            if edit_specialized and init_image_data_url and not effective_mask:
+                prompt_family = "QWEN_EDIT" if model_family == "QWEN_EDIT" else "KONTEXT"
+
             prompt_res = make_prompt(
                 cfg["ollama_url"],
                 llm,
@@ -798,6 +1034,7 @@ class LCSApi:
                 character_info=character_info,
                 composite_mode=use_comp_mode,
                 real_anime_fusion=use_fusion,
+                has_ref_character_image=bool(ref_char_img_url),
                 on_progress=on_llm,
                 cancel_event=cancel_ev,
             )
@@ -819,6 +1056,7 @@ class LCSApi:
                 lora_strength=use_strength,
                 vram_gb=comfy_info.get("vram_gb", 0.0),
                 init_image_data_url=init_image_data_url,
+                ref_character_image_data_url=ref_char_img_url,
                 mask_data_url=effective_mask,
                 denoise=effective_denoise,
                 auto_masked=auto_masked,
@@ -840,6 +1078,8 @@ class LCSApi:
             if result.get("ok"):
                 emode = result.get("edit_mode", "txt2img")
                 tag_map = {
+                    "spatial_2ref": "[✨ 空間融合・2枚同時参照]",
+                    "spatial_fusion": "[✨ 空間融合]",
                     "native_edit": "[ネイティブ編集]",
                     "composite_blend": "[2枚合成・馴染ませ]",
                     "fusion_inpaint": "[リアル×アニメ融合]",
@@ -895,7 +1135,7 @@ def main() -> None:
     file_url = f"file:///{html_path.replace(os.sep, '/')}"
 
     _main_window = webview.create_window(
-        title="Local Canvas Studio (LCS)",
+        title=f"Local Canvas Studio (LCS v{APP_VERSION})",
         url=file_url,
         js_api=api,
         width=1280,
