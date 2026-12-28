@@ -8,10 +8,10 @@ import requests
 from PIL import Image
 
 THINK_PROFILES = {
-    "low": {"think": False, "num_predict": 768, "label": "低（高速）"},
-    "medium": {"think": True, "num_predict": 2048, "label": "標準"},
-    "high": {"think": True, "num_predict": 6144, "label": "高（じっくり）"},
-    "unlimited": {"think": True, "num_predict": -1, "label": "無制限"},
+    "low": {"think": False, "num_predict": 768, "num_ctx": 8192, "label": "低（高速）"},
+    "medium": {"think": True, "num_predict": 2048, "num_ctx": 8192, "label": "標準"},
+    "high": {"think": True, "num_predict": 6144, "num_ctx": 12288, "label": "高（じっくり）"},
+    "unlimited": {"think": True, "num_predict": -1, "num_ctx": 12288, "label": "無制限"},
 }
 
 
@@ -203,10 +203,11 @@ def _stream_ollama_chat(
     on_progress=None,
     phase_label: str = "応答作成中",
     cancel_event: threading.Event | None = None,
-) -> tuple[str, str, int]:
+) -> tuple[str, str, int, str]:
     _check_cancel(cancel_event)
     content_chunks = []
     think_chunks = []
+    done_reason = ""
     res = None
 
     try:
@@ -224,7 +225,7 @@ def _stream_ollama_chat(
             raise RequestCancelled("ユーザーにより処理が停止されました。")
 
         if res.status_code in (400, 422, 500):
-            return "", "", res.status_code
+            return "", "", res.status_code, ""
         res.raise_for_status()
 
         for line in res.iter_lines():
@@ -251,6 +252,7 @@ def _stream_ollama_chat(
                     on_progress(pct, f"{phase_label}… ({c_len}文字)")
 
             if data.get("done"):
+                done_reason = str(data.get("done_reason") or "")
                 break
     except RequestCancelled:
         raise
@@ -271,7 +273,7 @@ def _stream_ollama_chat(
     full_think = "".join(think_chunks).strip()
     if embedded_think:
         full_think = (full_think + "\n" + embedded_think).strip()
-    return cleaned, full_think, 200
+    return cleaned, full_think, 200, done_reason
 
 
 def detect_edit_regions_via_vision(
@@ -316,12 +318,12 @@ def detect_edit_regions_via_vision(
             "stream": True,
             "format": "json",
             "keep_alive": "5m",
-            "options": {"num_predict": 384, "temperature": 0.1},
+            "options": {"num_predict": 384, "num_ctx": 8192, "temperature": 0.1},
         }
         if use_think is not None:
             payload["think"] = use_think
         try:
-            raw_content, _, status = _stream_ollama_chat(
+            raw_content, _, status, _ = _stream_ollama_chat(
                 base_url,
                 payload,
                 on_progress=on_progress,
@@ -406,12 +408,12 @@ def extract_character_profile(
             "stream": True,
             "format": "json",
             "keep_alive": "5m",
-            "options": {"num_predict": 512, "temperature": 0.2},
+            "options": {"num_predict": 512, "num_ctx": 8192, "temperature": 0.2},
         }
         if use_think is not None:
             payload["think"] = use_think
         try:
-            raw_content, _, status = _stream_ollama_chat(
+            raw_content, _, status, _ = _stream_ollama_chat(
                 base_url,
                 payload,
                 on_progress=on_progress,
@@ -440,7 +442,6 @@ def extract_character_profile(
             if use_think is None:
                 break
 
-    # JSONで返らなかった場合のフォールバック（通常テキストで英語タグだけ取得）
     _check_cancel(cancel_event)
     try:
         fb_payload = {
@@ -455,9 +456,9 @@ def extract_character_profile(
             "stream": True,
             "think": False,
             "keep_alive": "5m",
-            "options": {"num_predict": 256, "temperature": 0.2},
+            "options": {"num_predict": 256, "num_ctx": 8192, "temperature": 0.2},
         }
-        tags_text, _, _ = _stream_ollama_chat(
+        tags_text, _, _, _ = _stream_ollama_chat(
             base_url, fb_payload, on_progress=on_progress, phase_label="キャラ特徴を解析中", cancel_event=cancel_event
         )
         return {
@@ -479,9 +480,11 @@ def extract_character_profile(
 
 def _think_budget_hint(think_level: str) -> str:
     if think_level == "medium":
-        return "Keep your internal thinking very brief (under 150 words) so you always output the complete final answer cleanly. "
+        return "Keep your internal thinking very brief (under 150 words) and ALWAYS write the complete final answer outside your thinking. "
     if think_level == "high":
-        return "Keep your internal thinking focused and concise (under 400 words) so you always leave ample space for the final answer. "
+        return "Keep your internal thinking focused and concise (under 400 words) and ALWAYS write the complete final answer outside your thinking. "
+    if think_level == "unlimited":
+        return "After finishing your internal thinking, ALWAYS write the final answer explicitly in the main response (never leave the main response empty). "
     return ""
 
 
@@ -596,9 +599,11 @@ def _build_chat_payload(
     temperature: float,
     memory_mode: str,
     for_drawing: bool,
+    num_ctx: int = 8192,
 ) -> dict:
     options = {
         "num_predict": num_predict,
+        "num_ctx": int(num_ctx),
         "temperature": temperature,
     }
     payload = {
@@ -655,6 +660,15 @@ def _ensure_character_tags_present(eng_prompt: str, character_info: dict | None,
     return eng_prompt
 
 
+def _retry_reason_message(done_reason: str, has_thinking: bool, for_drawing: bool) -> str:
+    action = "高速変換" if for_drawing else "高速モード"
+    if done_reason == "length":
+        return f"トークン上限に到達したため{action}へ切替中…"
+    if has_thinking:
+        return f"思考のみで本文が空だったため{action}で再出力中…"
+    return f"本文が空だったため{action}で再試行中…"
+
+
 def chat_with_llm(
     base_url: str,
     model: str,
@@ -668,6 +682,7 @@ def chat_with_llm(
 ) -> dict:
     _check_cancel(cancel_event)
     profile = THINK_PROFILES.get(think_level, THINK_PROFILES["medium"])
+    ctx_size = int(profile.get("num_ctx", 8192))
     budget_hint = _think_budget_hint(think_level)
 
     system_msg = (
@@ -696,39 +711,46 @@ def chat_with_llm(
         on_progress(5, f"LLM ({model} / {profile['label']}{suffix}) で応答中…")
 
     payload = _build_chat_payload(
-        model, messages, profile["think"], profile["num_predict"], 0.7, memory_mode, for_drawing=False
+        model, messages, profile["think"], profile["num_predict"], 0.7, memory_mode, for_drawing=False, num_ctx=ctx_size
     )
-    text, thinking, status = _stream_ollama_chat(
+    text, thinking, status, done_reason = _stream_ollama_chat(
         base_url, payload, on_progress=on_progress, phase_label="返答を作成中", cancel_event=cancel_event
     )
 
     if status != 200:
         payload = _build_chat_payload(
-            model, messages, None, profile["num_predict"], 0.7, memory_mode, for_drawing=False
+            model, messages, None, profile["num_predict"], 0.7, memory_mode, for_drawing=False, num_ctx=ctx_size
         )
-        text, thinking, status = _stream_ollama_chat(
+        text, thinking, status, done_reason = _stream_ollama_chat(
             base_url, payload, on_progress=on_progress, phase_label="返答を作成中", cancel_event=cancel_event
         )
     if status != 200 and vision_b64:
         if on_progress:
             on_progress(15, "画像非対応LLMのためテキストのみで応答中…")
         payload = _build_chat_payload(
-            model, _strip_images_from_messages(messages), None, profile["num_predict"], 0.7, memory_mode, for_drawing=False
+            model, _strip_images_from_messages(messages), None, profile["num_predict"], 0.7, memory_mode, for_drawing=False, num_ctx=ctx_size
         )
-        text, thinking, _ = _stream_ollama_chat(
+        text, thinking, _, done_reason = _stream_ollama_chat(
             base_url, payload, on_progress=on_progress, phase_label="返答を作成中", cancel_event=cancel_event
         )
 
     if not text:
         _check_cancel(cancel_event)
         if on_progress:
-            on_progress(20, "思考上限到達のため高速モードで再応答中…")
+            on_progress(20, _retry_reason_message(done_reason, bool(thinking), for_drawing=False))
         payload = _build_chat_payload(
-            model, _strip_images_from_messages(messages), False, 1024, 0.7, memory_mode, for_drawing=False
+            model, messages, False, 1024, 0.7, memory_mode, for_drawing=False, num_ctx=ctx_size
         )
-        text, _, _ = _stream_ollama_chat(
+        text, _, retry_status, _ = _stream_ollama_chat(
             base_url, payload, on_progress=on_progress, phase_label="返答を作成中", cancel_event=cancel_event
         )
+        if retry_status != 200 and vision_b64:
+            payload = _build_chat_payload(
+                model, _strip_images_from_messages(messages), False, 1024, 0.7, memory_mode, for_drawing=False, num_ctx=ctx_size
+            )
+            text, _, _, _ = _stream_ollama_chat(
+                base_url, payload, on_progress=on_progress, phase_label="返答を作成中", cancel_event=cancel_event
+            )
 
     if not text:
         raise RuntimeError("LLMから返答を取得できませんでした。思考レベルを「低」に変えるか、エンジン再起動をお試しください。")
@@ -757,6 +779,7 @@ def make_prompt(
 ) -> dict:
     _check_cancel(cancel_event)
     profile = THINK_PROFILES.get(think_level, THINK_PROFILES["medium"])
+    ctx_size = int(profile.get("num_ctx", 8192))
     is_natural = model_family in ("KREA2", "FLUX", "QWEN", "ZIMAGE", "LUMINA2", "SD3", "KONTEXT", "QWEN_EDIT")
     style_prefix = {
         "auto": "",
@@ -815,17 +838,17 @@ def make_prompt(
         on_progress(5, f"LLM ({model} / {profile['label']}{suffix}) 変換開始…")
 
     payload = _build_chat_payload(
-        model, messages, profile["think"], profile["num_predict"], 0.4, memory_mode, for_drawing=True
+        model, messages, profile["think"], profile["num_predict"], 0.4, memory_mode, for_drawing=True, num_ctx=ctx_size
     )
-    eng, thinking, status = _stream_ollama_chat(
+    eng, thinking, status, done_reason = _stream_ollama_chat(
         base_url, payload, on_progress=on_progress, phase_label="プロンプト作成中", cancel_event=cancel_event
     )
 
     if status != 200:
         payload = _build_chat_payload(
-            model, messages, None, profile["num_predict"], 0.4, memory_mode, for_drawing=True
+            model, messages, None, profile["num_predict"], 0.4, memory_mode, for_drawing=True, num_ctx=ctx_size
         )
-        eng, thinking, status = _stream_ollama_chat(
+        eng, thinking, status, done_reason = _stream_ollama_chat(
             base_url, payload, on_progress=on_progress, phase_label="プロンプト作成中", cancel_event=cancel_event
         )
 
@@ -833,27 +856,27 @@ def make_prompt(
         if on_progress:
             on_progress(15, "画像非対応LLMのためテキストのみで変換中…")
         payload = _build_chat_payload(
-            model, _strip_images_from_messages(messages), None, profile["num_predict"], 0.4, memory_mode, for_drawing=True
+            model, _strip_images_from_messages(messages), None, profile["num_predict"], 0.4, memory_mode, for_drawing=True, num_ctx=ctx_size
         )
-        eng, thinking, _ = _stream_ollama_chat(
+        eng, thinking, _, done_reason = _stream_ollama_chat(
             base_url, payload, on_progress=on_progress, phase_label="プロンプト作成中", cancel_event=cancel_event
         )
 
     if not eng:
         _check_cancel(cancel_event)
         if on_progress:
-            on_progress(25, "思考上限到達のため高速変換へ切替中…")
+            on_progress(25, _retry_reason_message(done_reason, bool(thinking), for_drawing=True))
         payload = _build_chat_payload(
-            model, messages, False, 768, 0.4, memory_mode, for_drawing=True
+            model, messages, False, 768, 0.4, memory_mode, for_drawing=True, num_ctx=ctx_size
         )
-        eng, _, retry_status = _stream_ollama_chat(
+        eng, _, retry_status, _ = _stream_ollama_chat(
             base_url, payload, on_progress=on_progress, phase_label="プロンプト作成中", cancel_event=cancel_event
         )
         if retry_status != 200 and vision_b64:
             payload = _build_chat_payload(
-                model, _strip_images_from_messages(messages), False, 768, 0.4, memory_mode, for_drawing=True
+                model, _strip_images_from_messages(messages), False, 768, 0.4, memory_mode, for_drawing=True, num_ctx=ctx_size
             )
-            eng, _, _ = _stream_ollama_chat(
+            eng, _, _, _ = _stream_ollama_chat(
                 base_url, payload, on_progress=on_progress, phase_label="プロンプト作成中", cancel_event=cancel_event
             )
 
@@ -863,9 +886,9 @@ def make_prompt(
             on_progress(35, "文脈を整理して再変換中…")
         short_msgs = [messages[0]] + _strip_images_from_messages(messages[-3:])
         payload = _build_chat_payload(
-            model, short_msgs, False, 512, 0.4, memory_mode, for_drawing=True
+            model, short_msgs, False, 512, 0.4, memory_mode, for_drawing=True, num_ctx=8192
         )
-        eng, _, _ = _stream_ollama_chat(
+        eng, _, _, _ = _stream_ollama_chat(
             base_url, payload, on_progress=on_progress, phase_label="プロンプト作成中", cancel_event=cancel_event
         )
 
