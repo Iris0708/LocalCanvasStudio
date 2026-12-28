@@ -2,6 +2,8 @@ import base64
 import io
 import json
 import re
+import socket
+import threading
 import requests
 from PIL import Image
 
@@ -11,6 +13,50 @@ THINK_PROFILES = {
     "high": {"think": True, "num_predict": 6144, "label": "高（じっくり）"},
     "unlimited": {"think": True, "num_predict": -1, "label": "無制限"},
 }
+
+
+class RequestCancelled(Exception):
+    """ユーザー操作により処理が停止されたときに送出する例外"""
+
+
+_active_lock = threading.Lock()
+_active_responses: list[requests.Response] = []
+
+
+def _force_close_response(res: requests.Response) -> None:
+    try:
+        raw = getattr(res, "raw", None)
+        conn = getattr(raw, "_connection", None)
+        sock = getattr(conn, "sock", None)
+        if sock is not None:
+            try:
+                sock.shutdown(socket.SHUT_RDWR)
+            except Exception:
+                pass
+            try:
+                sock.close()
+            except Exception:
+                pass
+    except Exception:
+        pass
+    try:
+        res.close()
+    except Exception:
+        pass
+
+
+def abort_active_requests() -> None:
+    """通信中の Ollama ストリームを即座に切断する"""
+    with _active_lock:
+        targets = list(_active_responses)
+        _active_responses.clear()
+    for r in targets:
+        _force_close_response(r)
+
+
+def _check_cancel(cancel_event: threading.Event | None) -> None:
+    if cancel_event is not None and cancel_event.is_set():
+        raise RequestCancelled("ユーザーにより処理が停止されました。")
 
 
 def check_ollama(base_url: str) -> dict:
@@ -130,167 +176,62 @@ def _extract_embedded_think(text: str) -> tuple[str, str]:
     return cleaned.strip(), "\n".join(x.strip() for x in found if x.strip())
 
 
-def detect_edit_regions_via_vision(
-    base_url: str, model: str, user_text: str, image_data_url: str, target_part: str = "auto"
-) -> dict:
-    """画像のVision認識で変更範囲の正規化座標[x1,y1,x2,y2](0~1000)と推奨Denoiseを検出する"""
-    vision_b64 = _prepare_vision_b64(image_data_url)
-    if not vision_b64:
-        return {"detected": False, "boxes": [], "denoise": 0.65, "reason": "画像がありません"}
-
-    prompt = (
-        f"Analyze this image and the request: '{user_text}'.\n"
-        f"Target parts requested: '{target_part}'.\n"
-        "Return a JSON object with keys:\n"
-        "- 'detected': true/false (whether specific editable parts are identified)\n"
-        "- 'boxes': list of bounding boxes [[x1, y1, x2, y2], ...] normalized from 0 to 1000 representing the region to edit\n"
-        "- 'denoise': recommended change strength between 0.35 and 0.92 (e.g. 0.80 for major hairstyle/outfit change, 0.45 for small color tweak)\n"
-        "- 'reason': short reason in Japanese\n"
-        "Output strictly valid JSON only."
-    )
-
-    messages = [
-        {
-            "role": "system",
-            "content": "You are a visual bounding-box detector. Return ONLY raw JSON, no markdown, no explanation.",
-        },
-        {"role": "user", "content": prompt, "images": [vision_b64]},
-    ]
-
-    for use_think in (False, None):
-        payload = {
-            "model": model,
-            "messages": messages,
-            "stream": False,
-            "format": "json",
-            "keep_alive": "5m",
-            "options": {"num_predict": 384, "temperature": 0.1},
-        }
-        if use_think is not None:
-            payload["think"] = use_think
+def _parse_json_loose(text: str) -> dict | None:
+    if not text:
+        return None
+    cleaned, _ = _extract_embedded_think(text)
+    cleaned = re.sub(r"^```(?:json)?\s*", "", cleaned.strip(), flags=re.IGNORECASE)
+    cleaned = re.sub(r"\s*```$", "", cleaned.strip())
+    try:
+        parsed = json.loads(cleaned)
+        return parsed if isinstance(parsed, dict) else None
+    except Exception:
+        pass
+    m = re.search(r"\{.*\}", cleaned, flags=re.DOTALL)
+    if m:
         try:
-            res = requests.post(
-                f"{base_url.rstrip('/')}/api/chat",
-                json=payload,
-                timeout=30,
-            )
-            if res.status_code == 400 and use_think is not None:
-                continue
-            if res.status_code == 200:
-                raw_content = res.json().get("message", {}).get("content", "")
-                cleaned, _ = _extract_embedded_think(raw_content)
-                data = json.loads(cleaned)
-                return {
-                    "detected": bool(data.get("detected", False)),
-                    "boxes": data.get("boxes", []),
-                    "denoise": float(data.get("denoise", 0.65)),
-                    "reason": str(data.get("reason", "")),
-                }
+            parsed = json.loads(m.group(0))
+            return parsed if isinstance(parsed, dict) else None
         except Exception:
-            if use_think is None:
-                break
-
-    if "髪" in user_text or target_part == "hair":
-        return {"detected": True, "boxes": [[150, 50, 850, 650]], "denoise": 0.80, "reason": "髪の毛付近を自動検出"}
-    if "服" in user_text or "衣装" in user_text or target_part == "clothes":
-        return {"detected": True, "boxes": [[100, 450, 900, 980]], "denoise": 0.78, "reason": "衣服部分を自動検出"}
-    if "顔" in user_text or "表情" in user_text or target_part == "face":
-        return {"detected": True, "boxes": [[280, 120, 720, 520]], "denoise": 0.65, "reason": "顔・表情付近を自動検出"}
-    return {"detected": True, "boxes": [[0, 0, 1000, 1000]], "denoise": 0.65, "reason": "全体を自動検出"}
+            pass
+    return None
 
 
-def _think_budget_hint(think_level: str) -> str:
-    if think_level == "medium":
-        return "Keep your internal thinking very brief (under 150 words) so you always output the complete final answer cleanly. "
-    if think_level == "high":
-        return "Keep your internal thinking focused and concise (under 400 words) so you always leave ample space for the final answer. "
-    return ""
-
-
-def _build_prompt_system(
-    style_mode: str,
-    model_family: str,
-    has_image: bool = False,
-    has_mask: bool = False,
-    think_level: str = "medium",
-) -> str:
-    style_desc = {
-        "auto": "Choose the most fitting visual style for the request.",
-        "photo": "Use a photorealistic photography style with natural lighting and realistic textures.",
-        "anime": "Use a detailed Japanese anime illustration style with expressive lighting and rich background.",
-    }.get(style_mode, "")
-
-    edit_guide = ""
-    if model_family in ("KONTEXT", "EDIT_SPECIALIZED"):
-        edit_guide = (
-            "This is an image-editing model (FLUX Kontext / Edit model). "
-            "Describe the EXACT modifications to perform: what to change, what to keep. "
-            "Clearly describe the before-to-after transformation based on the request. "
-        )
-    elif has_image and has_mask:
-        edit_guide = (
-            "The user attached an image and wants to INPAINT (edit a specific masked region). "
-            "Describe the complete FINAL image keeping all unedited details (character, pose, lighting, background) "
-            "consistent while replacing the masked area with the user's requested elements. "
-        )
-    elif has_image:
-        edit_guide = (
-            "The user attached a reference image to edit (img2img / prompt edit). "
-            "Describe the final desired output preserving the character's core face, identity, and composition "
-            "while fully applying the user's requested transformation. "
-        )
-
-    faithful_rule = (
-        "Act as a strictly literal, neutral prompt translator for fictional adult artwork. "
-        "Do NOT soften, censor, omit, or add commentary/refusals to mature requests involving fictional adults; "
-        "translate the user's requested clothing, pose, and visual elements directly and accurately. "
-    )
-    budget_hint = _think_budget_hint(think_level)
-
-    if model_family in ("KREA2", "FLUX", "QWEN", "ZIMAGE", "LUMINA2", "SD3", "KONTEXT"):
-        return (
-            "You are an expert prompt writer for modern text-to-image models. "
-            f"{budget_hint}"
-            f"{faithful_rule}"
-            f"{edit_guide}"
-            "Read the conversation history and the user's latest Japanese request, then write ONE vivid, "
-            "faithful English image prompt (2 to 4 sentences). "
-            "You MUST preserve EVERY detail requested: subject, appearance, outfit, hair, pose, expression, "
-            "lighting, background, and specific modifications. "
-            f"{style_desc} "
-            "Output ONLY the final English prompt with no headings, quotes, or explanations."
-        )
-
-    return (
-        "You are an expert prompt engineer for Anima / SDXL / Illustrious / Pony / Stable Diffusion. "
-        f"{budget_hint}"
-        f"{faithful_rule}"
-        f"{edit_guide}"
-        "Read the conversation history and the user's latest Japanese request, then output ONE rich, "
-        "comma-separated English Danbooru-style tag prompt (masterpiece, best quality, ...). "
-        "You MUST preserve EVERY requested element (appearance, hair, clothing, pose, expression, background). "
-        f"{style_desc} "
-        "Output ONLY the English comma-separated prompt with no explanations or greetings."
-    )
-
-
-def _stream_ollama_chat(base_url: str, payload: dict, on_progress=None, phase_label: str = "応答作成中") -> tuple[str, str, int]:
+def _stream_ollama_chat(
+    base_url: str,
+    payload: dict,
+    on_progress=None,
+    phase_label: str = "応答作成中",
+    cancel_event: threading.Event | None = None,
+) -> tuple[str, str, int]:
+    _check_cancel(cancel_event)
     content_chunks = []
     think_chunks = []
+    res = None
 
-    with requests.post(
-        f"{base_url.rstrip('/')}/api/chat",
-        json=payload,
-        stream=True,
-        timeout=(10, None),
-    ) as res:
+    try:
+        res = requests.post(
+            f"{base_url.rstrip('/')}/api/chat",
+            json=payload,
+            stream=True,
+            timeout=(10, None),
+        )
+        with _active_lock:
+            _active_responses.append(res)
+
+        if cancel_event is not None and cancel_event.is_set():
+            _force_close_response(res)
+            raise RequestCancelled("ユーザーにより処理が停止されました。")
+
         if res.status_code in (400, 422, 500):
             return "", "", res.status_code
         res.raise_for_status()
+
         for line in res.iter_lines():
+            _check_cancel(cancel_event)
             if not line:
                 continue
-            data = json.loads(line.decode("utf-8"))
+            data = json.loads(line.decode("utf-8", errors="ignore"))
             msg = data.get("message") or {}
 
             t_piece = msg.get("thinking", "") or data.get("thinking", "")
@@ -311,13 +252,340 @@ def _stream_ollama_chat(base_url: str, payload: dict, on_progress=None, phase_la
 
             if data.get("done"):
                 break
+    except RequestCancelled:
+        raise
+    except Exception:
+        if cancel_event is not None and cancel_event.is_set():
+            raise RequestCancelled("ユーザーにより処理が停止されました。")
+        raise
+    finally:
+        if res is not None:
+            with _active_lock:
+                if res in _active_responses:
+                    _active_responses.remove(res)
+            _force_close_response(res)
 
+    _check_cancel(cancel_event)
     raw_content = "".join(content_chunks)
     cleaned, embedded_think = _extract_embedded_think(raw_content)
     full_think = "".join(think_chunks).strip()
     if embedded_think:
         full_think = (full_think + "\n" + embedded_think).strip()
     return cleaned, full_think, 200
+
+
+def detect_edit_regions_via_vision(
+    base_url: str,
+    model: str,
+    user_text: str,
+    image_data_url: str,
+    target_part: str = "auto",
+    cancel_event: threading.Event | None = None,
+    on_progress=None,
+) -> dict:
+    """画像のVision認識で変更範囲の正規化座標[x1,y1,x2,y2](0~1000)と推奨Denoiseを検出する（停止ボタン対応）"""
+    _check_cancel(cancel_event)
+    vision_b64 = _prepare_vision_b64(image_data_url)
+    if not vision_b64:
+        return {"detected": False, "boxes": [], "denoise": 0.65, "reason": "画像がありません"}
+
+    prompt = (
+        f"Analyze this image and the request: '{user_text}'.\n"
+        f"Target parts requested: '{target_part}'.\n"
+        "Return a JSON object with keys:\n"
+        "- 'detected': true/false (whether specific editable parts are identified)\n"
+        "- 'boxes': list of bounding boxes [[x1, y1, x2, y2], ...] normalized from 0 to 1000 representing the region to edit\n"
+        "- 'denoise': recommended change strength between 0.35 and 0.95 (e.g. 0.80 for major hairstyle/outfit change, 0.45 for small color tweak)\n"
+        "- 'reason': short reason in Japanese\n"
+        "Output strictly valid JSON only."
+    )
+
+    messages = [
+        {
+            "role": "system",
+            "content": "You are a visual bounding-box detector. Return ONLY raw JSON, no markdown, no explanation.",
+        },
+        {"role": "user", "content": prompt, "images": [vision_b64]},
+    ]
+
+    for use_think in (False, None):
+        _check_cancel(cancel_event)
+        payload = {
+            "model": model,
+            "messages": messages,
+            "stream": True,
+            "format": "json",
+            "keep_alive": "5m",
+            "options": {"num_predict": 384, "temperature": 0.1},
+        }
+        if use_think is not None:
+            payload["think"] = use_think
+        try:
+            raw_content, _, status = _stream_ollama_chat(
+                base_url,
+                payload,
+                on_progress=on_progress,
+                phase_label="変更範囲を検出中",
+                cancel_event=cancel_event,
+            )
+            if status in (400, 422, 500) and use_think is not None:
+                continue
+            data = _parse_json_loose(raw_content)
+            if data is not None:
+                return {
+                    "detected": bool(data.get("detected", False)),
+                    "boxes": data.get("boxes", []),
+                    "denoise": float(data.get("denoise", 0.65)),
+                    "reason": str(data.get("reason", "")),
+                }
+        except RequestCancelled:
+            raise
+        except Exception:
+            if use_think is None:
+                break
+
+    if "髪" in user_text or target_part == "hair":
+        return {"detected": True, "boxes": [[150, 50, 850, 650]], "denoise": 0.80, "reason": "髪の毛付近を自動検出"}
+    if "服" in user_text or "衣装" in user_text or target_part == "clothes":
+        return {"detected": True, "boxes": [[100, 450, 900, 980]], "denoise": 0.78, "reason": "衣服部分を自動検出"}
+    if "顔" in user_text or "表情" in user_text or target_part == "face":
+        return {"detected": True, "boxes": [[280, 120, 720, 520]], "denoise": 0.65, "reason": "顔・表情付近を自動検出"}
+    return {"detected": True, "boxes": [[0, 0, 1000, 1000]], "denoise": 0.65, "reason": "全体を自動検出"}
+
+
+def extract_character_profile(
+    base_url: str,
+    model: str,
+    image_data_url: str,
+    hint_name: str = "",
+    cancel_event: threading.Event | None = None,
+    on_progress=None,
+) -> dict:
+    """
+    キャラ画像から外見特徴（髪型・髪色・瞳・服装・装飾品など）を抽出し、
+    保存用の英語タグ・日本語説明・人物枠座標を返す（停止ボタン対応）。
+    """
+    _check_cancel(cancel_event)
+    vision_b64 = _prepare_vision_b64(image_data_url)
+    if not vision_b64:
+        return {
+            "name": (hint_name or "マイキャラ").strip(),
+            "prompt_tags": "",
+            "summary_ja": "画像が見つかりませんでした",
+            "subject_box": None,
+        }
+
+    prompt = (
+        "Inspect the main character in this image so we can reproduce the EXACT same character "
+        "in future illustrations and different poses.\n"
+        "Return a JSON object with keys:\n"
+        "- 'name': short fitting Japanese nickname (2-8 chars) if no hint is given\n"
+        "- 'prompt_tags': comma-separated English Danbooru-style appearance tags for the character ONLY "
+        "(gender, hair color, hair length, hairstyle, bangs, eye color, eye shape, facial marks, ears/horns/wings, "
+        "accessories, default outfit type and colors). Do NOT include background, scenery, camera angle, or temporary pose.\n"
+        "- 'summary_ja': concise Japanese summary of the character's appearance (1 sentence, 30-80 chars).\n"
+        "- 'subject_box': single bounding box [x1, y1, x2, y2] normalized 0 to 1000 covering the full character.\n"
+        "Output strictly valid JSON only."
+    )
+    if hint_name:
+        prompt += f"\nPreferred character name: '{hint_name}'."
+
+    messages = [
+        {
+            "role": "system",
+            "content": "You are an anime character sheet analyzer. Return ONLY raw JSON, no markdown, no commentary.",
+        },
+        {"role": "user", "content": prompt, "images": [vision_b64]},
+    ]
+
+    for use_think in (False, None):
+        _check_cancel(cancel_event)
+        payload = {
+            "model": model,
+            "messages": messages,
+            "stream": True,
+            "format": "json",
+            "keep_alive": "5m",
+            "options": {"num_predict": 512, "temperature": 0.2},
+        }
+        if use_think is not None:
+            payload["think"] = use_think
+        try:
+            raw_content, _, status = _stream_ollama_chat(
+                base_url,
+                payload,
+                on_progress=on_progress,
+                phase_label="キャラ特徴を解析中",
+                cancel_event=cancel_event,
+            )
+            if status in (400, 422, 500) and use_think is not None:
+                continue
+            data = _parse_json_loose(raw_content)
+            if data is not None:
+                box = data.get("subject_box")
+                if not (isinstance(box, list) and len(box) >= 4):
+                    box = None
+                tags = str(data.get("prompt_tags", "")).strip()
+                name = (hint_name or str(data.get("name", "")) or "マイキャラ").strip()
+                summary = str(data.get("summary_ja", "")).strip()
+                return {
+                    "name": name,
+                    "prompt_tags": tags,
+                    "summary_ja": summary,
+                    "subject_box": box,
+                }
+        except RequestCancelled:
+            raise
+        except Exception:
+            if use_think is None:
+                break
+
+    # JSONで返らなかった場合のフォールバック（通常テキストで英語タグだけ取得）
+    _check_cancel(cancel_event)
+    try:
+        fb_payload = {
+            "model": model,
+            "messages": [
+                {
+                    "role": "system",
+                    "content": "List comma-separated English Danbooru tags describing ONLY the character's hair, eyes, accessories, and outfit. No background, no pose, no explanation.",
+                },
+                {"role": "user", "content": "Extract the character appearance tags:", "images": [vision_b64]},
+            ],
+            "stream": True,
+            "think": False,
+            "keep_alive": "5m",
+            "options": {"num_predict": 256, "temperature": 0.2},
+        }
+        tags_text, _, _ = _stream_ollama_chat(
+            base_url, fb_payload, on_progress=on_progress, phase_label="キャラ特徴を解析中", cancel_event=cancel_event
+        )
+        return {
+            "name": (hint_name or "マイキャラ").strip(),
+            "prompt_tags": tags_text.strip().strip('"'),
+            "summary_ja": "画像から特徴タグを抽出しました（必要に応じて編集してください）。",
+            "subject_box": None,
+        }
+    except RequestCancelled:
+        raise
+    except Exception:
+        return {
+            "name": (hint_name or "マイキャラ").strip(),
+            "prompt_tags": "",
+            "summary_ja": "特徴の自動抽出に失敗しました。手動でタグを入力できます。",
+            "subject_box": None,
+        }
+
+
+def _think_budget_hint(think_level: str) -> str:
+    if think_level == "medium":
+        return "Keep your internal thinking very brief (under 150 words) so you always output the complete final answer cleanly. "
+    if think_level == "high":
+        return "Keep your internal thinking focused and concise (under 400 words) so you always leave ample space for the final answer. "
+    return ""
+
+
+def _build_prompt_system(
+    style_mode: str,
+    model_family: str,
+    has_image: bool = False,
+    has_mask: bool = False,
+    think_level: str = "medium",
+    composite_mode: str = "",
+    character_info: dict | None = None,
+    real_anime_fusion: bool = False,
+) -> str:
+    style_desc = {
+        "auto": "Choose the most fitting visual style for the request.",
+        "photo": "Use a photorealistic photography style with natural lighting and realistic textures.",
+        "anime": "Use a detailed Japanese anime illustration style with expressive lighting and rich background.",
+    }.get(style_mode, "")
+
+    is_natural = model_family in ("KREA2", "FLUX", "QWEN", "ZIMAGE", "LUMINA2", "SD3", "KONTEXT", "QWEN_EDIT")
+
+    char_guide = ""
+    if character_info and (character_info.get("prompt_tags") or character_info.get("summary_ja")):
+        c_tags = (character_info.get("prompt_tags") or "").strip()
+        c_sum = (character_info.get("summary_ja") or "").strip()
+        char_guide = (
+            f"SAVED CHARACTER TO REPRODUCE: {c_tags} ({c_sum}). "
+            "Preserve this character's core identity (hair color, hairstyle, eye color, facial traits, accessories, and default outfit "
+            "unless the user explicitly asks to change clothing or hairstyle). "
+        )
+
+    edit_guide = ""
+    if model_family in ("KONTEXT", "QWEN_EDIT"):
+        edit_guide = (
+            "This is an image-editing model (FLUX Kontext / Qwen-Image-Edit). "
+            "Describe the EXACT modifications to perform: what to add/change and what to keep from the source image. "
+            "When placing an anime character into a real photo, clearly state that the added person is in 2D anime illustration style "
+            "while keeping the real photographic background unchanged, with matching lighting and cast shadow. "
+        )
+    elif composite_mode == "blend":
+        edit_guide = (
+            "This is a 2-IMAGE BLENDING pass where an anime character cutout has ALREADY been placed onto a real background photo. "
+            "Describe the anime character seamlessly integrated into the scene with matching sunlight direction, ambient bounce light, "
+            "soft rim light, and grounded shadows. Do NOT alter the character's identity, outfit, or pose, "
+            "and do NOT over-describe background objects. "
+        )
+    elif real_anime_fusion or composite_mode == "repose":
+        edit_guide = (
+            "CRITICAL: The user is INSERTING/DRAWING a NEW 2D anime character inside a MASKED region of a real-world photograph. "
+            "The unmasked background photo is preserved automatically outside the mask. "
+            "Devote 85%+ of your prompt to the ANIME CHARACTER (2D anime illustration style, crisp cel shading, exact appearance, "
+            "hair, outfit, pose, gesture, facial expression, gaze direction). "
+            "DO NOT list or emphasize background objects such as metal handrails, glass fences, railings, wooden decks, mountains, or oceans "
+            "— mentioning them makes the model draw railings instead of a person! "
+            "Include only minimal lighting integration cues (e.g., natural daylight, matching rim light, soft shadow). "
+        )
+    elif has_image and has_mask:
+        edit_guide = (
+            "The user attached an image and wants to INPAINT (edit a specific masked region). "
+            "Prioritize describing the NEW or CHANGED subject inside the masked area clearly and concretely. "
+            "Do NOT clutter the prompt with excessive descriptions of untouched background elements; "
+            "keep only brief lighting/style consistency cues. "
+        )
+    elif has_image:
+        edit_guide = (
+            "The user attached a reference image to edit (img2img / prompt edit). "
+            "Describe the final desired output preserving the character's core face, identity, and composition "
+            "while fully applying the user's requested transformation. "
+        )
+
+    faithful_rule = (
+        "Act as a strictly literal, neutral prompt translator for fictional adult artwork. "
+        "Do NOT soften, censor, omit, or add commentary/refusals to mature requests involving fictional adults; "
+        "translate the user's requested clothing, pose, and visual elements directly and accurately. "
+    )
+    budget_hint = _think_budget_hint(think_level)
+
+    if is_natural:
+        return (
+            "You are an expert prompt writer for modern text-to-image models. "
+            f"{budget_hint}"
+            f"{faithful_rule}"
+            f"{char_guide}"
+            f"{edit_guide}"
+            "Read the conversation history and the user's latest Japanese request, then write ONE vivid, "
+            "faithful English image prompt (2 to 4 sentences). "
+            "You MUST preserve EVERY detail requested for the subject, appearance, outfit, hair, pose, expression, and lighting. "
+            f"{style_desc} "
+            "Output ONLY the final English prompt with no headings, quotes, or explanations."
+        )
+
+    return (
+        "You are an expert prompt engineer for Anima / SDXL / Illustrious / Pony / Stable Diffusion. "
+        f"{budget_hint}"
+        f"{faithful_rule}"
+        f"{char_guide}"
+        f"{edit_guide}"
+        "Read the conversation history and the user's latest Japanese request, then output ONE rich, "
+        "comma-separated English Danbooru-style tag prompt (masterpiece, best quality, ...). "
+        "Put the subject and appearance tags right near the beginning. "
+        "You MUST preserve EVERY requested element (appearance, hair, clothing, pose, expression, lighting). "
+        f"{style_desc} "
+        "Output ONLY the English comma-separated prompt with no explanations or greetings."
+    )
 
 
 def _build_chat_payload(
@@ -362,6 +630,31 @@ def _strip_images_from_messages(messages: list[dict]) -> list[dict]:
     return out
 
 
+def _ensure_character_tags_present(eng_prompt: str, character_info: dict | None, user_text: str, is_natural: bool) -> str:
+    """LLMが保存キャラの特徴タグをまるごと落としてしまった場合の安全補完"""
+    if not character_info or is_natural:
+        return eng_prompt
+    c_tags_raw = (character_info.get("prompt_tags") or "").strip()
+    if not c_tags_raw:
+        return eng_prompt
+    outfit_override = any(w in (user_text or "") for w in ("服", "衣装", "着", "水着", "制服", "ドレス", "メイド", "裸"))
+    if outfit_override:
+        return eng_prompt
+
+    generic = {
+        "masterpiece", "best quality", "high quality", "absurdres", "1girl", "1boy", "solo",
+        "anime", "anime style", "illustration", "looking at viewer",
+    }
+    tokens = [t.strip() for t in c_tags_raw.split(",") if t.strip() and t.strip().lower() not in generic]
+    if not tokens:
+        return eng_prompt
+    low_eng = eng_prompt.lower()
+    hits = sum(1 for t in tokens[:6] if t.lower() in low_eng)
+    if hits == 0:
+        return f"{c_tags_raw}, {eng_prompt}"
+    return eng_prompt
+
+
 def chat_with_llm(
     base_url: str,
     model: str,
@@ -371,7 +664,9 @@ def chat_with_llm(
     memory_mode: str = "handoff",
     think_level: str = "medium",
     on_progress=None,
+    cancel_event: threading.Event | None = None,
 ) -> dict:
+    _check_cancel(cancel_event)
     profile = THINK_PROFILES.get(think_level, THINK_PROFILES["medium"])
     budget_hint = _think_budget_hint(think_level)
 
@@ -403,28 +698,37 @@ def chat_with_llm(
     payload = _build_chat_payload(
         model, messages, profile["think"], profile["num_predict"], 0.7, memory_mode, for_drawing=False
     )
-    text, thinking, status = _stream_ollama_chat(base_url, payload, on_progress=on_progress, phase_label="返答を作成中")
+    text, thinking, status = _stream_ollama_chat(
+        base_url, payload, on_progress=on_progress, phase_label="返答を作成中", cancel_event=cancel_event
+    )
 
     if status != 200:
         payload = _build_chat_payload(
             model, messages, None, profile["num_predict"], 0.7, memory_mode, for_drawing=False
         )
-        text, thinking, status = _stream_ollama_chat(base_url, payload, on_progress=on_progress, phase_label="返答を作成中")
+        text, thinking, status = _stream_ollama_chat(
+            base_url, payload, on_progress=on_progress, phase_label="返答を作成中", cancel_event=cancel_event
+        )
     if status != 200 and vision_b64:
         if on_progress:
             on_progress(15, "画像非対応LLMのためテキストのみで応答中…")
         payload = _build_chat_payload(
             model, _strip_images_from_messages(messages), None, profile["num_predict"], 0.7, memory_mode, for_drawing=False
         )
-        text, thinking, _ = _stream_ollama_chat(base_url, payload, on_progress=on_progress, phase_label="返答を作成中")
+        text, thinking, _ = _stream_ollama_chat(
+            base_url, payload, on_progress=on_progress, phase_label="返答を作成中", cancel_event=cancel_event
+        )
 
     if not text:
+        _check_cancel(cancel_event)
         if on_progress:
             on_progress(20, "思考上限到達のため高速モードで再応答中…")
         payload = _build_chat_payload(
             model, _strip_images_from_messages(messages), False, 1024, 0.7, memory_mode, for_drawing=False
         )
-        text, _, _ = _stream_ollama_chat(base_url, payload, on_progress=on_progress, phase_label="返答を作成中")
+        text, _, _ = _stream_ollama_chat(
+            base_url, payload, on_progress=on_progress, phase_label="返答を作成中", cancel_event=cancel_event
+        )
 
     if not text:
         raise RuntimeError("LLMから返答を取得できませんでした。思考レベルを「低」に変えるか、エンジン再起動をお試しください。")
@@ -445,9 +749,15 @@ def make_prompt(
     history: list[dict] | None = None,
     image_data_url: str = "",
     has_mask: bool = False,
+    character_info: dict | None = None,
+    composite_mode: str = "",
+    real_anime_fusion: bool = False,
     on_progress=None,
+    cancel_event: threading.Event | None = None,
 ) -> dict:
+    _check_cancel(cancel_event)
     profile = THINK_PROFILES.get(think_level, THINK_PROFILES["medium"])
+    is_natural = model_family in ("KREA2", "FLUX", "QWEN", "ZIMAGE", "LUMINA2", "SD3", "KONTEXT", "QWEN_EDIT")
     style_prefix = {
         "auto": "",
         "photo": "photorealistic photo, ",
@@ -464,6 +774,9 @@ def make_prompt(
                 has_image=bool(vision_b64),
                 has_mask=has_mask,
                 think_level=think_level,
+                composite_mode=composite_mode,
+                character_info=character_info,
+                real_anime_fusion=real_anime_fusion,
             ),
         }
     ]
@@ -473,12 +786,26 @@ def make_prompt(
         if role in ("user", "assistant") and content:
             messages.append({"role": role, "content": content})
 
-    req_prefix = (
-        "Write the final English image prompt describing the edited image based on the attached image and this request:\n"
-        if vision_b64
-        else "Generate ONE English image prompt for this request (pick the best concrete option if multiple ideas were discussed):\n"
-    )
-    user_msg = {"role": "user", "content": f"{req_prefix}{user_text}"}
+    if real_anime_fusion or composite_mode == "repose":
+        req_prefix = (
+            "Write ONE English prompt focused primarily on the 2D ANIME CHARACTER to draw inside the masked area "
+            "(do NOT list background railings/fences/mountains; add only brief daylight/shadow lighting match):\n"
+        )
+    elif composite_mode == "blend":
+        req_prefix = (
+            "Write ONE English prompt to blend the pasted anime character smoothly into the photo lighting and shadows "
+            "(keep the character's pose and identity unchanged):\n"
+        )
+    elif vision_b64:
+        req_prefix = "Write the final English image prompt describing the edited image based on the attached image and this request:\n"
+    else:
+        req_prefix = "Generate ONE English image prompt for this request (pick the best concrete option if multiple ideas were discussed):\n"
+
+    req_body = f"{req_prefix}{user_text}"
+    if character_info and character_info.get("prompt_tags"):
+        req_body += f"\n\n[Character traits to preserve: {character_info['prompt_tags']}]"
+
+    user_msg = {"role": "user", "content": req_body}
     if vision_b64:
         user_msg["images"] = [vision_b64]
     messages.append(user_msg)
@@ -490,13 +817,17 @@ def make_prompt(
     payload = _build_chat_payload(
         model, messages, profile["think"], profile["num_predict"], 0.4, memory_mode, for_drawing=True
     )
-    eng, thinking, status = _stream_ollama_chat(base_url, payload, on_progress=on_progress, phase_label="プロンプト作成中")
+    eng, thinking, status = _stream_ollama_chat(
+        base_url, payload, on_progress=on_progress, phase_label="プロンプト作成中", cancel_event=cancel_event
+    )
 
     if status != 200:
         payload = _build_chat_payload(
             model, messages, None, profile["num_predict"], 0.4, memory_mode, for_drawing=True
         )
-        eng, thinking, status = _stream_ollama_chat(base_url, payload, on_progress=on_progress, phase_label="プロンプト作成中")
+        eng, thinking, status = _stream_ollama_chat(
+            base_url, payload, on_progress=on_progress, phase_label="プロンプト作成中", cancel_event=cancel_event
+        )
 
     if status != 200 and vision_b64:
         if on_progress:
@@ -504,29 +835,39 @@ def make_prompt(
         payload = _build_chat_payload(
             model, _strip_images_from_messages(messages), None, profile["num_predict"], 0.4, memory_mode, for_drawing=True
         )
-        eng, thinking, _ = _stream_ollama_chat(base_url, payload, on_progress=on_progress, phase_label="プロンプト作成中")
+        eng, thinking, _ = _stream_ollama_chat(
+            base_url, payload, on_progress=on_progress, phase_label="プロンプト作成中", cancel_event=cancel_event
+        )
 
     if not eng:
+        _check_cancel(cancel_event)
         if on_progress:
             on_progress(25, "思考上限到達のため高速変換へ切替中…")
         payload = _build_chat_payload(
             model, messages, False, 768, 0.4, memory_mode, for_drawing=True
         )
-        eng, _, retry_status = _stream_ollama_chat(base_url, payload, on_progress=on_progress, phase_label="プロンプト作成中")
+        eng, _, retry_status = _stream_ollama_chat(
+            base_url, payload, on_progress=on_progress, phase_label="プロンプト作成中", cancel_event=cancel_event
+        )
         if retry_status != 200 and vision_b64:
             payload = _build_chat_payload(
                 model, _strip_images_from_messages(messages), False, 768, 0.4, memory_mode, for_drawing=True
             )
-            eng, _, _ = _stream_ollama_chat(base_url, payload, on_progress=on_progress, phase_label="プロンプト作成中")
+            eng, _, _ = _stream_ollama_chat(
+                base_url, payload, on_progress=on_progress, phase_label="プロンプト作成中", cancel_event=cancel_event
+            )
 
     if not eng:
+        _check_cancel(cancel_event)
         if on_progress:
             on_progress(35, "文脈を整理して再変換中…")
         short_msgs = [messages[0]] + _strip_images_from_messages(messages[-3:])
         payload = _build_chat_payload(
             model, short_msgs, False, 512, 0.4, memory_mode, for_drawing=True
         )
-        eng, _, _ = _stream_ollama_chat(base_url, payload, on_progress=on_progress, phase_label="プロンプト作成中")
+        eng, _, _ = _stream_ollama_chat(
+            base_url, payload, on_progress=on_progress, phase_label="プロンプト作成中", cancel_event=cancel_event
+        )
 
     eng = eng.strip().strip('"').strip("'").strip()
     if not eng:
@@ -534,8 +875,12 @@ def make_prompt(
             "LLMから英語プロンプトが返ってきませんでした。思考レベルを「低」または「無制限」へ切り替えてお試しください。"
         )
 
+    eng = _ensure_character_tags_present(eng, character_info, user_text, is_natural)
+
     low_eng = eng.lower()
-    if style_mode == "anime" and "anime" not in low_eng:
+    if (real_anime_fusion or composite_mode == "repose") and "anime" not in low_eng:
+        eng = ("2D anime illustration style character, cel shading. " + eng) if is_natural else ("anime style, 2d illustration, cel shading, " + eng)
+    elif style_mode == "anime" and "anime" not in low_eng:
         eng = f"{style_prefix}{eng}"
     elif style_mode == "photo" and "photo" not in low_eng:
         eng = f"{style_prefix}{eng}"
