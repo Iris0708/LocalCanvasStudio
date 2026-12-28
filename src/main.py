@@ -48,6 +48,8 @@ from character_manager import (
     CHARACTERS_DIR,
     ensure_characters_dir,
     auto_cutout_character,
+    get_cutout_engine_status,
+    start_install_rembg,
     list_characters,
     get_character_by_id,
     save_character,
@@ -169,6 +171,13 @@ class LCSApi:
             save_config(cfg)
         return res
 
+    # ===== AI背景切り抜き ワンクリック導入 API =====
+    def get_cutout_status(self) -> dict:
+        return {"ok": True, **get_cutout_engine_status()}
+
+    def start_cutout_install(self) -> dict:
+        return start_install_rembg()
+
     # ===== マイキャラ図鑑 / 2枚合成 API =====
     def get_characters(self) -> dict:
         ensure_characters_dir()
@@ -176,6 +185,7 @@ class LCSApi:
             "ok": True,
             "characters": list_characters(include_images=True),
             "characters_dir": CHARACTERS_DIR,
+            "cutout": get_cutout_engine_status(),
         }
 
     def get_character_detail(self, char_id: str) -> dict:
@@ -228,6 +238,7 @@ class LCSApi:
                 "summary_ja": profile.get("summary_ja", ""),
                 "subject_box": profile.get("subject_box"),
                 "cutout_data_url": cutout_data_url,
+                "cutout": get_cutout_engine_status(),
             }
         except RequestCancelled:
             return {"ok": False, "cancelled": True, "error": "ユーザーにより処理が停止されました。"}
@@ -250,7 +261,11 @@ class LCSApi:
             buf = io.BytesIO()
             cut_img.save(buf, format="PNG")
             cutout_data_url = "data:image/png;base64," + base64.b64encode(buf.getvalue()).decode("ascii")
-            return {"ok": True, "cutout_data_url": cutout_data_url}
+            return {
+                "ok": True,
+                "cutout_data_url": cutout_data_url,
+                "cutout": get_cutout_engine_status(),
+            }
         except Exception as e:
             return {"ok": False, "error": str(e)}
 
@@ -267,6 +282,7 @@ class LCSApi:
         if not image_data_url:
             return {"ok": False, "error": "保存する画像がありません。"}
         try:
+            use_custom_cutout = bool((custom_cutout_data_url or "").strip())
             rec = save_character(
                 name=name,
                 image_data_url=image_data_url,
@@ -274,17 +290,25 @@ class LCSApi:
                 summary_ja=summary_ja,
                 cutout_tolerance=int(cutout_tolerance),
                 char_id=char_id,
+                skip_auto_cutout=use_custom_cutout,
             )
-            if custom_cutout_data_url:
+            if use_custom_cutout:
                 raw_cut = (
                     custom_cutout_data_url.split(",", 1)[-1]
                     if "," in custom_cutout_data_url
                     else custom_cutout_data_url
                 )
                 cut_path = os.path.join(CHARACTERS_DIR, rec["cutout_file"])
-                with open(cut_path, "wb") as f:
-                    f.write(base64.b64decode(raw_cut))
-                rec["cutout_data_url"] = custom_cutout_data_url
+                try:
+                    with open(cut_path, "wb") as f:
+                        f.write(base64.b64decode(raw_cut))
+                    rec["cutout_data_url"] = custom_cutout_data_url
+                except Exception:
+                    cut_img = auto_cutout_character(image_data_url, tolerance=int(cutout_tolerance))
+                    cut_img.save(cut_path, format="PNG")
+                    buf = io.BytesIO()
+                    cut_img.save(buf, format="PNG")
+                    rec["cutout_data_url"] = "data:image/png;base64," + base64.b64encode(buf.getvalue()).decode("ascii")
             return {"ok": True, "character": rec}
         except Exception as e:
             return {"ok": False, "error": str(e)}
@@ -463,6 +487,7 @@ class LCSApi:
             "engines_dir": ENGINES_DIR,
             "comfy_dir": COMFY_DIR,
             "setup": get_setup_state(),
+            "cutout": get_cutout_engine_status(),
         }
 
     def start_ollama_install(self) -> dict:
@@ -671,7 +696,6 @@ class LCSApi:
             auto_masked = False
             auto_detect_info = None
 
-            # 塗らずに送った通常編集時のみ Vision LLM で部位と強さを自動検出
             if (
                 init_image_data_url
                 and not effective_mask
@@ -715,7 +739,6 @@ class LCSApi:
                         "is_full": is_full,
                     }
 
-            # 背景ノイズ消去は「馴染ませ(blend)」と「既存キャラ髪・服の自動マスク」では無効にして顔・貼付キャラを保護
             should_erase_bg = (
                 bool(erase_masked_bg)
                 and use_comp_mode != "blend"
