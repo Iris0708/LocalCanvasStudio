@@ -1,4 +1,5 @@
 import base64
+import datetime
 import io
 import mimetypes
 import os
@@ -170,6 +171,41 @@ class LCSApi:
             cfg["ollama_model"] = ""
             save_config(cfg)
         return res
+
+    # ===== 画像の手動保存 API =====
+    def save_image(self, image_data_url: str, filename_hint: str = "") -> dict:
+        if not image_data_url:
+            return {"ok": False, "error": "保存する画像データがありません。"}
+        try:
+            raw_b64 = image_data_url.split(",", 1)[-1] if "," in image_data_url else image_data_url
+            img_bytes = base64.b64decode(raw_b64)
+
+            os.makedirs(OUTPUTS_DIR, exist_ok=True)
+            stamp = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
+            prefix = "lcs"
+            if filename_hint:
+                safe_hint = "".join(c for c in filename_hint if c.isalnum() or c in ("-", "_"))[:24]
+                if safe_hint:
+                    prefix = f"lcs_{safe_hint}"
+
+            fname = f"{prefix}_{stamp}.png"
+            save_path = os.path.join(OUTPUTS_DIR, fname)
+            seq = 2
+            while os.path.exists(save_path):
+                fname = f"{prefix}_{stamp}_{seq}.png"
+                save_path = os.path.join(OUTPUTS_DIR, fname)
+                seq += 1
+
+            with open(save_path, "wb") as f:
+                f.write(img_bytes)
+
+            return {
+                "ok": True,
+                "saved_path": save_path,
+                "filename": fname,
+            }
+        except Exception as e:
+            return {"ok": False, "error": f"画像の保存に失敗しました: {e}"}
 
     # ===== AI背景切り抜き ワンクリック導入 API =====
     def get_cutout_status(self) -> dict:
@@ -686,6 +722,7 @@ class LCSApi:
                     cfg["comfy_url"], ckpt, "", w, h, OUTPUTS_DIR,
                     lora=use_lora, lora_strength=use_strength, vram_gb=comfy_info.get("vram_gb", 0.0),
                     cancel_event=cancel_ev,
+                    auto_save=False,
                 )
 
             model_family = model_info.get("family", detect_family(ckpt)) if model_info else detect_family(ckpt)
@@ -792,6 +829,7 @@ class LCSApi:
                 real_anime_fusion=use_fusion,
                 on_progress=on_img,
                 cancel_event=cancel_ev,
+                auto_save=False,
             )
             if memory_mode == "handoff" and not cancel_ev.is_set():
                 free_memory(cfg["comfy_url"])
