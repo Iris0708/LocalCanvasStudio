@@ -17,11 +17,20 @@ from config import (
 )
 
 # ===== リリースごとにここを更新してください =====
-APP_VERSION = "1.5.0"
+APP_VERSION = "1.5.1"
 DEFAULT_GITHUB_REPO = "Iris0708/LocalCanvasStudio"
 
 # アプリ内蔵のパッチノート（最新を上に記載）
 BUILTIN_PATCH_NOTES = [
+        {
+        "version": "1.5.1",
+        "date": "2026-12-29",
+        "title": "画像添付ボタン・操作系の不具合修正",
+        "items": [
+            "メイン画面の「📎 画像添付」ボタンが反応しない不具合を修正しました。",
+            "Ctrl+V 画像貼り付け、部分塗りエディタ、LoRA・LLM・思考レベル切替などの操作系を復旧しました。",
+        ],
+    },
     {
         "version": "1.5.0",
         "date": "2026-12-28",
