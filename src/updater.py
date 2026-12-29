@@ -650,63 +650,187 @@ def launch_self_update_and_exit(on_before_exit=None) -> dict:
     if not new_exe or not os.path.isfile(new_exe):
         return {"ok": False, "error": "ダウンロード済みの更新ファイルが見つかりません。"}
 
-    current_exe = os.path.abspath(sys.executable)
-    backup_exe = current_exe + ".bak"
-    pid = os.getpid()
-    bat_path = os.path.join(UPDATES_DIR, "apply_update.bat")
-
-    def esc_bat(p: str) -> str:
-        return p.replace("%", "%%")
-
-    bat_lines = [
-        "@echo off",
-        "chcp 65001 >nul",
-        "setlocal",
-        f'set "TARGET={esc_bat(current_exe)}"',
-        f'set "NEWEXE={esc_bat(new_exe)}"',
-        f'set "BACKUP={esc_bat(backup_exe)}"',
-        f'set "PID={pid}"',
-        ":wait_loop",
-        'tasklist /FI "PID eq %PID%" 2>nul | find /I "%PID%" >nul',
-        "if not errorlevel 1 (",
-        "  timeout /t 1 /nobreak >nul",
-        "  goto wait_loop",
-        ")",
-        "timeout /t 1 /nobreak >nul",
-        'if exist "%BACKUP%" del /f /q "%BACKUP%" >nul 2>&1',
-        'move /y "%TARGET%" "%BACKUP%" >nul 2>&1',
-        'move /y "%NEWEXE%" "%TARGET%" >nul 2>&1',
-        "if errorlevel 1 (",
-        '  if exist "%BACKUP%" move /y "%BACKUP%" "%TARGET%" >nul 2>&1',
-        '  start "" "%TARGET%"',
-        "  exit /b 1",
-        ")",
-        'if exist "%BACKUP%" del /f /q "%BACKUP%" >nul 2>&1',
-        'start "" "%TARGET%"',
-        'del /f /q "%~f0" >nul 2>&1',
-    ]
     ensure_updates_dir()
-    with open(bat_path, "w", encoding="utf-8", newline="\r\n") as f:
-        f.write("\r\n".join(bat_lines) + "\r\n")
+    current_exe = os.path.abspath(sys.executable)
+    pid = os.getpid()
+    job_path = os.path.join(UPDATES_DIR, "update_job.json")
+    ps1_path = os.path.join(UPDATES_DIR, "apply_update.ps1")
+    log_path = os.path.join(UPDATES_DIR, "update.log")
 
-    def _finish_and_spawn():
+    job_data = {
+        "pid": pid,
+        "target_exe": current_exe,
+        "new_exe": os.path.abspath(new_exe),
+        "log_path": os.path.abspath(log_path),
+    }
+
+    ps_script = r'''param([string]$JobPath)
+$ErrorActionPreference = "Continue"
+
+$script:LogPath = ""
+function Write-Log([string]$msg) {
+    if (-not $script:LogPath) { return }
+    $ts = (Get-Date).ToString("yyyy-MM-dd HH:mm:ss")
+    try { Add-Content -LiteralPath $script:LogPath -Value "[$ts] $msg" -Encoding UTF8 } catch {}
+}
+
+try {
+    if (-not (Test-Path -LiteralPath $JobPath)) { exit 1 }
+    $job = Get-Content -LiteralPath $JobPath -Raw -Encoding UTF8 | ConvertFrom-Json
+    $script:LogPath = [string]$job.log_path
+    $targetExe = [string]$job.target_exe
+    $newExe = [string]$job.new_exe
+    $oldPid = [int]$job.pid
+
+    Write-Log "=== LCS Update Start ==="
+    Write-Log "PID=$oldPid Target=$targetExe New=$newExe"
+
+    if ($oldPid -gt 0) {
+        $p = Get-Process -Id $oldPid -ErrorAction SilentlyContinue
+        if ($p) {
+            try { Wait-Process -Id $oldPid -Timeout 12 -ErrorAction Stop } catch {}
+        }
+    }
+
+    # PyInstaller onefile の親子プロセスが完全に終了するまで待機（最大10秒）
+    $deadline = (Get-Date).AddSeconds(10)
+    while ((Get-Date) -lt $deadline) {
+        $same = @(Get-Process -ErrorAction SilentlyContinue | Where-Object {
+            try { $_.Path -and [string]::Equals($_.Path, $targetExe, [System.StringComparison]::OrdinalIgnoreCase) } catch { $false }
+        })
+        if ($same.Count -eq 0) { break }
+        Start-Sleep -Milliseconds 300
+    }
+
+    # 残っている同一パスの LCS.exe があれば終了
+    $stuck = @(Get-Process -ErrorAction SilentlyContinue | Where-Object {
+        try { $_.Path -and [string]::Equals($_.Path, $targetExe, [System.StringComparison]::OrdinalIgnoreCase) } catch { $false }
+    })
+    foreach ($proc in $stuck) {
+        Write-Log "Stopping lingering PID=$($proc.Id)"
+        try { Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue } catch {}
+    }
+    Start-Sleep -Milliseconds 400
+
+    if (-not (Test-Path -LiteralPath $newExe)) {
+        throw "New executable not found: $newExe"
+    }
+
+    $targetDir = Split-Path -Parent $targetExe
+    $backupExe = "$targetExe.bak"
+    $stageExe = "$targetExe.new"
+    Copy-Item -LiteralPath $newExe -Destination $stageExe -Force
+
+    $replaced = $false
+    $lastErr = ""
+    for ($i = 1; $i -le 30; $i++) {
+        try {
+            if (Test-Path -LiteralPath $targetExe) {
+                if (Test-Path -LiteralPath $backupExe) {
+                    Remove-Item -LiteralPath $backupExe -Force -ErrorAction SilentlyContinue
+                }
+                Move-Item -LiteralPath $targetExe -Destination $backupExe -Force -ErrorAction Stop
+            }
+            Move-Item -LiteralPath $stageExe -Destination $targetExe -Force -ErrorAction Stop
+            $replaced = $true
+            break
+        } catch {
+            $lastErr = $_.Exception.Message
+            Write-Log "Retry $i/30 failed: $lastErr"
+            if ((-not (Test-Path -LiteralPath $targetExe)) -and (Test-Path -LiteralPath $backupExe)) {
+                try { Move-Item -LiteralPath $backupExe -Destination $targetExe -Force -ErrorAction SilentlyContinue } catch {}
+            }
+            Start-Sleep -Milliseconds 500
+        }
+    }
+
+    if (-not $replaced) {
+        if (Test-Path -LiteralPath $stageExe) { Remove-Item -LiteralPath $stageExe -Force -ErrorAction SilentlyContinue }
+        throw "Replace failed after 30 retries: $lastErr"
+    }
+
+    if (Test-Path -LiteralPath $backupExe) {
+        Remove-Item -LiteralPath $backupExe -Force -ErrorAction SilentlyContinue
+    }
+
+    # PyInstaller の環境変数をクリアしてから新しい LCS.exe を起動
+    foreach ($v in @("_MEIPASS2", "_PYI_APPLICATION_HOME_DIR", "_PYI_ARCHIVE_FILE", "_PYI_PARENT_PROCESS_LEVEL", "_PYI_SPLASH_IPC", "PYTHONHOME", "PYTHONPATH")) {
+        [Environment]::SetEnvironmentVariable($v, $null, "Process")
+    }
+    try { Unblock-File -LiteralPath $targetExe -ErrorAction SilentlyContinue } catch {}
+
+    Write-Log "Launching updated LCS.exe..."
+    Start-Process -FilePath $targetExe -WorkingDirectory $targetDir
+    Write-Log "=== LCS Update Complete ==="
+
+    try { Remove-Item -LiteralPath $newExe -Force -ErrorAction SilentlyContinue } catch {}
+    try { Remove-Item -LiteralPath $JobPath -Force -ErrorAction SilentlyContinue } catch {}
+    try { Remove-Item -LiteralPath $PSCommandPath -Force -ErrorAction SilentlyContinue } catch {}
+    exit 0
+} catch {
+    Write-Log "ERROR: $($_.Exception.Message)"
+    exit 1
+}
+'''
+
+    try:
+        with open(job_path, "w", encoding="utf-8") as f:
+            json.dump(job_data, f, ensure_ascii=False, indent=2)
+        with open(ps1_path, "w", encoding="utf-8") as f:
+            f.write(ps_script)
+
+        clean_env = os.environ.copy()
+        for k in (
+            "_MEIPASS2",
+            "_PYI_APPLICATION_HOME_DIR",
+            "_PYI_ARCHIVE_FILE",
+            "_PYI_PARENT_PROCESS_LEVEL",
+            "_PYI_SPLASH_IPC",
+            "PYTHONHOME",
+            "PYTHONPATH",
+        ):
+            clean_env.pop(k, None)
+
+        ps_exe = os.path.join(
+            os.environ.get("SystemRoot", r"C:\Windows"),
+            "System32",
+            "WindowsPowerShell",
+            "v1.0",
+            "powershell.exe",
+        )
+        if not os.path.exists(ps_exe):
+            ps_exe = "powershell.exe"
+
+        subprocess.Popen(
+            [
+                ps_exe,
+                "-NoProfile",
+                "-ExecutionPolicy",
+                "Bypass",
+                "-WindowStyle",
+                "Hidden",
+                "-File",
+                ps1_path,
+                "-JobPath",
+                job_path,
+            ],
+            cwd=UPDATES_DIR,
+            env=clean_env,
+            creationflags=0x08000000,  # CREATE_NO_WINDOW のみ
+            close_fds=True,
+        )
+    except Exception as e:
+        return {"ok": False, "error": f"アップデーターの起動に失敗しました: {e}"}
+
+    def _finish_and_exit():
         time.sleep(0.35)
         if on_before_exit:
-            try:
-                on_before_exit()
-            except Exception:
-                pass
-        try:
-            subprocess.Popen(
-                ["cmd.exe", "/c", bat_path],
-                creationflags=0x08000000 | 0x00000008,  # CREATE_NO_WINDOW | DETACHED_PROCESS
-                close_fds=True,
-            )
-        except Exception:
-            pass
+            t = threading.Thread(target=on_before_exit, daemon=True)
+            t.start()
+            t.join(timeout=5.0)
         os._exit(0)
 
-    threading.Thread(target=_finish_and_spawn, daemon=True).start()
+    threading.Thread(target=_finish_and_exit, daemon=True).start()
     return {"ok": True, "restarting": True}
 
 
