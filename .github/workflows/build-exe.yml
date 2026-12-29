@@ -3,7 +3,17 @@ name: Build LCS EXE
 on:
   push:
     branches: [ "main" ]
+    tags:
+      - "v*"
   workflow_dispatch:
+    inputs:
+      publish_release:
+        description: "GitHub Release も自動で公開する"
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
 
 jobs:
   build:
@@ -15,6 +25,50 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: "3.11"
+
+      - name: Read version and patch notes
+        id: ver
+        if: (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')) || (github.event_name == 'workflow_dispatch' && inputs.publish_release == true)
+        shell: pwsh
+        env:
+          PYTHONUTF8: "1"
+          EVENT_NAME: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref_name }}
+          REF_TYPE: ${{ github.ref_type }}
+        run: |
+          @'
+          import ast, os
+          with open("src/updater.py", "r", encoding="utf-8-sig") as f:
+              tree = ast.parse(f.read(), filename="src/updater.py")
+          app_ver = ""
+          notes = []
+          for node in tree.body:
+              if isinstance(node, ast.Assign):
+                  for t in node.targets:
+                      if isinstance(t, ast.Name) and t.id == "APP_VERSION":
+                          app_ver = str(ast.literal_eval(node.value)).strip()
+                      elif isinstance(t, ast.Name) and t.id == "BUILTIN_PATCH_NOTES":
+                          notes = ast.literal_eval(node.value)
+          if not app_ver:
+              raise SystemExit("APP_VERSION was not found in src/updater.py")
+          tag = app_ver if app_ver.lower().startswith("v") else f"v{app_ver}"
+          ver = tag.lstrip("vV")
+          if os.environ.get("EVENT_NAME") == "push" and os.environ.get("REF_TYPE") == "tag":
+              ref_name = os.environ.get("REF_NAME", "").strip()
+              if ref_name.lstrip("vV") != ver:
+                  raise SystemExit(f"Tag mismatch: tag={ref_name} / APP_VERSION={app_ver}")
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
+              out.write(f"tag={tag}\n")
+              out.write(f"ver={ver}\n")
+          matched = next((n for n in notes if str(n.get("version", "")).strip() == ver), None)
+          if matched:
+              lines = [f"### {matched.get('title', tag)}", ""]
+              for item in matched.get("items", []):
+                  lines.append(f"- {item}")
+              with open("release_notes.md", "w", encoding="utf-8") as f:
+                  f.write("\n".join(lines) + "\n")
+          '@ | python -
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Install dependencies
         run: |
@@ -29,3 +83,23 @@ jobs:
         with:
           name: LocalCanvasStudio-Windows
           path: dist/LCS.exe
+
+      - name: Publish GitHub Release
+        if: (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')) || (github.event_name == 'workflow_dispatch' && inputs.publish_release == true)
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.ver.outputs.tag }}
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $false
+          gh release view $env:TAG *> $null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload $env:TAG "dist/LCS.exe" --clobber
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          } elseif (Test-Path "release_notes.md") {
+            gh release create $env:TAG "dist/LCS.exe" --title $env:TAG --notes-file "release_notes.md" --target $env:GITHUB_SHA
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          } else {
+            gh release create $env:TAG "dist/LCS.exe" --title $env:TAG --generate-notes --target $env:GITHUB_SHA
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
