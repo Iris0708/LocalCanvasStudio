@@ -1172,8 +1172,6 @@ def build_workflow(
         wf["9"] = {"class_type": "PreviewImage", "inputs": {"images": final_img_ref}}
 
     return wf, "", used_native_edit, used_two_image_ref
-
-
 def _extract_raw_error(entry: dict) -> str:
     status = entry.get("status", {})
     for msg in status.get("messages", []):
@@ -1560,6 +1558,234 @@ def generate_image(
     return {"ok": False, "error": diag["cause"], "diagnosis": diag}
 
 
+# ===== I2V 自動アスペクト比補完（元絵無改変アウトペインティング） =====
+def _open_image_any(image_data_url: str = "", image_path: str = "") -> Image.Image | None:
+    try:
+        if image_path and os.path.isfile(image_path):
+            return Image.open(image_path).convert("RGB")
+        if image_data_url:
+            return Image.open(io.BytesIO(_decode_data_url(image_data_url))).convert("RGB")
+    except Exception:
+        pass
+    return None
+
+
+def needs_aspect_outpaint(
+    target_w: int,
+    target_h: int,
+    image_data_url: str = "",
+    image_path: str = "",
+    tolerance: float = 0.04,
+) -> bool:
+    """元画像と動画目標サイズのアスペクト比が一定以上ズレているか判定する"""
+    img = _open_image_any(image_data_url=image_data_url, image_path=image_path)
+    if img is None or target_w <= 0 or target_h <= 0:
+        return False
+    ow, oh = img.size
+    if ow <= 0 or oh <= 0:
+        return False
+    src_ratio = ow / float(oh)
+    dst_ratio = target_w / float(target_h)
+    diff = abs(src_ratio - dst_ratio) / max(src_ratio, dst_ratio)
+    return diff > float(tolerance)
+
+
+def pick_outpaint_image_model(comfy_models: list[dict], preferred_model: str = "") -> tuple[str, str]:
+    """余白補完に使える導入済み画像モデル (model_name, family) を自動選択する"""
+    usable = [
+        m for m in (comfy_models or [])
+        if not m.get("is_video_model")
+        and not is_video_family(m.get("family", ""))
+        and not (m.get("missing_parts") or [])
+    ]
+    if not usable:
+        return "", ""
+
+    pref = (preferred_model or "").strip()
+    if pref:
+        for m in usable:
+            if m.get("name") == pref:
+                return m["name"], m.get("family", detect_family(m["name"]))
+
+    # 通常画像生成モデル（インペイントマスクが確実に効く系統）を優先
+    priority = ("ANIMA", "SDXL", "FLUX", "QWEN", "ZIMAGE", "LUMINA2", "KREA2", "SD3", "SD1.5", "KONTEXT", "QWEN_EDIT")
+    for fam in priority:
+        for m in usable:
+            if (m.get("family") or "").upper() == fam:
+                return m["name"], fam
+    first = usable[0]
+    return first["name"], first.get("family", detect_family(first["name"]))
+
+
+def _build_outpaint_canvas_and_mask(orig_img: Image.Image, target_w: int, target_h: int) -> dict:
+    """
+    元絵を縦横比維持で中央配置し、足りない余白を「端ピクセル延長＋ぼかし」で仮埋めしたキャンバスと、
+    余白だけを描き足すマスク（元絵保護用マスク含む）を作成する。
+    """
+    ow, oh = orig_img.size
+    scale = min(target_w / float(ow), target_h / float(oh))
+    fit_w = max(16, min(target_w, int(round(ow * scale))))
+    fit_h = max(16, min(target_h, int(round(oh * scale))))
+    fit_img = orig_img.resize((fit_w, fit_h), Image.LANCZOS)
+
+    px = (target_w - fit_w) // 2
+    py = (target_h - fit_h) // 2
+
+    # 余白下地：元絵の端の1〜8px帯を引き伸ばしてぼかし、色味と明るさを自然に繋ぐ
+    canvas = fit_img.resize((target_w, target_h), Image.BILINEAR).filter(ImageFilter.GaussianBlur(radius=24))
+    if px > 0:
+        strip_w = max(2, min(8, fit_w // 12))
+        left_strip = fit_img.crop((0, 0, strip_w, fit_h)).resize((px, target_h), Image.BILINEAR)
+        right_strip = fit_img.crop((fit_w - strip_w, 0, fit_w, fit_h)).resize((target_w - (px + fit_w), target_h), Image.BILINEAR)
+        canvas.paste(left_strip, (0, 0))
+        canvas.paste(right_strip, (px + fit_w, 0))
+        canvas = canvas.filter(ImageFilter.GaussianBlur(radius=14))
+    if py > 0:
+        strip_h = max(2, min(8, fit_h // 12))
+        top_strip = fit_img.crop((0, 0, fit_w, strip_h)).resize((target_w, py), Image.BILINEAR)
+        bot_strip = fit_img.crop((0, fit_h - strip_h, fit_w, fit_h)).resize((target_w, target_h - (py + fit_h)), Image.BILINEAR)
+        canvas.paste(top_strip, (0, 0))
+        canvas.paste(bot_strip, (0, py + fit_h))
+        canvas = canvas.filter(ImageFilter.GaussianBlur(radius=14))
+
+    canvas.paste(fit_img, (px, py))
+
+    # インペイント用マスク（白=描き足す余白、黒=元絵を保護）
+    # 継ぎ目を消すため元絵の内側へわずかに重ねてフェザーする
+    overlap = max(6, min(18, int(min(fit_w, fit_h) * 0.025)))
+    inpaint_mask = Image.new("L", (target_w, target_h), 255)
+    draw_m = ImageDraw.Draw(inpaint_mask)
+    ix1 = px + (overlap if px > 0 else 0)
+    iy1 = py + (overlap if py > 0 else 0)
+    ix2 = px + fit_w - (overlap if (px + fit_w) < target_w else 0)
+    iy2 = py + fit_h - (overlap if (py + fit_h) < target_h else 0)
+    if ix2 > ix1 and iy2 > iy1:
+        draw_m.rectangle([ix1, iy1, ix2, iy2], fill=0)
+    inpaint_mask = inpaint_mask.filter(ImageFilter.GaussianBlur(radius=max(4, overlap // 2)))
+
+    # 最終仕上げ用の元絵保護マスク（白=元絵を100%そのまま保持、黒=AI補完された余白を採用）
+    keep_mask = Image.new("L", (target_w, target_h), 0)
+    draw_k = ImageDraw.Draw(keep_mask)
+    feather = max(3, min(10, overlap // 2))
+    kx1 = px + (feather if px > 0 else 0)
+    ky1 = py + (feather if py > 0 else 0)
+    kx2 = px + fit_w - (feather if (px + fit_w) < target_w else 0)
+    ky2 = py + fit_h - (feather if (py + fit_h) < target_h else 0)
+    if kx2 > kx1 and ky2 > ky1:
+        draw_k.rectangle([kx1, ky1, kx2, ky2], fill=255)
+    keep_mask = keep_mask.filter(ImageFilter.GaussianBlur(radius=max(2, feather // 2)))
+
+    return {
+        "canvas": canvas,
+        "fit_img": fit_img,
+        "px": px,
+        "py": py,
+        "inpaint_mask": inpaint_mask,
+        "keep_mask": keep_mask,
+    }
+
+
+def _pil_to_data_url(img: Image.Image) -> str:
+    buf = io.BytesIO()
+    img.save(buf, format="PNG")
+    return "data:image/png;base64," + base64.b64encode(buf.getvalue()).decode("ascii")
+
+
+def outpaint_frame_to_aspect(
+    base_url: str,
+    model_name: str,
+    prompt: str,
+    target_w: int,
+    target_h: int,
+    tmp_dir: str,
+    image_data_url: str = "",
+    image_path: str = "",
+    vram_gb: float = 0.0,
+    on_progress=None,
+    cancel_event: threading.Event | None = None,
+) -> dict:
+    """
+    元絵を引き伸ばさず、目標アスペクト比 (target_w x target_h) の足りない余白だけを
+    AI インペイントで補完した開始フレームを作成する（元絵の領域は元のピクセルを完全維持）。
+    """
+    if _is_cancelled(cancel_event):
+        return _cancelled_result()
+
+    orig_img = _open_image_any(image_data_url=image_data_url, image_path=image_path)
+    if orig_img is None:
+        return {"ok": False, "error": "開始フレーム画像を読み込めませんでした。"}
+
+    os.makedirs(tmp_dir, exist_ok=True)
+    # 補完は高品質に行うため、長辺が最低 1024px 程度になる作業解像度でインペイントし、最後に target_w x target_h へ整える
+    work_scale = max(1.0, 1024.0 / float(max(target_w, target_h)))
+    work_w = round_dim(int(round(target_w * work_scale)), step=16, max_val=1536)
+    work_h = round_dim(int(round(target_h * work_scale)), step=16, max_val=1536)
+
+    prep = _build_outpaint_canvas_and_mask(orig_img, work_w, work_h)
+    canvas_url = _pil_to_data_url(prep["canvas"])
+    mask_url = _pil_to_data_url(prep["inpaint_mask"])
+
+    final_img = None
+    used_ai = False
+    if model_name:
+        res = generate_image(
+            base_url=base_url,
+            model_name=model_name,
+            prompt=prompt,
+            width=work_w,
+            height=work_h,
+            outputs_dir=tmp_dir,
+            vram_gb=vram_gb,
+            init_image_data_url=canvas_url,
+            mask_data_url=mask_url,
+            denoise=0.92,
+            auto_masked=False,
+            hires_fix=False,
+            erase_masked_bg=False,
+            crop_stitch=False,
+            composite_mode="",
+            real_anime_fusion=False,
+            on_progress=on_progress,
+            cancel_event=cancel_event,
+            auto_save=False,
+        )
+        # 動画モデルへ VRAM を譲るため即解放
+        free_memory(base_url)
+
+        if _is_cancelled(cancel_event) or res.get("cancelled"):
+            return _cancelled_result()
+
+        if res.get("ok") and res.get("image_data_url"):
+            try:
+                gen_img = Image.open(io.BytesIO(_decode_data_url(res["image_data_url"]))).convert("RGB")
+                if gen_img.size != (work_w, work_h):
+                    gen_img = gen_img.resize((work_w, work_h), Image.LANCZOS)
+                # 元絵部分は元のピクセルをそのまま保護合成（1ピクセルも改変・歪みさせない）
+                final_img = Image.composite(prep["canvas"], gen_img, prep["keep_mask"])
+                used_ai = True
+            except Exception:
+                final_img = None
+
+    if final_img is None:
+        # 万一画像モデル未導入・補完失敗時は端ぼかし拡張キャンバスを安全フォールバックとして使用（引き伸ばしは絶対しない）
+        final_img = prep["canvas"]
+
+    if final_img.size != (target_w, target_h):
+        final_img = final_img.resize((target_w, target_h), Image.LANCZOS)
+
+    out_png = os.path.join(tmp_dir, f"lcs_outpaint_{int(time.time())}_{random.randint(100, 999)}.png")
+    final_img.save(out_png, format="PNG")
+    return {
+        "ok": True,
+        "used_ai": used_ai,
+        "model_used": model_name if used_ai else "",
+        "frame_path": out_png,
+        "image_data_url": _pil_to_data_url(final_img),
+        "width": target_w,
+        "height": target_h,
+    }
+
+
 # ===== 動画生成（MiniMax H3 自己適応自動配線）＆ 後処理 =====
 def normalize_video_frames(frames: int) -> int:
     """MiniMax H3 のフレーム制約 (17k + 5 @ 24fps) へ近い値に丸める"""
@@ -1645,10 +1871,6 @@ def build_minimax_h3_workflow(
     uploaded_start_image: str = "",
     audio_enabled: bool = True,
 ) -> tuple[dict | None, str]:
-    """
-    ComfyUI の /object_info から各ノードの実際の入出力ポートを自動読み取りし、
-    MiniMax H3（T2V / I2V・映像＋音声同時生成）ワークフローを自動配線する。
-    """
     clip_file, v_vae_file, a_vae_file = _resolve_minimax_h3_parts(base_url)
     if not clip_file or not v_vae_file:
         return None, "MiniMax H3 の必要パーツ（Qwen3-VL / 映像VAE）が見つかりません。"
@@ -1657,7 +1879,6 @@ def build_minimax_h3_workflow(
     if not h3_node_info:
         return None, "ComfyUI に MiniMaxH3ImageToVideo ノードがありません。セットアップから ComfyUI を最新版へアップデートしてください。"
 
-    # CLIPLoader の type は公式の "minimax" を最優先で自動選択
     avail_clip_types = _fetch_cliploader_types(base_url)
     clip_type = _pick_clip_type(avail_clip_types, ["minimax", "minimax_h3", "qwen_image"], "minimax") or "minimax"
 
@@ -1677,7 +1898,6 @@ def build_minimax_h3_workflow(
     if want_audio:
         wf["4"] = {"class_type": "VAELoader", "inputs": {"vae_name": a_vae_file}}
 
-    # ===== 1. MiniMaxH3ImageToVideo の入力を自動配線 =====
     h3_keys = _node_input_keys(h3_node_info)
     h3_req_keys = set((h3_node_info.get("input", {}).get("required") or {}).keys())
     h3_inputs = {"width": w, "height": h, "length": f_len}
@@ -1689,7 +1909,6 @@ def build_minimax_h3_workflow(
     if "audio_vae" in h3_keys and want_audio:
         h3_inputs["audio_vae"] = ["4", 0]
 
-    # 公式 MiniMaxH3ImageToVideo は prompt（文字列）を直接受け取る。旧/別仕様の positive にも対応
     if "prompt" in h3_keys:
         h3_inputs["prompt"] = prompt
     elif "positive" in h3_keys:
@@ -1712,14 +1931,12 @@ def build_minimax_h3_workflow(
 
     wf["7"] = {"class_type": "MiniMaxH3ImageToVideo", "inputs": h3_inputs}
 
-    # ===== 2. MiniMaxH3ImageToVideo の出力ポート番号を自動検出（IndexError を根本防止） =====
     h3_outputs = h3_node_info.get("output") or []
     cond_count = sum(1 for t in h3_outputs if str(t).upper() == "CONDITIONING")
     pos_idx = _find_output_index(h3_node_info, "CONDITIONING", 0, occurrence=0)
     neg_idx = _find_output_index(h3_node_info, "CONDITIONING", 1, occurrence=1) if cond_count >= 2 else None
     latent_idx = _find_output_index(h3_node_info, "LATENT", 1, occurrence=0)
 
-    # ===== 3. サンプリング（公式の BasicGuider + SamplerCustomAdvanced を優先、なければ KSampler へ自動切替） =====
     has_advanced = all(
         _fetch_node_info(base_url, n)
         for n in ("RandomNoise", "BasicGuider", "KSamplerSelect", "BasicScheduler", "SamplerCustomAdvanced")
@@ -1771,7 +1988,6 @@ def build_minimax_h3_workflow(
         }
         sampled_ref = ["8", 0]
 
-    # ===== 4. 映像＋音声の複合 Latent を分離（LTXVSeparateAVLatent） =====
     sep_node_name = ""
     sep_node_info = None
     for cand in ("LTXVSeparateAVLatent", "SeparateAVLatent"):
@@ -1791,7 +2007,6 @@ def build_minimax_h3_workflow(
         video_latent_ref = sampled_ref
         audio_latent_ref = sampled_ref
 
-    # ===== 5. 映像・音声デコードと MP4 統合 =====
     wf["9"] = {"class_type": "VAEDecode", "inputs": {"samples": video_latent_ref, "vae": ["3", 0]}}
 
     create_info = _fetch_node_info(base_url, "CreateVideo")
@@ -1868,7 +2083,11 @@ def generate_video(
         if on_progress:
             on_progress(18, "開始フレームをComfyUIへ送信中…")
         img = Image.open(io.BytesIO(_decode_data_url(start_image_data_url))).convert("RGB")
-        img = img.resize((w_t, h_t), Image.LANCZOS)
+        # 比率が異なる場合でも引き伸ばさず、端ぼかしフィットで安全にサイズ合わせする
+        if needs_aspect_outpaint(w_t, h_t, image_data_url=start_image_data_url):
+            img = _build_outpaint_canvas_and_mask(img, w_t, h_t)["canvas"]
+        elif img.size != (w_t, h_t):
+            img = img.resize((w_t, h_t), Image.LANCZOS)
         uploaded_start = _upload_png_to_comfy(base_url, img, prefix="lcs_vid_i2v")
 
     wf, wf_err = build_minimax_h3_workflow(
@@ -2031,44 +2250,112 @@ def generate_video(
     }
 
 
+def _calc_postprocess_dims(
+    src_w: int,
+    src_h: int,
+    res_mode: str,
+    scale: int,
+    target_width: int,
+    target_height: int,
+) -> tuple[int, int]:
+    """元動画のアスペクト比を保ちつつ目標解像度（偶数）を計算する。リサイズ不要なら (0, 0) を返す。"""
+    def _even(v: int) -> int:
+        v = max(256, min(4096, int(round(v))))
+        return v - (v % 2)
+
+    mode = (res_mode or "scale").strip().lower()
+    if mode == "keep" or (mode == "scale" and int(scale) <= 1):
+        return 0, 0
+
+    if mode == "custom":
+        cw = int(target_width or 0)
+        ch = int(target_height or 0)
+        if cw > 0 and ch > 0:
+            return _even(cw), _even(ch)
+        if cw > 0 and src_w > 0 and src_h > 0:
+            return _even(cw), _even(cw * src_h / float(src_w))
+        if ch > 0 and src_w > 0 and src_h > 0:
+            return _even(ch * src_w / float(src_h)), _even(ch)
+        return 0, 0
+
+    long_presets = {"720p": 1280, "1080p": 1920, "1440p": 2560, "2160p": 3840}
+    if mode in long_presets and src_w > 0 and src_h > 0:
+        long_target = long_presets[mode]
+        if src_w >= src_h:
+            ow = long_target
+            oh = long_target * src_h / float(src_w)
+        else:
+            oh = long_target
+            ow = long_target * src_w / float(src_h)
+        return _even(ow), _even(oh)
+
+    if int(scale) >= 2 and src_w > 0 and src_h > 0:
+        s = int(scale)
+        return _even(src_w * s), _even(src_h * s)
+
+    return 0, 0
+
+
 def postprocess_video_ffmpeg(
     input_mp4: str,
     output_mp4: str,
     scale: int = 2,
     target_fps: int = 0,
     style: str = "anime",
+    res_mode: str = "scale",
+    target_width: int = 0,
+    target_height: int = 0,
     on_progress=None,
     cancel_event: threading.Event | None = None,
 ) -> dict:
     """
-    動画の解像度アップスケール＆フレーム補間（ffmpeg版）。
+    動画の解像度アップスケール＆フレーム補間（ffmpeg版・自動導入対応）。
     元の音声トラックを維持したまま H.264/AAC で書き出す。
     """
-    from video_utils import find_ffmpeg
+    from video_utils import ensure_ffmpeg, get_video_info
 
     if _is_cancelled(cancel_event):
         return _cancelled_result()
 
-    ffmpeg = find_ffmpeg()
-    if not ffmpeg:
-        return {"ok": False, "error": "ffmpeg が見つかりません。PATH または imageio-ffmpeg を確認してください。"}
     if not input_mp4 or not os.path.isfile(input_mp4):
         return {"ok": False, "error": f"入力動画が見つかりません: {input_mp4}"}
 
+    if on_progress:
+        on_progress(10, "ffmpeg を確認・準備中…")
+    ffmpeg, ff_err = ensure_ffmpeg()
+    if not ffmpeg:
+        return {"ok": False, "error": ff_err or "ffmpeg の準備に失敗しました。"}
+
+    vinfo = get_video_info(input_mp4)
+    src_w = int(vinfo.get("width") or 0)
+    src_h = int(vinfo.get("height") or 0)
+    out_w, out_h = _calc_postprocess_dims(src_w, src_h, res_mode, scale, target_width, target_height)
+
     filters = []
-    if int(scale) >= 2:
+    if out_w > 0 and out_h > 0:
+        unsharp = "unsharp=5:5:0.5:5:5:0.0" if style == "anime" else "unsharp=5:5:0.35:5:5:0.0"
+        filters.append(f"scale={out_w}:{out_h}:flags=lanczos,{unsharp}")
+    elif res_mode == "scale" and int(scale) >= 2:
         s = int(scale)
         unsharp = "unsharp=5:5:0.5:5:5:0.0" if style == "anime" else "unsharp=5:5:0.35:5:5:0.0"
         filters.append(f"scale=iw*{s}:ih*{s}:flags=lanczos,{unsharp}")
+
     if int(target_fps) > 0:
         filters.append(f"minterpolate=fps={int(target_fps)}:mi_mode=mci:mc_mode=aobmc:me_mode=bidir:vsbmc=1")
 
     if not filters:
-        return {"ok": False, "error": "アップスケール倍率または補間FPSを指定してください。"}
+        return {"ok": False, "error": "解像度変更またはフレーム補間のいずれかを有効にしてください。"}
 
     os.makedirs(os.path.dirname(os.path.abspath(output_mp4)), exist_ok=True)
+    desc_parts = []
+    if out_w > 0 and out_h > 0:
+        desc_parts.append(f"{out_w}×{out_h}")
+    elif int(scale) >= 2 and res_mode == "scale":
+        desc_parts.append(f"{scale}倍")
+    if int(target_fps) > 0:
+        desc_parts.append(f"{int(target_fps)}fps補間")
     if on_progress:
-        on_progress(15, "高画質化・フレーム補間を実行中…")
+        on_progress(20, f"変換実行中（{' / '.join(desc_parts) or '高画質化'}）…")
 
     cmd = [
         ffmpeg,
