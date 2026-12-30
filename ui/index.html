@@ -20,6 +20,7 @@
       --err: #ef4444;
       --purple: #a855f7;
       --teal: #14b8a6;
+      --video: #f97316;
     }
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
@@ -79,6 +80,14 @@
       background: rgba(20, 184, 166, 0.2);
       color: #99f6e4;
       border: 1px solid rgba(20, 184, 166, 0.45);
+    }
+    .badge-video {
+      font-size: 11px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: rgba(249, 115, 22, 0.2);
+      color: #fed7aa;
+      border: 1px solid rgba(249, 115, 22, 0.48);
     }
     .btn {
       background: var(--panel-2);
@@ -156,6 +165,13 @@
       color: var(--muted);
       font-weight: 500;
     }
+    .btn-video {
+      background: rgba(249, 115, 22, 0.2);
+      border: 1px solid rgba(249, 115, 22, 0.58);
+      color: #fed7aa;
+      font-weight: 600;
+    }
+    .btn-video:hover { background: rgba(249, 115, 22, 0.32); }
 
     .draw-toggle {
       display: inline-flex;
@@ -177,6 +193,12 @@
       border-color: var(--accent);
       color: #bfd6ff;
       box-shadow: 0 0 0 1px rgba(79, 140, 255, 0.35);
+    }
+    .draw-toggle.video-active {
+      background: rgba(249, 115, 22, 0.22);
+      border-color: var(--video);
+      color: #fed7aa;
+      box-shadow: 0 0 0 1px rgba(249, 115, 22, 0.4);
     }
 
     .status-pill {
@@ -224,9 +246,13 @@
       border-bottom-color: rgba(168, 85, 247, 0.4);
       color: #e9d5ff;
     }
+    .model-bar.video {
+      background: rgba(249, 115, 22, 0.12);
+      border-bottom-color: rgba(249, 115, 22, 0.42);
+      color: #fed7aa;
+    }
     .model-bar.info { color: var(--muted); }
 
-    /* 選択中キャラバー */
     .active-char-bar {
       display: none;
       align-items: center;
@@ -249,7 +275,6 @@
       flex-shrink: 0;
     }
 
-    /* 空間融合案内バー */
     .spatial-tip-bar {
       display: none;
       align-items: center;
@@ -265,7 +290,49 @@
     }
     .spatial-tip-bar.show { display: flex; }
 
-    /* AI背景切り抜き ワンクリック導入バー */
+    /* 動画モードツールバー・連結バー */
+    .video-tool-bar {
+      display: none;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      padding: 8px 11px;
+      border-radius: 10px;
+      background: rgba(249, 115, 22, 0.11);
+      border: 1px solid rgba(249, 115, 22, 0.45);
+      font-size: 12px;
+      color: #ffedd5;
+    }
+    .video-tool-bar.show { display: flex; }
+    .video-custom-dims {
+      display: none;
+      align-items: center;
+      gap: 5px;
+    }
+    .video-custom-dims.show { display: inline-flex; }
+    .video-custom-dims input {
+      width: 68px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 4px 6px;
+      font-size: 12px;
+    }
+    .video-chain-bar {
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+      padding: 7px 11px;
+      border-radius: 10px;
+      background: rgba(168, 85, 247, 0.12);
+      border: 1px solid rgba(168, 85, 247, 0.42);
+      font-size: 12px;
+      color: #f3e8ff;
+    }
+    .video-chain-bar.show { display: flex; }
+
     .cutout-bar {
       display: flex;
       flex-direction: column;
@@ -366,6 +433,16 @@
     .msg.ai { align-self: flex-start; background: var(--panel); border: 1px solid var(--border); }
     .msg img { display: block; max-width: 100%; border-radius: 10px; margin-top: 8px; cursor: pointer; }
     .msg img.user-thumb { max-height: 160px; border: 1px solid rgba(255,255,255,0.2); }
+    .msg video {
+      display: block;
+      width: 100%;
+      max-width: 540px;
+      max-height: 360px;
+      border-radius: 10px;
+      margin-top: 8px;
+      background: #000;
+      border: 1px solid var(--border);
+    }
     .msg-tag {
       display: inline-block;
       font-size: 10.5px;
@@ -514,6 +591,10 @@
       border-color: var(--accent);
       box-shadow: 0 0 0 1px rgba(79, 140, 255, 0.25);
     }
+    .composer-input-row textarea.video-mode {
+      border-color: var(--video);
+      box-shadow: 0 0 0 1px rgba(249, 115, 22, 0.3);
+    }
 
     .preview-col {
       padding: 14px;
@@ -535,7 +616,7 @@
       color: var(--muted);
       font-size: 13px;
     }
-    .preview-box img { max-width: 100%; max-height: 100%; border-radius: 8px; }
+    .preview-box img, .preview-box video { max-width: 100%; max-height: 100%; border-radius: 8px; }
     .modal-bg {
       position: fixed;
       inset: 0;
@@ -604,7 +685,6 @@
     .llm-row-info { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; min-width: 0; word-break: break-all; }
     .llm-size { font-size: 11px; color: var(--muted); }
 
-    /* マイキャラ図鑑・2枚合成用 */
     .checker-bg {
       background-color: #20242d;
       background-image:
@@ -729,7 +809,7 @@
   <header>
     <div class="row">
       <div class="brand">Local Canvas Studio</div>
-      <span class="badge" id="versionBadge" title="パッチノート・アップデートを確認">v1.5.0</span>
+      <span class="badge" id="versionBadge" title="パッチノート・アップデートを確認">v1.5.1</span>
       <button class="status-pill" id="statusBtn">
         <span class="dot" id="statusDot"></span>
         <span id="statusText">確認中…</span>
@@ -757,10 +837,10 @@
       <div class="timeline" id="timeline">
         <div class="msg ai">
           ようこそ <b>Local Canvas Studio (LCS)</b> へ。<br>
-          ・そのまま話しかけると <b>通常チャット</b>、<b>「🎨 画像を作成」ON</b> で <b>新規生成・編集</b> ができます。<br>
-          ・<b>👤 キャラ図鑑</b> でキャラを選ぶと、<b>通常チャットでもLLMが特徴を把握</b>し、そのまま新規生成や2枚合成へ使えます。<br>
-          ・<b>✨ 空間融合</b> を ON にすると、リアル写真へキャラを影・寄りかかり・映り込みごと馴染ませられます（キャラ未選択でイチから生成／登録キャラ2枚参照の両対応）。<br>
-          ・生成画像は自動保存されず、<b>「💾 保存」を押した画像だけ</b> 保存されます。
+          ・そのまま話しかけると <b>通常チャット</b>、<b>「🎨 画像を作成」ON</b> で <b>新規生成・編集</b>、<b>「🎬 動画を作成」ON</b> で <b>MiniMax H3 動画生成（T2V / I2V）</b> ができます。<br>
+          ・<b>👤 キャラ図鑑</b> でキャラを選ぶと、チャット相談・画像生成・I2V動画生成すべてに反映されます。<br>
+          ・動画は <b>5秒区切りのリレー延長・連結書き出し</b> や、生成後の <b>高画質化＆フレーム補間</b> に対応しています。<br>
+          ・生成した画像・動画は自動保存されず、<b>「💾 保存」を押したものだけ</b> 保存されます。
           <div class="meta">※処理中は右下のボタンが赤い「■ 停止」に変わり、途中で中断できます。画像は「📎 画像添付」または Ctrl+V で添付できます。</div>
         </div>
       </div>
@@ -773,7 +853,7 @@
             <div style="min-width:0;">
               <div class="row" style="gap:6px; flex-wrap:wrap;">
                 <strong id="activeCharName">選択中キャラ</strong>
-                <span class="badge-ok">チャット＆生成に適用中</span>
+                <span class="badge-ok">チャット・画像・動画に適用中</span>
               </div>
               <div class="meta" id="activeCharSummary" style="margin:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;"></div>
             </div>
@@ -790,17 +870,60 @@
           <div class="row" id="spatialTipActions"></div>
         </div>
 
+        <!-- 🎬 動画生成モードバー -->
+        <div class="video-tool-bar" id="videoToolBar">
+          <strong style="color:#fed7aa;">🎬 MiniMax H3:</strong>
+          <select class="top-select" id="videoFramesSelect" style="max-width:138px;" title="尺（フレーム数）">
+            <option value="73">約3秒 (73f)</option>
+            <option value="124" selected>約5秒 (124f・推奨)</option>
+            <option value="243">約10秒 (243f)</option>
+            <option value="362">約15秒 (362f)</option>
+          </select>
+          <select class="top-select" id="videoResPresetSelect" style="max-width:165px;" title="動画解像度（32の倍数）">
+            <option value="864x480" selected>864×480 (16:9・軽量)</option>
+            <option value="480x864">480×864 (9:16・縦)</option>
+            <option value="640x640">640×640 (1:1)</option>
+            <option value="1152x640">1152×640 (16:9・高画質)</option>
+            <option value="custom">カスタム解像度…</option>
+          </select>
+          <div class="video-custom-dims" id="videoCustomDims">
+            <input type="number" id="videoCustomW" min="384" max="1920" step="32" value="864" title="幅（32の倍数に自動補正）">
+            <span>×</span>
+            <input type="number" id="videoCustomH" min="384" max="1920" step="32" value="480" title="高さ（32の倍数に自動補正）">
+          </div>
+          <label class="check-pill" title="ステレオ音声・セリフ・SE・BGMを同時生成">
+            <input type="checkbox" id="videoAudioCheck" checked>
+            <span>🔊 音声あり</span>
+          </label>
+          <label class="check-pill" id="videoCharStartWrap" style="display:none;" title="画像未添付時に選択キャラの画像を開始フレーム(I2V)に渡す">
+            <input type="checkbox" id="videoCharStartCheck" checked>
+            <span>👤 キャラ画像から動かす</span>
+          </label>
+          <span class="meta" id="videoModelHint" style="margin:0; color:#ffedd5;"></span>
+          <button class="btn btn-xs btn-video" id="videoInstallPackBtn" style="display:none;">⬇ MiniMax H3を導入</button>
+        </div>
+
+        <!-- 🎞️ 動画クリップ連結バー -->
+        <div class="video-chain-bar" id="videoChainBar">
+          <span id="videoChainText">🎞️ 連結リスト: 0本</span>
+          <div class="row">
+            <button class="btn btn-xs btn-ai" id="concatVideosBtn">🎞️ 繋げて1本に書き出す</button>
+            <button class="btn btn-xs" id="clearVideoChainBtn">リストを空にする</button>
+          </div>
+        </div>
+
         <div class="attach-bar" id="attachBar">
           <img id="attachThumb" src="" alt="添付画像" />
           <div style="display:flex; flex-direction:column; gap:3px; min-width:160px; flex:1;">
             <div class="row" style="flex-wrap:wrap;">
               <strong id="attachName">元画像</strong>
+              <span class="badge-video" id="videoStartBadge" style="display:none;">🎬 I2V 開始フレーム</span>
               <span class="mask-badge" id="maskBadge" style="display:none;">🖌️ マスク適用中</span>
               <span class="badge-fusion" id="compBadge" style="display:none;">🖼️ 仮配置セット済</span>
               <span class="badge-fusion" id="fusionBadge" style="display:none;">✨ 空間融合</span>
               <span class="badge-ai" id="nativeEditBadge" style="display:none;">✨ 編集特化モデル</span>
             </div>
-            <span class="meta" style="margin:0;" id="attachHint">作画ONで編集・合成、作画OFFで画像について相談ができます</span>
+            <span class="meta" style="margin:0;" id="attachHint">作画ONで編集・合成、動画ONでI2V、作画OFFで相談ができます</span>
           </div>
           <button class="btn btn-ai" id="autoEditToggleBtn">✨ AI自動範囲認識 ON</button>
           <div class="slider-pill" id="denoiseWrap">
@@ -827,16 +950,17 @@
 
         <div class="composer-tools">
           <button class="draw-toggle" id="drawToggleBtn">🎨 画像を作成</button>
+          <button class="draw-toggle" id="videoToggleBtn" title="MiniMax H3 で動画(T2V/I2V)を生成します">🎬 動画を作成</button>
           <button class="btn btn-fusion off" id="spatialToggleBtn" title="リアル写真へキャラを影・寄りかかり・映り込みごと空間融合します">✨ 空間融合</button>
           <button class="btn" id="attachImgBtn" title="風景写真やイラストを添付（Ctrl+V貼り付けも可）">📎 画像添付</button>
           <button class="btn" id="quickComposeBtn" title="仮配置・色味補正合成・別ポーズ合成を開く">🖼️ 2枚合成</button>
-          <select class="top-select" id="charSelect" style="max-width:170px;" title="チャット＆生成で使うキャラクター">
+          <select class="top-select" id="charSelect" style="max-width:165px;" title="チャット＆生成で使うキャラクター">
             <option value="">キャラ: なし</option>
           </select>
-          <select class="top-select" id="llmQuickSelect" style="max-width:200px;" title="使用する対話用LLM">
+          <select class="top-select" id="llmQuickSelect" style="max-width:190px;" title="使用する対話用LLM">
             <option value="">LLM: 自動選択</option>
           </select>
-          <select class="top-select" id="thinkLevelSelect" style="max-width:138px;" title="LLMの思考モード・トークン上限">
+          <select class="top-select" id="thinkLevelSelect" style="max-width:132px;" title="LLMの思考モード・トークン上限">
             <option value="low">思考: 低（高速）</option>
             <option value="medium" selected>思考: 標準</option>
             <option value="high">思考: 高（じっくり）</option>
@@ -849,7 +973,7 @@
               <option value="photo">画風: 写真調</option>
               <option value="anime">画風: アニメ調</option>
             </select>
-            <select class="top-select" id="loraSelect" style="max-width:180px;">
+            <select class="top-select" id="loraSelect" style="max-width:175px;">
               <option value="">LoRA: なし</option>
             </select>
             <div class="lora-strength-wrap disabled" id="loraStrengthWrap">
@@ -861,7 +985,7 @@
           <span class="meta" id="genState"></span>
         </div>
         <div class="composer-input-row">
-          <textarea id="promptInput" placeholder="構図や雰囲気の相談、選択キャラへの質問など何でもどうぞ（描くときは「🎨 画像を作成」をON）"></textarea>
+          <textarea id="promptInput" placeholder="構図や雰囲気の相談、選択キャラへの質問など何でもどうぞ（描くときは「🎨 画像を作成」または「🎬 動画を作成」をON）"></textarea>
           <button class="btn btn-primary" id="sendBtn" style="padding:0 18px; min-width:96px;">送信</button>
         </div>
       </div>
@@ -875,9 +999,41 @@
           <button class="btn" id="outputsFolderBtn">保存先を開く</button>
         </div>
       </div>
-      <div class="preview-box" id="previewBox">ここに生成した画像が大きく表示されます</div>
-      <div class="meta" id="previewSaveNote" style="margin:0; line-height:1.4;">※画像は自動保存されません。残したい画像だけ「💾 保存」を押してください。</div>
+      <div class="preview-box" id="previewBox">ここに生成した画像・動画が大きく表示されます</div>
+      <div class="meta" id="previewSaveNote" style="margin:0; line-height:1.4;">※自動保存されません。残したいものだけ「💾 保存」を押してください。</div>
     </aside>
+  </div>
+
+  <!-- ✨ 動画の高画質化・フレーム補間モーダル -->
+  <div class="modal-bg" id="videoPostModal">
+    <div class="modal" style="width:min(480px,100%);">
+      <h2>✨ 動画の高画質化・フレーム補間</h2>
+      <div class="meta" id="videoPostTargetInfo" style="margin:0;">対象動画</div>
+      <label>解像度アップスケール
+        <select id="videoPostScale">
+          <option value="2" selected>2倍に高解像度化（例: 864×480 → 1728×960）</option>
+          <option value="1">解像度はそのまま（1倍）</option>
+        </select>
+      </label>
+      <label>フレーム補間（ヌルヌル化）
+        <select id="videoPostFps">
+          <option value="0" selected>補間しない（元のFPSを維持・アニメ向き）</option>
+          <option value="48">48fps へ補間（2倍・滑らか）</option>
+          <option value="60">60fps へ補間（ヌルヌル）</option>
+        </select>
+      </label>
+      <label>仕上げスタイル
+        <select id="videoPostStyle">
+          <option value="anime" selected>🎨 アニメ調（輪郭くっきり）</option>
+          <option value="real">📷 実写・写真調（自然なシャープ）</option>
+        </select>
+      </label>
+      <div class="meta" style="margin:0;">※元の音声トラックを保持したまま別クリップとして書き出します（処理中も停止ボタンで中断可能）。</div>
+      <div class="row" style="justify-content:flex-end;">
+        <button class="btn" onclick="closeModal('videoPostModal')">キャンセル</button>
+        <button class="btn btn-primary" id="runVideoPostBtn">✨ 変換を実行</button>
+      </div>
+    </div>
   </div>
 
   <!-- 👤 マイキャラ図鑑モーダル -->
@@ -940,7 +1096,7 @@
             <input type="text" id="charSummaryInput" placeholder="例：茶色のロングヘア、白いドレス">
           </label>
         </div>
-        <label>英語特徴タグ（prompt_tags / チャット相談・別ポーズ・空間融合で再現）
+        <label>英語特徴タグ（prompt_tags / チャット相談・別ポーズ・空間融合・動画で再現）
           <textarea id="charTagsInput" rows="2"></textarea>
         </label>
         <div class="row" style="justify-content:space-between; flex-wrap:wrap;">
@@ -963,7 +1119,7 @@
     </div>
   </div>
 
-  <!-- 🖼️ 2枚合成（空間融合 / 劣化ゼロ色味影合成 / 単色生成→切り抜き合成） -->
+  <!-- 🖼️ 2枚合成 -->
   <div class="modal-bg" id="composeModal">
     <div class="modal xl">
       <div class="row" style="justify-content:space-between; flex-wrap:wrap;">
@@ -1141,7 +1297,7 @@
     </div>
   </div>
 
-  <!-- セットアップモーダル（エンジン・LLM・編集特化モデル・AI切り抜き） -->
+  <!-- セットアップモーダル（エンジン・LLM・モデルパック・AI切り抜き） -->
   <div class="modal-bg" id="setupModal">
     <div class="modal wide">
       <h2>LCS 環境・セットアップ / モデル管理</h2>
@@ -1163,7 +1319,7 @@
       <hr style="border-color:var(--border);">
       <div style="display:flex; flex-direction:column; gap:8px;">
         <div class="row" style="justify-content:space-between; flex-wrap:wrap;">
-          <strong style="font-size:12.5px;">✨ 空間融合向け・編集特化モデル（ワンクリック導入・両方切替可）</strong>
+          <strong style="font-size:12.5px;">✨ 編集特化・🎬 動画生成モデルパック（ワンクリック導入）</strong>
           <button class="btn btn-danger" id="cancelPackBtn" style="display:none;">■ ダウンロード停止</button>
         </div>
         <div id="editPacksWrap" style="display:flex; flex-direction:column; gap:8px;"></div>
@@ -1214,7 +1370,7 @@
   <div class="modal-bg" id="patchModal">
     <div class="modal wide">
       <div class="row" style="justify-content:space-between; flex-wrap:wrap;">
-        <h2>📋 パッチノート &amp; アップデート（現在 <span id="patchCurVer">v1.5.0</span>）</h2>
+        <h2>📋 パッチノート &amp; アップデート（現在 <span id="patchCurVer">v1.5.1</span>）</h2>
         <div class="row">
           <button class="btn btn-primary" id="checkUpdateBtn">🔄 最新版を確認</button>
           <button class="btn" id="openReleasePageBtn" style="display:none;">GitHub Release</button>
@@ -1249,7 +1405,7 @@
       <h2>詳細設定</h2>
       <div class="tabs">
         <button class="btn" onclick="switchTab('tab1')">基本・メモリ</button>
-        <button class="btn" onclick="switchTab('tab2')">表示・更新</button>
+        <button class="btn" onclick="switchTab('tab2')">動画・表示・更新</button>
         <button class="btn" onclick="switchTab('tab3')">接続（上級）</button>
       </div>
       <div class="tab-pane active" id="tab1">
@@ -1275,6 +1431,12 @@
         </label>
       </div>
       <div class="tab-pane" id="tab2">
+        <label>動画生成の完了待機タイムアウト（分 / 5〜120分）
+          <input type="number" id="cfgVideoTimeoutMin" min="5" max="120" value="30">
+        </label>
+        <label>動画生成のステップ数（8〜40 / 標準: 20）
+          <input type="number" id="cfgVideoSteps" min="8" max="40" value="20">
+        </label>
         <label style="flex-direction:row; align-items:center; gap:8px;">
           <input type="checkbox" id="cfgShowEng">
           裏で作った英語プロンプトを最初から開いて表示する
@@ -1302,8 +1464,8 @@
     let currentW = 1024, currentH = 1024;
     let ratioLocked = true, lockedRatio = 1.0, hiresFixEnabled = true;
 
-    let drawMode = false, autoEditMode = true, spatialFusionMode = false;
-    let compositeMode = ""; // "", "blend", "repose", "spatial", "spatial_placed", "repose_cutout"
+    let drawMode = false, videoMode = false, autoEditMode = true, spatialFusionMode = false;
+    let compositeMode = "";
     let composeParams = null;
     let compPlacedActive = false;
 
@@ -1313,7 +1475,7 @@
     let latestOllamaModels = [], latestOllamaDetails = [], currentSelectedLlm = "";
 
     let latestCutoutStatus = null, prevCutoutBusy = false, cutoutPollTimer = null;
-    let cutoutMode = "anime"; // "anime" | "photo"
+    let cutoutMode = "anime";
     let isRecuttingChar = false, isRecuttingCompose = false;
 
     let latestEditPacks = [], packPollTimer = null, prevPackBusy = false;
@@ -1322,10 +1484,16 @@
 
     let isBusy = false, cancelRequested = false, activeBubble = null;
 
-    const imageStore = [], imageSavedMap = {}, imageSavingSet = new Set(), textStore = [];
+    const imageStore = [], imageSavedMap = {}, imageSavingSet = new Set();
+    const videoStore = [], videoSavedMap = {}, videoSavingSet = new Set();
+    const videoChain = []; // 連結用クリップ一覧 [{ idx, path, duration }]
+    const textStore = [];
+    let currentPreviewType = "none"; // "image" | "video" | "none"
     let currentPreviewIdx = -1;
+    let activeVideoPostIdx = -1;
 
     let attachedImageUrl = "", attachedImageName = "", attachedMaskUrl = "";
+    let attachedStartFramePath = "", extendFromVideoPath = "";
 
     let paintTool = "brush", isDrawingMask = false, lastPt = null, maskUndoStack = [];
 
@@ -1333,7 +1501,7 @@
     let charCutDirty = false, isAnalyzingChar = false;
 
     let compBgUrl = "", compRawCharUrl = "", compCutCharUrl = "";
-    let compCharId = "", compTab = "spatial"; // "spatial" | "direct" | "repose"
+    let compCharId = "", compTab = "spatial";
     let compXRatio = 0.5, compYRatio = 0.58, compScaleRatio = 0.65;
     let compFlipH = false, compShadow = true, compColorMatch = true, compLightWrap = true;
     let compBgImg = null, compCharTrimmed = null, isDraggingComp = false, compDragOffX = 0, compDragOffY = 0;
@@ -1343,6 +1511,7 @@
     const closeModal = (id) => $(id).classList.remove("open");
     const esc = (s) => String(s || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
     const clampDim = (v) => Math.max(256, Math.min(4096, Math.round(Number(v) || 1024)));
+    const round32 = (v) => Math.max(384, Math.min(1920, Math.round((Number(v) || 480) / 32) * 32));
 
     function switchTab(id) {
       document.querySelectorAll(".tab-pane").forEach((el) => el.classList.remove("active"));
@@ -1370,9 +1539,7 @@
           ? "超高解像度（2段階生成 → 指定サイズ仕上げ）"
           : "超高解像度（安全上限で生成 → 指定サイズ仕上げ）";
       } else if (longSide > 1344) {
-        $("sizeQualityHint").textContent = hiresOn
-          ? "高解像度（2段階 Hires.fix）"
-          : "高解像度（1段階直接生成）";
+        $("sizeQualityHint").textContent = hiresOn ? "高解像度（2段階 Hires.fix）" : "高解像度（1段階直接生成）";
       } else {
         $("sizeQualityHint").textContent = "標準サイズ（1段階生成）";
       }
@@ -1396,12 +1563,9 @@
 
     function applyPresetSize(w, h) {
       const nw = clampDim(w), nh = clampDim(h);
-      $("sizeW").value = nw;
-      $("sizeH").value = nh;
-      lockedRatio = nw / nh;
-      ratioLocked = true;
-      syncRatioLockUI();
-      updateSizeModalStatus();
+      $("sizeW").value = nw; $("sizeH").value = nh;
+      lockedRatio = nw / nh; ratioLocked = true;
+      syncRatioLockUI(); updateSizeModalStatus();
     }
 
     function applyAspectRatio(rw, rh) {
@@ -1410,19 +1574,15 @@
       const longSide = Math.max(256, Math.min(4096, Math.max(curW, curH)));
       const nw = rw >= rh ? longSide : clampDim(longSide * (rw / rh));
       const nh = rw >= rh ? clampDim(longSide * (rh / rw)) : longSide;
-      $("sizeW").value = nw;
-      $("sizeH").value = nh;
-      lockedRatio = rw / rh;
-      ratioLocked = true;
-      syncRatioLockUI();
-      updateSizeModalStatus();
+      $("sizeW").value = nw; $("sizeH").value = nh;
+      lockedRatio = rw / rh; ratioLocked = true;
+      syncRatioLockUI(); updateSizeModalStatus();
     }
 
     function swapSize() {
       const w = clampDim($("sizeW").value || currentW);
       const h = clampDim($("sizeH").value || currentH);
-      $("sizeW").value = h;
-      $("sizeH").value = w;
+      $("sizeW").value = h; $("sizeH").value = w;
       lockedRatio = lockedRatio > 0 ? (1.0 / lockedRatio) : (h / w);
       updateSizeModalStatus();
     }
@@ -1432,9 +1592,74 @@
       return latestModels.find((x) => x.name === selName) || null;
     }
 
+    function getInstalledVideoModelObj() {
+      const cur = getCurrentModelObj();
+      if (cur && (cur.is_video_model || cur.family === "MINIMAX_H3")) return cur;
+      return latestModels.find((x) => x.is_video_model || x.family === "MINIMAX_H3") || null;
+    }
+
     function isCurrentModelEditSpecialized() {
       const m = getCurrentModelObj();
       return !!(m && m.is_edit_model);
+    }
+
+    function getSelectedVideoDims() {
+      const preset = $("videoResPresetSelect").value;
+      if (preset === "custom") {
+        return {
+          w: round32($("videoCustomW").value || 864),
+          h: round32($("videoCustomH").value || 480),
+        };
+      }
+      const parts = preset.split("x");
+      return {
+        w: round32(parts[0] || 864),
+        h: round32(parts[1] || 480),
+      };
+    }
+
+    function syncVideoToolbarUI() {
+      const bar = $("videoToolBar");
+      bar.className = videoMode ? "video-tool-bar show" : "video-tool-bar";
+      if (!videoMode) return;
+
+      const isCustom = $("videoResPresetSelect").value === "custom";
+      $("videoCustomDims").className = isCustom ? "video-custom-dims show" : "video-custom-dims";
+
+      const hasChar = !!$("charSelect").value;
+      $("videoCharStartWrap").style.display = (hasChar && !attachedImageUrl) ? "inline-flex" : "none";
+
+      const vm = getInstalledVideoModelObj();
+      const hint = $("videoModelHint");
+      const instBtn = $("videoInstallPackBtn");
+      if (vm) {
+        const missing = (vm.missing_parts && vm.missing_parts.length > 0);
+        hint.textContent = missing ? `⚠️ 不足パーツあり (${vm.name})` : `モデル: ${vm.name}`;
+        instBtn.style.display = "none";
+      } else {
+        hint.textContent = "⚠️ MiniMax H3 未導入";
+        instBtn.style.display = "inline-block";
+      }
+    }
+
+    function syncVideoChainBar() {
+      const bar = $("videoChainBar");
+      if (!videoChain.length) {
+        bar.className = "video-chain-bar";
+        return;
+      }
+      bar.className = "video-chain-bar show";
+      const totalSec = videoChain.reduce((acc, c) => acc + (Number(c.duration) || 5), 0);
+      $("videoChainText").textContent = `🎞️ 連結リスト: ${videoChain.length}本（合計 約${totalSec.toFixed(1)}秒）`;
+      $("concatVideosBtn").disabled = videoChain.length < 2 || isBusy;
+    }
+
+    function addClipToChain(videoIdx, silent = false) {
+      const v = videoStore[videoIdx];
+      if (!v || !v.video_path) return;
+      videoChain.push({ idx: videoIdx, path: v.video_path, duration: v.duration || 5.0 });
+      syncVideoChainBar();
+      if (!silent) addMsg("ai", `🎞️ 動画 #${videoIdx + 1} を連結リストに追加しました（現在 ${videoChain.length} 本）。`);
     }
 
     function syncLoraStrengthUI() {
@@ -1446,7 +1671,7 @@
     }
 
     async function downloadMissingForCurrent() {
-      const target = $("ckptSelect").value;
+      const target = videoMode ? ((getInstalledVideoModelObj() || {}).name || $("ckptSelect").value) : $("ckptSelect").value;
       if (!target || !window.pywebview || !window.pywebview.api) return;
       openModal("setupModal");
       await window.pywebview.api.download_missing_parts_for_model(target);
@@ -1462,7 +1687,7 @@
 
     function updateModelInfoBar() {
       const bar = $("modelBar");
-      const m = getCurrentModelObj();
+      const m = videoMode ? (getInstalledVideoModelObj() || getCurrentModelObj()) : getCurrentModelObj();
       if (!m) {
         bar.className = "model-bar";
         bar.innerHTML = "";
@@ -1494,7 +1719,7 @@
 
       const compatPairs = new Set(["KONTEXT:FLUX", "FLUX:KONTEXT", "QWEN_EDIT:QWEN", "QWEN:QWEN_EDIT"]);
       if (
-        l && m.family && l.family &&
+        !videoMode && l && m.family && l.family &&
         !["UNKNOWN", "AUTO"].includes(m.family) &&
         !["UNKNOWN", "AUTO"].includes(l.family) &&
         m.family !== l.family &&
@@ -1508,7 +1733,10 @@
         return;
       }
 
-      if (m.is_edit_model) {
+      if (m.is_video_model || m.family === "MINIMAX_H3") {
+        bar.className = "model-bar show video";
+        bar.innerHTML = `<span><b>${esc(m.kind_ja)}</b>（${m.size_mb || "?"} MB）— ${esc(m.description)}</span>`;
+      } else if (m.is_edit_model) {
         bar.className = "model-bar show edit";
         bar.innerHTML = `<span><b>${esc(m.kind_ja)}</b>（${m.size_mb || "?"} MB）— ${esc(m.description)}</span>`;
       } else {
@@ -1516,6 +1744,7 @@
         bar.innerHTML = `<span>選択中：<b>${esc(m.kind_ja)}</b>（${esc(m.family_ja || m.family)} / ${m.size_mb || "?"} MB）— ${esc(m.description)}</span>`;
       }
       syncAttachUI();
+      syncVideoToolbarUI();
     }
 
     function renderDiagnosisHtml(diag, fallbackError) {
@@ -1542,9 +1771,7 @@
       sel.innerHTML = `<option value="">自動選択</option>`;
       latestOllamaModels.forEach((m) => {
         const opt = document.createElement("option");
-        opt.value = m;
-        opt.textContent = m;
-        sel.appendChild(opt);
+        opt.value = m; opt.textContent = m; sel.appendChild(opt);
       });
       sel.value = (currentVal && latestOllamaModels.includes(currentVal)) ? currentVal : "";
     }
@@ -1562,9 +1789,7 @@
       qSel.appendChild(autoOpt);
       (details || []).forEach((d) => {
         const opt = document.createElement("option");
-        opt.value = d.name;
-        opt.textContent = `LLM: ${d.name}`;
-        qSel.appendChild(opt);
+        opt.value = d.name; opt.textContent = `LLM: ${d.name}`; qSel.appendChild(opt);
       });
       qSel.value = (configuredLlm && (details || []).some((d) => d.name === configuredLlm)) ? configuredLlm : "";
 
@@ -1576,80 +1801,65 @@
       }
 
       details.forEach((d) => {
-        const row = document.createElement("div");
-        row.className = "llm-row";
-        const info = document.createElement("div");
-        info.className = "llm-row-info";
+        const row = document.createElement("div"); row.className = "llm-row";
+        const info = document.createElement("div"); info.className = "llm-row-info";
         const activeBadge = d.name === selectedLlm ? `<span class="badge-ok">使用中</span>` : "";
         info.innerHTML = `<b>${esc(d.name)}</b> <span class="llm-size">(${d.size_gb} GB)</span> ${activeBadge}`;
 
         const delBtn = document.createElement("button");
-        delBtn.className = "btn btn-danger";
-        delBtn.textContent = "削除";
+        delBtn.className = "btn btn-danger"; delBtn.textContent = "削除";
         let resetTimer = null;
         delBtn.onclick = async () => {
           if (delBtn.dataset.armed !== "1") {
-            delBtn.dataset.armed = "1";
-            delBtn.className = "btn btn-danger armed";
-            delBtn.textContent = "本当に削除？";
+            delBtn.dataset.armed = "1"; delBtn.className = "btn btn-danger armed"; delBtn.textContent = "本当に削除？";
             resetTimer = setTimeout(() => {
-              delBtn.dataset.armed = "0";
-              delBtn.className = "btn btn-danger";
-              delBtn.textContent = "削除";
+              delBtn.dataset.armed = "0"; delBtn.className = "btn btn-danger"; delBtn.textContent = "削除";
             }, 4000);
             return;
           }
           clearTimeout(resetTimer);
-          delBtn.disabled = true;
-          delBtn.textContent = "削除中…";
+          delBtn.disabled = true; delBtn.textContent = "削除中…";
           const res = await window.pywebview.api.delete_llm(d.name);
           if (!res.ok) {
             $("setupMsg").textContent = `削除エラー: ${res.error}`;
-            delBtn.disabled = false;
-            delBtn.dataset.armed = "0";
-            delBtn.className = "btn btn-danger";
-            delBtn.textContent = "削除";
+            delBtn.disabled = false; delBtn.dataset.armed = "0"; delBtn.className = "btn btn-danger"; delBtn.textContent = "削除";
           } else {
             $("setupMsg").textContent = `${d.name} を削除しました（${d.size_gb} GB 解放）`;
             if (appConfig.ollama_model === d.name) appConfig.ollama_model = "";
-            lastLlmUiKey = "";
-            await refreshStatus();
+            lastLlmUiKey = ""; await refreshStatus();
           }
         };
 
-        row.appendChild(info);
-        row.appendChild(delBtn);
-        listEl.appendChild(row);
+        row.appendChild(info); row.appendChild(delBtn); listEl.appendChild(row);
       });
     }
 
-    // ===== 選択中キャラバー同期 =====
     function syncActiveCharBar() {
       const cid = $("charSelect").value || "";
       const bar = $("activeCharBar");
       if (!cid) {
         bar.className = "active-char-bar";
-        syncSpatialTipBar();
+        syncSpatialTipBar(); syncVideoToolbarUI();
         return;
       }
       const ch = latestCharacters.find((x) => x.id === cid);
       if (!ch) {
         bar.className = "active-char-bar";
-        syncSpatialTipBar();
+        syncSpatialTipBar(); syncVideoToolbarUI();
         return;
       }
       bar.className = "active-char-bar show";
       $("activeCharThumb").src = ch.thumb_data_url || "";
       $("activeCharName").textContent = `👤 ${ch.name}`;
       $("activeCharSummary").textContent = ch.summary_ja || ch.prompt_tags || "登録済みキャラクター";
-      syncSpatialTipBar();
+      syncSpatialTipBar(); syncVideoToolbarUI();
     }
 
     function syncSpatialTipBar() {
       const bar = $("spatialTipBar");
       const actions = $("spatialTipActions");
       actions.innerHTML = "";
-      if (!spatialFusionMode) {
+      if (!spatialFusionMode || videoMode) {
         bar.className = "spatial-tip-bar";
         return;
       }
@@ -1697,7 +1907,6 @@
       }
     }
 
-    // ===== 切り抜きモード切替（イラスト用 / 実写用） =====
     function syncCutoutModeButtons() {
       const isPhoto = cutoutMode === "photo";
       $("charModeAnimeBtn").className = isPhoto ? "btn" : "btn btn-active";
@@ -1712,8 +1921,7 @@
     async function setCutoutMode(mode) {
       const next = mode === "photo" ? "photo" : "anime";
       if (cutoutMode === next) return;
-      cutoutMode = next;
-      syncCutoutModeButtons();
+      cutoutMode = next; syncCutoutModeButtons();
       if ($("charModal").classList.contains("open") && $("charEditorCard").classList.contains("show") && charDraftOrigUrl) {
         await refreshCharCutoutPreview(false);
       }
@@ -1722,7 +1930,6 @@
       }
     }
 
-    // ===== AI背景切り抜き ワンクリック導入バー =====
     const CUTOUT_BAR_IDS = ["charCutoutBar", "composeCutoutBar", "setupCutoutBar"];
     function ensureCutoutBarDOM(containerId) {
       const el = $(containerId);
@@ -1752,8 +1959,7 @@
       const isBusyInst = !!st.busy;
       const hasEnginePy = !!st.has_engine_python;
 
-      latestCutoutStatus = st;
-      prevCutoutBusy = isBusyInst;
+      latestCutoutStatus = st; prevCutoutBusy = isBusyInst;
 
       CUTOUT_BAR_IDS.forEach((cid) => {
         const el = ensureCutoutBarDOM(cid);
@@ -1771,18 +1977,13 @@
           barClass += " ready";
           titleEl.textContent = "✅ AI高精度切り抜き: 利用可能（イラスト用・実写用対応）";
           msgEl.textContent = "各モードのモデルは初回使用時に lcs_data 内へ自動取得されます（追加導入不要）。";
-          instBtn.style.display = "none";
-          setupBtn.style.display = "none";
-          progWrap.style.display = "none";
+          instBtn.style.display = "none"; setupBtn.style.display = "none"; progWrap.style.display = "none";
         } else if (isBusyInst) {
           barClass += " busy";
           titleEl.textContent = "⏳ AI切り抜きエンジンを自動導入しています…";
           msgEl.textContent = st.message || "処理中…";
-          instBtn.style.display = "inline-block";
-          instBtn.disabled = true;
-          instBtn.textContent = "導入中…";
-          setupBtn.style.display = "none";
-          progWrap.style.display = "block";
+          instBtn.style.display = "inline-block"; instBtn.disabled = true; instBtn.textContent = "導入中…";
+          setupBtn.style.display = "none"; progWrap.style.display = "block";
           progBar.style.width = `${Math.max(0, Math.min(100, Number(st.progress) || 0))}%`;
         } else if (!hasEnginePy) {
           barClass += " warn";
@@ -1794,11 +1995,9 @@
         } else {
           titleEl.textContent = "✨ AI高精度切り抜き（未導入）";
           msgEl.textContent = "ボタン1回で自動導入できます（安全なCPU版・lcs_data内に保存）。";
-          instBtn.style.display = "inline-block";
-          instBtn.disabled = false;
+          instBtn.style.display = "inline-block"; instBtn.disabled = false;
           instBtn.textContent = st.error ? "もう一度導入を試す" : "✨ AI切り抜きをワンクリック導入";
-          setupBtn.style.display = "none";
-          progWrap.style.display = "none";
+          setupBtn.style.display = "none"; progWrap.style.display = "none";
         }
 
         el.className = barClass;
@@ -1846,7 +2045,6 @@
       }
     }
 
-    // ===== 編集特化モデルパック描画 =====
     function renderEditPacksUI(packStatus) {
       if (!packStatus) return;
       latestEditPacks = packStatus.packs || [];
@@ -1857,14 +2055,19 @@
       latestEditPacks.forEach((p) => {
         const card = document.createElement("div");
         card.className = "pack-card";
+        const isVid = p.family === "MINIMAX_H3";
         const statusBadge = p.installed
           ? `<span class="badge-ok">導入済み (${p.installed_files}/${p.total_files})</span>`
-          : `<span class="badge-ai">${esc(p.badge)}</span>`;
+          : `<span class="${isVid ? "badge-video" : "badge-ai"}">${esc(p.badge)}</span>`;
         const btn = document.createElement("button");
         if (p.installed) {
-          btn.className = "btn btn-fusion";
-          btn.textContent = "このモデルに切替";
-          btn.onclick = () => { switchToModelByFilename(p.model_filename); closeModal("setupModal"); };
+          btn.className = isVid ? "btn btn-video" : "btn btn-fusion";
+          btn.textContent = isVid ? "🎬 動画モードで使う" : "このモデルに切替";
+          btn.onclick = () => {
+            if (isVid) setVideoMode(true);
+            else switchToModelByFilename(p.model_filename);
+            closeModal("setupModal");
+          };
         } else {
           btn.className = "btn btn-primary";
           btn.disabled = !!dl.busy;
@@ -1872,7 +2075,7 @@
           btn.onclick = () => startPackInstall(p.id);
         }
         card.innerHTML =
-          `<div class="pack-card-head"><div><b>${esc(p.name)}</b> ${statusBadge}</div></div>` +
+          `<div class="pack-card-head"><div><b>${isVid ? "🎬 " : ""}${esc(p.name)}</b> ${statusBadge}</div></div>` +
           `<div class="meta" style="margin:0;">${esc(p.description)}</div>`;
         card.querySelector(".pack-card-head").appendChild(btn);
         wrap.appendChild(card);
@@ -1901,7 +2104,7 @@
       } else if (!isPackBusy && packPollTimer) {
         clearInterval(packPollTimer); packPollTimer = null;
       }
-      syncSpatialTipBar();
+      syncSpatialTipBar(); syncVideoToolbarUI();
     }
 
     async function startPackInstall(packId) {
@@ -1912,13 +2115,10 @@
       if (r && r.ok) renderEditPacksUI(r);
     }
 
-    // ===== パッチノート & 自動アップデート UI =====
     function renderPatchNotesList(notes) {
-      const wrap = $("patchNotesList");
-      wrap.innerHTML = "";
+      const wrap = $("patchNotesList"); wrap.innerHTML = "";
       (notes || []).forEach((n) => {
-        const card = document.createElement("div");
-        card.className = "patch-card";
+        const card = document.createElement("div"); card.className = "patch-card";
         const itemsHtml = (n.items && n.items.length)
           ? `<ul>${n.items.map((it) => `<li>${esc(it)}</li>`).join("")}</ul>`
           : "";
@@ -1935,7 +2135,7 @@
     function applyUpdateStateUI(st) {
       if (!st) return;
       latestUpdateState = st;
-      $("patchCurVer").textContent = `v${st.current_version || "1.5.0"}`;
+      $("patchCurVer").textContent = `v${st.current_version || "1.5.1"}`;
       $("versionBadge").textContent = st.has_update ? `v${st.current_version} ↑` : `v${st.current_version}`;
       $("versionBadge").className = st.has_update ? "badge btn-warn" : "badge";
 
@@ -1980,7 +2180,7 @@
       }
     }
 
-    // ===== 💾 生成画像の手動保存 UI =====
+    // ===== 💾 画像・動画の手動保存 UI =====
     function syncSaveButtonsForIdx(idx) {
       const savedName = imageSavedMap[idx] || "";
       const isSaving = imageSavingSet.has(idx);
@@ -1989,12 +2189,29 @@
         else if (savedName) { btn.disabled = true; btn.className = "btn btn-save saved"; btn.textContent = "✓ 保存済み"; btn.title = `保存済み: ${savedName}`; }
         else { btn.disabled = false; btn.className = "btn btn-save"; btn.textContent = "💾 保存"; }
       });
-      if (currentPreviewIdx === idx) {
+      if (currentPreviewType === "image" && currentPreviewIdx === idx) {
         const pBtn = $("previewSaveBtn"), pNote = $("previewSaveNote");
         pBtn.style.display = "inline-block";
         if (isSaving) { pBtn.disabled = true; pBtn.className = "btn btn-save"; pBtn.textContent = "保存中…"; pNote.textContent = "保存中…"; }
         else if (savedName) { pBtn.disabled = true; pBtn.className = "btn btn-save saved"; pBtn.textContent = "✓ 保存済み"; pNote.textContent = `✅ 保存済み: ${savedName}`; }
         else { pBtn.disabled = false; pBtn.className = "btn btn-save"; pBtn.textContent = "💾 保存"; pNote.textContent = "未保存（同じトーク画面にある間はいつでも保存できます）"; }
+      }
+    }
+
+    function syncVideoSaveButtonsForIdx(idx) {
+      const savedName = videoSavedMap[idx] || "";
+      const isSaving = videoSavingSet.has(idx);
+      document.querySelectorAll(`[data-save-vid-idx="${idx}"]`).forEach((btn) => {
+        if (isSaving) { btn.disabled = true; btn.className = "btn btn-save"; btn.textContent = "保存中…"; }
+        else if (savedName) { btn.disabled = true; btn.className = "btn btn-save saved"; btn.textContent = "✓ 保存済み"; btn.title = `保存済み: ${savedName}`; }
+        else { btn.disabled = false; btn.className = "btn btn-save"; btn.textContent = "💾 動画を保存"; }
+      });
+      if (currentPreviewType === "video" && currentPreviewIdx === idx) {
+        const pBtn = $("previewSaveBtn"), pNote = $("previewSaveNote");
+        pBtn.style.display = "inline-block";
+        if (isSaving) { pBtn.disabled = true; pBtn.className = "btn btn-save"; pBtn.textContent = "保存中…"; pNote.textContent = "動画を保存中…"; }
+        else if (savedName) { pBtn.disabled = true; pBtn.className = "btn btn-save saved"; pBtn.textContent = "✓ 保存済み"; pNote.textContent = `✅ 動画保存済み: ${savedName}`; }
+        else { pBtn.disabled = false; pBtn.className = "btn btn-save"; pBtn.textContent = "💾 動画を保存"; pNote.textContent = "未保存（保存を押すと outputs フォルダへ MP4 保存されます）"; }
       }
     }
 
@@ -2013,17 +2230,28 @@
       }
     }
 
-    // ===== テキストコピー・復元 =====
+    async function saveVideoFromStore(idx) {
+      const v = videoStore[idx];
+      if (!v || !v.video_path || !window.pywebview || !window.pywebview.api || videoSavedMap[idx] || videoSavingSet.has(idx)) return;
+      videoSavingSet.add(idx); syncVideoSaveButtonsForIdx(idx);
+      try {
+        const res = await window.pywebview.api.save_video(v.video_path, v.mode || "");
+        if (res && res.ok) videoSavedMap[idx] = res.filename || "saved.mp4";
+        else $("previewSaveNote").textContent = `⚠️ ${(res && res.error) || "保存に失敗しました"}`;
+      } catch (e) {
+        $("previewSaveNote").textContent = `⚠️ 動画保存エラー: ${e}`;
+      } finally {
+        videoSavingSet.delete(idx); syncVideoSaveButtonsForIdx(idx);
+      }
+    }
+
     function saveCopyText(str) { return textStore.push(String(str || "")) - 1; }
     function restoreTextFromStore(idx) { $("promptInput").value = textStore[idx] ?? ""; $("promptInput").focus(); }
     async function copyFromStore(idx, btnEl) {
       const text = textStore[idx] ?? "";
       let ok = false;
       try {
-        if (navigator.clipboard && navigator.clipboard.writeText) {
-          await navigator.clipboard.writeText(text);
-          ok = true;
-        }
+        if (navigator.clipboard && navigator.clipboard.writeText) { await navigator.clipboard.writeText(text); ok = true; }
       } catch (_) {}
       if (!ok) {
         const ta = document.createElement("textarea");
@@ -2046,14 +2274,74 @@
       sendPrompt();
     }
 
-    // ===== モード同期 =====
+    // ===== モード同期（チャット / 画像 / 動画 / 空間融合） =====
+    function setVideoMode(on) {
+      videoMode = !!on;
+      if (videoMode) {
+        drawMode = false;
+        spatialFusionMode = false;
+        compositeMode = "";
+        $("spatialToggleBtn").className = "btn btn-fusion off";
+        $("spatialToggleBtn").textContent = "✨ 空間融合";
+      } else {
+        attachedStartFramePath = "";
+        extendFromVideoPath = "";
+      }
+      syncModeUI();
+    }
+
     function setDrawMode(on) {
       drawMode = !!on;
-      const btn = $("drawToggleBtn"), tools = $("drawOnlyTools"), input = $("promptInput"), sendBtn = $("sendBtn");
-      const isEditSpec = isCurrentModelEditSpecialized();
       if (drawMode) {
-        btn.className = "draw-toggle active"; btn.textContent = "🎨 画像を作成 ON";
-        tools.className = "draw-only-tools"; input.className = "draw-mode";
+        videoMode = false;
+        attachedStartFramePath = "";
+        extendFromVideoPath = "";
+      }
+      syncModeUI();
+    }
+
+    function setSpatialFusionMode(on) {
+      spatialFusionMode = !!on;
+      const btn = $("spatialToggleBtn");
+      btn.className = spatialFusionMode ? "btn btn-fusion" : "btn btn-fusion off";
+      btn.textContent = spatialFusionMode ? "✨ 空間融合 ON" : "✨ 空間融合";
+      if (spatialFusionMode) {
+        videoMode = false;
+        drawMode = true;
+        compositeMode = (attachedImageUrl && compPlacedActive) ? "spatial_placed" : "spatial";
+      } else if (compositeMode === "spatial" || compositeMode === "spatial_placed") {
+        compositeMode = "";
+      }
+      syncModeUI();
+    }
+
+    function syncModeUI() {
+      const drawBtn = $("drawToggleBtn"), vidBtn = $("videoToggleBtn");
+      const tools = $("drawOnlyTools"), input = $("promptInput"), sendBtn = $("sendBtn");
+      const isEditSpec = isCurrentModelEditSpecialized();
+
+      drawBtn.className = drawMode ? "draw-toggle active" : "draw-toggle";
+      drawBtn.textContent = drawMode ? "🎨 画像を作成 ON" : "🎨 画像を作成";
+      vidBtn.className = videoMode ? "draw-toggle video-active" : "draw-toggle";
+      vidBtn.textContent = videoMode ? "🎬 動画を作成 ON" : "🎬 動画を作成";
+
+      if (videoMode) {
+        tools.className = "draw-only-tools dim";
+        input.className = "video-mode";
+        const { w, h } = getSelectedVideoDims();
+        if (extendFromVideoPath) {
+          input.placeholder = "この続きの5秒の動き・カメラ・セリフを入力（例：そのまま振り返って微笑み「ありがとう」と言う）";
+          if (!isBusy) sendBtn.textContent = "🎬 続きを生成";
+        } else if (attachedImageUrl) {
+          input.placeholder = `添付画像を動かす指示・カメラ・セリフ/SEを入力（I2V / ${w}×${h}）`;
+          if (!isBusy) sendBtn.textContent = "🎬 動画生成(I2V)";
+        } else {
+          input.placeholder = `作りたい動画のシーン・動き・カメラワーク・セリフ/BGMを入力（T2V / ${w}×${h}）`;
+          if (!isBusy) sendBtn.textContent = "🎬 動画生成";
+        }
+      } else if (drawMode) {
+        tools.className = "draw-only-tools";
+        input.className = "draw-mode";
         if (spatialFusionMode) {
           input.placeholder = attachedImageUrl
             ? "空間融合の指示（例：デッキの手すりに寄りかからせて、日差しに合った影と映り込みを付けて）"
@@ -2084,40 +2372,33 @@
           if (!isBusy) sendBtn.textContent = "🎨 生成";
         }
       } else {
-        btn.className = "draw-toggle"; btn.textContent = "🎨 画像を作成";
-        tools.className = "draw-only-tools dim"; input.className = "";
+        tools.className = "draw-only-tools dim";
+        input.className = "";
         input.placeholder = attachedImageUrl
-          ? "添付画像について相談できます（修正・融合するときは「🎨 画像を作成」をON）"
-          : "構図や雰囲気の相談、選択キャラへの質問など何でもどうぞ（描くときは「🎨 画像を作成」をON）";
+          ? "添付画像について相談できます（編集は「🎨 画像を作成」、動かすときは「🎬 動画を作成」をON）"
+          : "構図や雰囲気の相談、選択キャラへの質問など何でもどうぞ（描くときは「🎨 画像を作成」または「🎬 動画を作成」をON）";
         if (!isBusy) sendBtn.textContent = "送信";
       }
-    }
 
-    function setSpatialFusionMode(on) {
-      spatialFusionMode = !!on;
-      const btn = $("spatialToggleBtn");
-      btn.className = spatialFusionMode ? "btn btn-fusion" : "btn btn-fusion off";
-      btn.textContent = spatialFusionMode ? "✨ 空間融合 ON" : "✨ 空間融合";
-      if (spatialFusionMode) {
-        setDrawMode(true);
-        compositeMode = (attachedImageUrl && compPlacedActive) ? "spatial_placed" : "spatial";
-      } else if (compositeMode === "spatial" || compositeMode === "spatial_placed") {
-        compositeMode = "";
-      }
+      syncVideoToolbarUI();
       syncSpatialTipBar();
       syncAttachUI();
+      updateModelInfoBar();
     }
 
     function setAttachedImage(dataUrl, name, openInpaintAfter = false) {
       attachedImageUrl = dataUrl || "";
       attachedImageName = name || "添付画像";
       attachedMaskUrl = "";
+      attachedStartFramePath = "";
+      extendFromVideoPath = "";
       composeParams = null;
       compPlacedActive = false;
       compositeMode = spatialFusionMode ? "spatial" : "";
       $("eraseBgCheck").checked = false;
       syncAttachUI();
       syncSpatialTipBar();
+      syncVideoToolbarUI();
       if (attachedImageUrl && openInpaintAfter) {
         setDrawMode(true);
         openInpaintEditor();
@@ -2128,34 +2409,40 @@
       attachedImageUrl = "";
       attachedImageName = "";
       attachedMaskUrl = "";
+      attachedStartFramePath = "";
+      extendFromVideoPath = "";
       composeParams = null;
       compPlacedActive = false;
       compositeMode = spatialFusionMode ? "spatial" : "";
       $("eraseBgCheck").checked = false;
       syncAttachUI();
       syncSpatialTipBar();
+      syncVideoToolbarUI();
     }
 
     function syncAttachUI() {
       const bar = $("attachBar");
       if (!attachedImageUrl) {
         bar.className = "attach-bar";
-        setDrawMode(drawMode);
         return;
       }
       const isEditSpec = isCurrentModelEditSpecialized();
       bar.className = "attach-bar show";
       $("attachThumb").src = attachedImageUrl;
       $("attachName").textContent = attachedImageName;
-      $("maskBadge").style.display = (attachedMaskUrl && compositeMode === "") ? "inline-block" : "none";
-      $("compBadge").style.display = (compositeMode === "blend" || compositeMode === "repose_cutout") ? "inline-block" : "none";
+
+      $("videoStartBadge").style.display = videoMode ? "inline-block" : "none";
+      $("videoStartBadge").textContent = extendFromVideoPath ? "🎬 続き5秒の開始フレーム" : "🎬 I2V 開始フレーム";
+
+      $("maskBadge").style.display = (!videoMode && attachedMaskUrl && compositeMode === "") ? "inline-block" : "none";
+      $("compBadge").style.display = (!videoMode && (compositeMode === "blend" || compositeMode === "repose_cutout")) ? "inline-block" : "none";
       $("compBadge").textContent = compositeMode === "blend" ? "🖼️ 2枚合成（馴染ませ）" : "🔄 2ステップ別ポーズ";
-      $("fusionBadge").style.display = (spatialFusionMode || compositeMode === "spatial" || compositeMode === "spatial_placed") ? "inline-block" : "none";
-      $("clearMaskBtn").style.display = attachedMaskUrl ? "inline-block" : "none";
-      $("nativeEditBadge").style.display = (isEditSpec && !attachedMaskUrl) ? "inline-block" : "none";
+      $("fusionBadge").style.display = (!videoMode && (spatialFusionMode || compositeMode === "spatial" || compositeMode === "spatial_placed")) ? "inline-block" : "none";
+      $("clearMaskBtn").style.display = (!videoMode && attachedMaskUrl) ? "inline-block" : "none";
+      $("nativeEditBadge").style.display = (!videoMode && isEditSpec && !attachedMaskUrl) ? "inline-block" : "none";
 
       const autoBtn = $("autoEditToggleBtn");
-      if (isEditSpec || attachedMaskUrl || compositeMode || spatialFusionMode) {
+      if (videoMode || isEditSpec || attachedMaskUrl || compositeMode || spatialFusionMode) {
         autoBtn.style.display = "none";
       } else {
         autoBtn.style.display = "inline-block";
@@ -2163,10 +2450,17 @@
         autoBtn.textContent = autoEditMode ? "✨ AI自動範囲認識 ON" : "AI自動範囲認識 OFF";
       }
 
-      $("inpaintOptsWrap").style.display = (attachedMaskUrl && compositeMode === "") ? "inline-flex" : "none";
+      $("inpaintOptsWrap").style.display = (!videoMode && attachedMaskUrl && compositeMode === "") ? "inline-flex" : "none";
+      $("denoiseWrap").style.display = videoMode ? "none" : "inline-flex";
       $("denoiseWrap").style.opacity = (isEditSpec && !attachedMaskUrl) ? "0.45" : "1";
+      $("openInpaintBtn").style.display = videoMode ? "none" : "inline-block";
+      $("openComposeBtn").style.display = videoMode ? "none" : "inline-block";
 
-      if (compositeMode === "repose_cutout") $("attachHint").textContent = "単色生成→AI切り抜き→色味＆接地影合成の2ステップで別ポーズを作ります。";
+      if (videoMode) {
+        $("attachHint").textContent = extendFromVideoPath
+          ? "前の動画の末尾フレームをセット済み。続きの動きを指示して送信してください。"
+          : "この画像を開始フレーム（LoadImage）として MiniMax H3 で動画化します。";
+      } else if (compositeMode === "repose_cutout") $("attachHint").textContent = "単色生成→AI切り抜き→色味＆接地影合成の2ステップで別ポーズを作ります。";
       else if (compositeMode === "blend") $("attachHint").textContent = "配置済みキャラの馴染ませ仕上げ（推奨強さ: 0.25）。";
       else if (spatialFusionMode || compositeMode === "spatial" || compositeMode === "spatial_placed") $("attachHint").textContent = "空間融合モード：背景写真へ影・寄りかかり・映り込みごと馴染ませます。";
       else if (attachedMaskUrl) $("attachHint").textContent = "赤く塗った範囲を優先して描き直します。";
@@ -2175,7 +2469,6 @@
       else $("attachHint").textContent = "全体改変(img2img)：スライダーの強さで画像全体を書き換えます。";
 
       $("denoiseVal").textContent = parseFloat($("denoiseSlider").value || "0.65").toFixed(2);
-      setDrawMode(drawMode);
     }
 
     function startEditFromStore(idx, withInpaint) {
@@ -2185,6 +2478,46 @@
       $("denoiseSlider").value = withInpaint ? "0.80" : "0.65";
       setAttachedImage(url, `生成画像 #${idx + 1}`, withInpaint);
       $("promptInput").focus();
+    }
+
+    function startVideoFromImageStore(idx) {
+      const url = imageStore[idx];
+      if (!url) return;
+      setAttachedImage(url, `生成画像 #${idx + 1} (I2V)`, false);
+      setVideoMode(true);
+      $("promptInput").focus();
+    }
+
+    async function startExtendFromVideo(videoIdx) {
+      const v = videoStore[videoIdx];
+      if (!v || !v.video_path || !window.pywebview || !window.pywebview.api || isBusy) return;
+      const res = await window.pywebview.api.extract_video_last_frame(v.video_path);
+      if (!res || !res.ok) {
+        addMsg("ai", `⚠️ 最終フレームの抽出に失敗しました: ${esc((res && res.error) || "不明なエラー")}`);
+        return;
+      }
+      // 連結リストにこの元動画がまだ末尾になければ自動追加
+      if (!videoChain.length || videoChain[videoChain.length - 1].path !== v.video_path) {
+        addClipToChain(videoIdx, true);
+      }
+      attachedImageUrl = res.image_data_url;
+      attachedImageName = `動画 #${videoIdx + 1} の末尾フレーム`;
+      attachedStartFramePath = res.frame_path || "";
+      extendFromVideoPath = v.video_path;
+      attachedMaskUrl = "";
+      setVideoMode(true);
+      $("promptInput").focus();
+    }
+
+    function openVideoPostModal(videoIdx) {
+      const v = videoStore[videoIdx];
+      if (!v || !v.video_path) return;
+      activeVideoPostIdx = videoIdx;
+      $("videoPostTargetInfo").textContent = `対象: 動画 #${videoIdx + 1}（${v.width || "?"}×${v.height || "?"} / ${v.fps || 24}fps / 約${v.duration || "?"}秒）`;
+      $("videoPostScale").value = String(appConfig.video_upscale_scale || 2);
+      $("videoPostFps").value = String(appConfig.video_interp_fps || 0);
+      $("videoPostStyle").value = appConfig.video_post_style || "anime";
+      openModal("videoPostModal");
     }
 
     // ===== 2枚合成エディタ =====
@@ -2327,11 +2660,10 @@
       openModal("composeModal");
     }
 
-    // ===== インペイント（ブラシ＋AI自動下塗り）エディタ =====
+    // ===== インペイント =====
     function drawBinaryMaskOnCanvas(maskDataUrl) {
       return new Promise((resolve) => {
-        const c = $("inpaintMaskCanvas");
-        const mCtx = c.getContext("2d");
+        const c = $("inpaintMaskCanvas"), mCtx = c.getContext("2d");
         const w = c.width, h = c.height;
         const mImg = new Image();
         mImg.onload = () => {
@@ -2400,8 +2732,7 @@
     }
 
     function getCanvasPoint(e) {
-      const c = $("inpaintMaskCanvas");
-      const rect = c.getBoundingClientRect();
+      const c = $("inpaintMaskCanvas"), rect = c.getBoundingClientRect();
       return {
         x: (e.clientX - rect.left) * (c.width / rect.width),
         y: (e.clientY - rect.top) * (c.height / rect.height),
@@ -2409,32 +2740,24 @@
     }
 
     function pushMaskUndo() {
-      const c = $("inpaintMaskCanvas");
-      const ctx = c.getContext("2d");
+      const c = $("inpaintMaskCanvas"), ctx = c.getContext("2d");
       maskUndoStack.push(ctx.getImageData(0, 0, c.width, c.height));
       if (maskUndoStack.length > 15) maskUndoStack.shift();
     }
 
     function drawMaskStroke(from, to) {
-      const c = $("inpaintMaskCanvas");
-      const ctx = c.getContext("2d");
+      const c = $("inpaintMaskCanvas"), ctx = c.getContext("2d");
       const size = parseInt($("brushSizeSlider").value || "44", 10);
       ctx.save();
       ctx.lineCap = "round"; ctx.lineJoin = "round"; ctx.lineWidth = size;
-      if (paintTool === "eraser") {
-        ctx.globalCompositeOperation = "destination-out";
-        ctx.strokeStyle = "rgba(0,0,0,1)";
-      } else {
-        ctx.globalCompositeOperation = "source-over";
-        ctx.strokeStyle = "rgba(255,56,76,1)";
-      }
+      if (paintTool === "eraser") { ctx.globalCompositeOperation = "destination-out"; ctx.strokeStyle = "rgba(0,0,0,1)"; }
+      else { ctx.globalCompositeOperation = "source-over"; ctx.strokeStyle = "rgba(255,56,76,1)"; }
       ctx.beginPath(); ctx.moveTo(from.x, from.y); ctx.lineTo(to.x, to.y); ctx.stroke();
       ctx.restore();
     }
 
     function exportBinaryMaskDataUrl() {
-      const c = $("inpaintMaskCanvas");
-      const ctx = c.getContext("2d");
+      const c = $("inpaintMaskCanvas"), ctx = c.getContext("2d");
       const src = ctx.getImageData(0, 0, c.width, c.height);
       let hasPainted = false;
       const out = document.createElement("canvas"); out.width = c.width; out.height = c.height;
@@ -2480,6 +2803,19 @@
       } catch (_) {}
     }
 
+    async function sendCharToVideo(charId) {
+      if (!window.pywebview || !window.pywebview.api) return;
+      const res = await window.pywebview.api.get_character_detail(charId);
+      $("charSelect").value = charId;
+      syncActiveCharBar();
+      if (res.ok && res.character && res.character.image_data_url) {
+        setAttachedImage(res.character.image_data_url, `キャラ: ${res.character.name} (I2V)`, false);
+      }
+      setVideoMode(true);
+      closeModal("charModal");
+      $("promptInput").focus();
+    }
+
     function renderCharGrid() {
       const wrap = $("charListWrap"); wrap.innerHTML = "";
       if (!latestCharacters.length) { wrap.innerHTML = `<div class="meta">まだ保存済みキャラクターがありません。</div>`; return; }
@@ -2494,6 +2830,8 @@
         useBtn.onclick = () => { $("charSelect").value = c.id; syncActiveCharBar(); closeModal("charModal"); };
         const compBtn = document.createElement("button"); compBtn.className = "btn btn-xs btn-fusion"; compBtn.textContent = "🖼️ 合成へ";
         compBtn.onclick = () => { closeModal("charModal"); openComposeModal(c.id); };
+        const vidBtn = document.createElement("button"); vidBtn.className = "btn btn-xs btn-video"; vidBtn.textContent = "🎬 動画へ";
+        vidBtn.onclick = () => sendCharToVideo(c.id);
         const editBtn = document.createElement("button"); editBtn.className = "btn btn-xs"; editBtn.textContent = "編集";
         editBtn.onclick = () => openEditCharacter(c.id);
         const delBtn = document.createElement("button"); delBtn.className = "btn btn-xs btn-danger"; delBtn.textContent = "削除";
@@ -2508,7 +2846,7 @@
           const r = await window.pywebview.api.remove_character(c.id);
           if (r.ok) { if ($("charSelect").value === c.id) $("charSelect").value = ""; lastCharUiKey = ""; await refreshCharacters(); }
         };
-        acts.append(useBtn, compBtn, editBtn, delBtn);
+        acts.append(useBtn, compBtn, vidBtn, editBtn, delBtn);
         wrap.appendChild(card);
       });
     }
@@ -2580,22 +2918,69 @@
       } finally { isAnalyzingChar = false; $("charAnalyzeBtn").disabled = false; $("charStopAnalyzeBtn").style.display = "none"; }
     }
 
-    // ===== 送受信 =====
+    // ===== 送受信・プレビュー・非同期動画ジョブ =====
     function addMsg(role, html) {
       const div = document.createElement("div"); div.className = `msg ${role}`; div.innerHTML = html;
       $("timeline").appendChild(div); $("timeline").scrollTop = $("timeline").scrollHeight; return div;
     }
+
     function showPreviewByIndex(idx) {
       const url = imageStore[idx]; if (!url) return;
-      currentPreviewIdx = idx; $("previewTitle").textContent = `プレビュー (#${idx + 1})`;
-      $("previewBox").innerHTML = `<img src="${url}">`; syncSaveButtonsForIdx(idx);
+      currentPreviewType = "image"; currentPreviewIdx = idx;
+      $("previewTitle").textContent = `画像プレビュー (#${idx + 1})`;
+      $("previewBox").innerHTML = `<img src="${url}">`;
+      syncSaveButtonsForIdx(idx);
+    }
+
+    function showVideoPreviewByIndex(idx) {
+      const v = videoStore[idx]; if (!v || !v.play_url) return;
+      currentPreviewType = "video"; currentPreviewIdx = idx;
+      $("previewTitle").textContent = `🎬 動画プレビュー (#${idx + 1})`;
+      $("previewBox").innerHTML = `<video src="${esc(v.play_url)}" controls loop playsinline></video>`;
+      syncVideoSaveButtonsForIdx(idx);
+    }
+
+    function renderVideoResultBubble(bubble, res, taskType) {
+      const idx = videoStore.push(res) - 1;
+      const openAttr = appConfig.show_english_prompt ? " open" : "";
+      let engHtml = "", promptCopyBtn = "";
+      if (res.english_prompt) {
+        const pCopyIdx = saveCopyText(res.english_prompt);
+        engHtml = `<details class="prompt-detail"${openAttr}><summary>動画用プロンプト (MiniMax H3)</summary><p>${esc(res.english_prompt)}</p></details>`;
+        promptCopyBtn = `<button class="btn" onclick="copyFromStore(${pCopyIdx}, this)">📋 プロンプトをコピー</button>`;
+      }
+      let headLabel = `🎬 動画を生成しました（${res.width || "?"}×${res.height || "?"} / 約${res.duration || "?"}秒 / ${res.fps || 24}fps / ${esc((res.mode || "t2v").toUpperCase())}${res.character_name ? ` / 👤${esc(res.character_name)}` : ""}）`;
+      if (taskType === "concat") {
+        headLabel = `🎞️ ${res.clip_count || 2}本の動画を連結しました（${res.width || "?"}×${res.height || "?"} / 約${res.duration || "?"}秒 / ${esc(res.concat_mode || "")}）`;
+      } else if (taskType === "postprocess") {
+        headLabel = `✨ 高画質化・補間が完了しました（${res.width || "?"}×${res.height || "?"} / ${res.fps || "?"}fps / 約${res.duration || "?"}秒）`;
+      }
+
+      bubble.innerHTML =
+        `${headLabel}${engHtml}` +
+        `<video src="${esc(res.play_url)}" controls loop playsinline></video>` +
+        `<div class="msg-actions">` +
+          `<button class="btn btn-save" data-save-vid-idx="${idx}" onclick="saveVideoFromStore(${idx})">💾 動画を保存</button>` +
+          `<button class="btn btn-video" onclick="startExtendFromVideo(${idx})">➕ 続きを5秒生成</button>` +
+          `<button class="btn btn-ai" onclick="openVideoPostModal(${idx})">✨ 高画質化・補間</button>` +
+          `<button class="btn" onclick="addClipToChain(${idx})">🎞️ 連結リストへ</button>` +
+          `<button class="btn" onclick="showVideoPreviewByIndex(${idx})">拡大表示</button>` +
+          `${promptCopyBtn}` +
+        `</div>`;
+
+      // 延長で生成した場合は自動で連結リストに追加
+      if (taskType === "generate" && res.is_extension) {
+        addClipToChain(idx, true);
+      }
+      showVideoPreviewByIndex(idx);
     }
 
     function setBusyUI(busy) {
       isBusy = !!busy;
       const sendBtn = $("sendBtn");
       if (isBusy) { sendBtn.className = "btn btn-stop"; sendBtn.textContent = "■ 停止"; sendBtn.disabled = false; }
-      else { sendBtn.className = "btn btn-primary"; sendBtn.disabled = false; setDrawMode(drawMode); }
+      else { sendBtn.className = "btn btn-primary"; sendBtn.disabled = false; syncModeUI(); }
+      syncVideoChainBar();
     }
 
     async function requestCancel() {
@@ -2604,18 +2989,112 @@
       try { await window.pywebview.api.cancel_generation(); } catch (_) {}
     }
 
+    function trackAsyncVideoJob(jobId, taskType, bubble, userCopyIdx = -1, clearAttachOnDone = false) {
+      const startedAt = Date.now();
+      const poll = setInterval(async () => {
+        const el = bubble.querySelector(".elapsed-msg");
+        if (el) {
+          const sec = Math.floor((Date.now() - startedAt) / 1000);
+          const m = Math.floor(sec / 60), s = sec % 60;
+          el.textContent = m > 0 ? `経過: ${m}分${s}秒` : `経過: ${s}秒`;
+        }
+        try {
+          const g = await window.pywebview.api.get_gen_state();
+          const lf = bubble.querySelector(".llm-fill"), lm = bubble.querySelector(".llm-msg");
+          if (lf) { lf.style.width = `${g.llm_pct}%`; lf.className = "gauge-fill llm-fill" + (g.llm_pct >= 100 ? " done" : ""); }
+          if (lm) lm.textContent = g.llm_msg;
+          const imf = bubble.querySelector(".img-fill"), imm = bubble.querySelector(".img-msg");
+          if (imf) { imf.style.width = `${g.img_pct}%`; imf.className = "gauge-fill img-fill" + (g.img_pct >= 100 ? " done" : ""); }
+          if (imm) imm.textContent = g.img_msg;
+
+          const vj = g.video_job || {};
+          if (vj.job_id === jobId && vj.status && vj.status !== "running") {
+            clearInterval(poll);
+            activeBubble = null;
+            const res = vj.result || {};
+            if (vj.status === "cancelled" || res.cancelled || cancelRequested) {
+              const restoreHtml = userCopyIdx >= 0 ? ` <button class="btn-xs" onclick="restoreTextFromStore(${userCopyIdx})">↩ 指示文を戻す</button>` : "";
+              bubble.innerHTML = `<div class="cancelled-note">⏹ 動画処理を停止しました${restoreHtml}</div>`;
+            } else if (vj.status === "done" && res.ok) {
+              if (res.history_count !== undefined) $("histCount").textContent = res.history_count;
+              renderVideoResultBubble(bubble, res, taskType);
+              if (clearAttachOnDone) clearAttachment();
+            } else {
+              bubble.innerHTML = renderDiagnosisHtml(res.diagnosis, res.error || "動画処理に失敗しました");
+            }
+            cancelRequested = false;
+            setBusyUI(false);
+            try { await window.pywebview.api.clear_video_job(); } catch (_) {}
+          }
+        } catch (_) {}
+      }, 600);
+    }
+
     async function sendPrompt() {
       if (isBusy) return;
       const text = $("promptInput").value.trim(); if (!text) return;
       $("promptInput").value = ""; cancelRequested = false; setBusyUI(true);
 
-      const thinkLevel = $("thinkLevelSelect").value, isDrawing = drawMode;
+      const thinkLevel = $("thinkLevelSelect").value;
+      const isDrawing = drawMode, isVideo = videoMode;
       const sendImgUrl = attachedImageUrl, sendMaskUrl = attachedMaskUrl;
+      const sendStartFramePath = attachedStartFramePath, sendExtendPath = extendFromVideoPath;
       const sendDenoise = parseFloat($("denoiseSlider").value || "0.65");
       const sendCharId = $("charSelect").value || "";
       const sendCompMode = compositeMode || (spatialFusionMode ? "spatial" : "");
       const ch = sendCharId ? latestCharacters.find((x) => x.id === sendCharId) : null;
 
+      // ===== 🎬 動画生成モード（非同期ジョブ） =====
+      if (isVideo) {
+        const { w, h } = getSelectedVideoDims();
+        const frames = parseInt($("videoFramesSelect").value || "124", 10);
+        const audioOn = $("videoAudioCheck").checked;
+        const useCharStart = $("videoCharStartCheck").checked;
+        const vm = getInstalledVideoModelObj();
+        const userCopyIdx = saveCopyText(text);
+        const secApprox = (frames / 24).toFixed(1);
+        const vTag = sendExtendPath
+          ? `🎬 続き5秒生成 (${w}×${h})`
+          : (sendImgUrl ? `🎬 動画生成 I2V (${w}×${h} / 約${secApprox}秒)` : `🎬 動画生成 T2V (${w}×${h} / 約${secApprox}秒)`);
+
+        addMsg(
+          "user",
+          `<div class="msg-tag">${esc(vTag)}</div><div class="chat-body">${esc(text)}</div>` +
+          `${sendImgUrl ? `<img class="user-thumb" src="${sendImgUrl}">` : ""}` +
+          `<div class="msg-actions"><button class="btn-xs" onclick="copyFromStore(${userCopyIdx}, this)">📋 コピー</button><button class="btn-xs" onclick="restoreTextFromStore(${userCopyIdx})">↩ 戻す</button></div>`
+        );
+
+        const bubble = addMsg(
+          "ai",
+          `<div class="gauge-box">` +
+            `<div class="gauge-item"><div class="gauge-head"><span>① LLM（プロンプト構成＆VRAM解放）</span><span class="llm-msg">準備中…</span></div><div class="gauge-track"><div class="gauge-fill llm-fill"></div></div></div>` +
+            `<div class="gauge-item"><div class="gauge-head"><span>② MiniMax H3 動画生成</span><span class="img-msg">待機中</span></div><div class="gauge-track"><div class="gauge-fill img-fill"></div></div></div>` +
+          `</div><div class="meta elapsed-msg">経過: 0秒</div>`
+        );
+        activeBubble = bubble;
+
+        try {
+          const timeoutSec = Math.max(300, Math.min(7200, (parseInt(appConfig.video_timeout_sec, 10) || 1800)));
+          const steps = parseInt(appConfig.video_steps, 10) || 20;
+          const startRes = await window.pywebview.api.start_video_generate(
+            text, w, h, frames, 24, steps, timeoutSec,
+            vm ? vm.name : "", thinkLevel, audioOn,
+            sendImgUrl, sendStartFramePath, sendCharId, useCharStart, sendExtendPath
+          );
+          if (!startRes || !startRes.ok) {
+            bubble.innerHTML = `⚠️ ${esc((startRes && startRes.error) || "動画生成を開始できませんでした")}`;
+            activeBubble = null; setBusyUI(false);
+            return;
+          }
+          trackAsyncVideoJob(startRes.job_id, "generate", bubble, userCopyIdx, true);
+        } catch (e) {
+          bubble.innerHTML = `通信エラー: ${esc(e)}`;
+          activeBubble = null; setBusyUI(false);
+        }
+        return;
+      }
+
+      // ===== 通常チャット / 画像生成 =====
       let tagLabel = isDrawing
         ? (sendCompMode === "repose_cutout" ? "🔄 2ステップ別ポーズ合成" : (spatialFusionMode ? "✨ 空間融合" : (sendMaskUrl ? `🖌️ 部分修正 (${sendDenoise.toFixed(2)})` : (sendImgUrl ? "✏️ 画像編集" : `🎨 画像を作成 (${currentW}×${currentH})`))))
         : (ch ? `💬 相談 / 👤 ${ch.name}` : "💬 チャット");
@@ -2699,6 +3178,7 @@
               `<img src="${res.image_data_url}" onclick="showPreviewByIndex(${idx})">` +
               `<div class="msg-actions">` +
                 `<button class="btn btn-save" data-save-idx="${idx}" onclick="saveImageFromStore(${idx})">💾 保存</button>` +
+                `<button class="btn btn-video" onclick="startVideoFromImageStore(${idx})">🎬 動かす (I2V)</button>` +
                 `<button class="btn btn-ai" onclick="startEditFromStore(${idx}, false)">✨ 対話で修正</button>` +
                 `<button class="btn" onclick="startEditFromStore(${idx}, true)">🖌️ 部分塗り</button>` +
                 `<button class="btn btn-fusion" onclick="saveCharFromStore(${idx})">👤 キャラ保存</button>` +
@@ -2738,7 +3218,106 @@
       if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); if (!isBusy) sendPrompt(); }
     });
     $("drawToggleBtn").onclick = () => setDrawMode(!drawMode);
+    $("videoToggleBtn").onclick = () => setVideoMode(!videoMode);
     $("spatialToggleBtn").onclick = () => setSpatialFusionMode(!spatialFusionMode);
+
+    $("videoResPresetSelect").onchange = async () => {
+      syncModeUI();
+      const { w, h } = getSelectedVideoDims();
+      if (window.pywebview && window.pywebview.api) {
+        await window.pywebview.api.update_config({
+          video_res_preset: $("videoResPresetSelect").value,
+          video_width: w,
+          video_height: h,
+        });
+      }
+    };
+    $("videoCustomW").onchange = async () => {
+      $("videoCustomW").value = round32($("videoCustomW").value);
+      syncModeUI();
+      if (window.pywebview && window.pywebview.api) {
+        await window.pywebview.api.update_config({ video_width: parseInt($("videoCustomW").value, 10) });
+      }
+    };
+    $("videoCustomH").onchange = async () => {
+      $("videoCustomH").value = round32($("videoCustomH").value);
+      syncModeUI();
+      if (window.pywebview && window.pywebview.api) {
+        await window.pywebview.api.update_config({ video_height: parseInt($("videoCustomH").value, 10) });
+      }
+    };
+    $("videoFramesSelect").onchange = async () => {
+      syncModeUI();
+      if (window.pywebview && window.pywebview.api) {
+        await window.pywebview.api.update_config({ video_frames: parseInt($("videoFramesSelect").value, 10) });
+      }
+    };
+    $("videoAudioCheck").onchange = async () => {
+      if (window.pywebview && window.pywebview.api) {
+        await window.pywebview.api.update_config({ video_audio_enabled: $("videoAudioCheck").checked });
+      }
+    };
+    $("videoInstallPackBtn").onclick = () => { refreshStatus(); openModal("setupModal"); };
+
+    $("clearVideoChainBtn").onclick = () => { videoChain.length = 0; syncVideoChainBar(); };
+    $("concatVideosBtn").onclick = async () => {
+      if (isBusy || videoChain.length < 2 || !window.pywebview || !window.pywebview.api) return;
+      cancelRequested = false; setBusyUI(true);
+      const paths = videoChain.map((c) => c.path);
+      const bubble = addMsg(
+        "ai",
+        `<div class="gauge-box"><div class="gauge-item"><div class="gauge-head"><span>🎞️ 動画連結</span><span class="img-msg">${paths.length}本を連結中…</span></div><div class="gauge-track"><div class="gauge-fill img-fill"></div></div></div></div><div class="meta elapsed-msg">経過: 0秒</div>`
+      );
+      activeBubble = bubble;
+      try {
+        const startRes = await window.pywebview.api.start_concat_videos(paths);
+        if (!startRes || !startRes.ok) {
+          bubble.innerHTML = `⚠️ ${esc((startRes && startRes.error) || "動画連結を開始できませんでした")}`;
+          activeBubble = null; setBusyUI(false); return;
+        }
+        trackAsyncVideoJob(startRes.job_id, "concat", bubble, -1, false);
+      } catch (e) {
+        bubble.innerHTML = `通信エラー: ${esc(e)}`;
+        activeBubble = null; setBusyUI(false);
+      }
+    };
+
+    $("runVideoPostBtn").onclick = async () => {
+      if (isBusy || activeVideoPostIdx < 0 || !window.pywebview || !window.pywebview.api) return;
+      const v = videoStore[activeVideoPostIdx];
+      if (!v || !v.video_path) return;
+      const scale = parseInt($("videoPostScale").value || "2", 10);
+      const targetFps = parseInt($("videoPostFps").value || "0", 10);
+      const style = $("videoPostStyle").value || "anime";
+      closeModal("videoPostModal");
+
+      await window.pywebview.api.update_config({
+        video_upscale_scale: scale,
+        video_interp_fps: targetFps,
+        video_post_style: style,
+      });
+      appConfig.video_upscale_scale = scale;
+      appConfig.video_interp_fps = targetFps;
+      appConfig.video_post_style = style;
+
+      cancelRequested = false; setBusyUI(true);
+      const bubble = addMsg(
+        "ai",
+        `<div class="gauge-box"><div class="gauge-item"><div class="gauge-head"><span>✨ 高画質化・フレーム補間</span><span class="img-msg">処理開始…</span></div><div class="gauge-track"><div class="gauge-fill img-fill"></div></div></div></div><div class="meta elapsed-msg">経過: 0秒</div>`
+      );
+      activeBubble = bubble;
+      try {
+        const startRes = await window.pywebview.api.start_postprocess_video(v.video_path, scale, targetFps, style);
+        if (!startRes || !startRes.ok) {
+          bubble.innerHTML = `⚠️ ${esc((startRes && startRes.error) || "後処理を開始できませんでした")}`;
+          activeBubble = null; setBusyUI(false); return;
+        }
+        trackAsyncVideoJob(startRes.job_id, "postprocess", bubble, -1, false);
+      } catch (e) {
+        bubble.innerHTML = `通信エラー: ${esc(e)}`;
+        activeBubble = null; setBusyUI(false);
+      }
+    };
 
     $("attachImgBtn").onclick = async () => {
       if (!window.pywebview || !window.pywebview.api) return;
@@ -2777,15 +3356,18 @@
       openModal("charModal");
       if ($("charSelect").value) openEditCharacter($("charSelect").value);
     };
-    $("previewSaveBtn").onclick = () => { if (currentPreviewIdx >= 0) saveImageFromStore(currentPreviewIdx); };
+    $("previewSaveBtn").onclick = () => {
+      if (currentPreviewIdx < 0) return;
+      if (currentPreviewType === "video") saveVideoFromStore(currentPreviewIdx);
+      else if (currentPreviewType === "image") saveImageFromStore(currentPreviewIdx);
+    };
 
     $("llmQuickSelect").onchange = async () => {
       const val = $("llmQuickSelect").value;
       appConfig.ollama_model = val;
       if (window.pywebview && window.pywebview.api) {
         await window.pywebview.api.update_config({ ollama_model: val });
-        lastLlmUiKey = "";
-        await refreshStatus();
+        lastLlmUiKey = ""; await refreshStatus();
       }
     };
     $("thinkLevelSelect").onchange = async () => {
@@ -2813,8 +3395,7 @@
       try {
         const r = await window.pywebview.api.pick_image_file();
         if (r && r.ok && !r.cancelled && r.data_url) {
-          loadCompBg(r.data_url);
-          $("composeStatus").textContent = `背景「${r.filename}」を読み込みました。`;
+          loadCompBg(r.data_url); $("composeStatus").textContent = `背景「${r.filename}」を読み込みました。`;
         }
       } catch (e) { $("composeStatus").textContent = `読込エラー: ${e}`; }
     };
@@ -2882,7 +3463,10 @@
         addMsg(
           "ai",
           `⚡ そのままくっきり合成しました（色味補正・接地影・光回り込み）<img src="${res.composite_data_url}" onclick="showPreviewByIndex(${idx})">` +
-          `<div class="msg-actions"><button class="btn btn-save" data-save-idx="${idx}" onclick="saveImageFromStore(${idx})">💾 保存</button></div>`
+          `<div class="msg-actions">` +
+            `<button class="btn btn-save" data-save-idx="${idx}" onclick="saveImageFromStore(${idx})">💾 保存</button>` +
+            `<button class="btn btn-video" onclick="startVideoFromImageStore(${idx})">🎬 動かす (I2V)</button>` +
+          `</div>`
         );
         showPreviewByIndex(idx); closeModal("composeModal");
       } finally { $("applyComposeDirectBtn").disabled = false; }
@@ -2914,7 +3498,7 @@
           spatialFusionMode = true; compositeMode = compCutCharUrl ? "spatial_placed" : "spatial";
           $("spatialToggleBtn").className = "btn btn-fusion"; $("spatialToggleBtn").textContent = "✨ 空間融合 ON";
         }
-        setDrawMode(true); syncAttachUI(); syncSpatialTipBar(); closeModal("composeModal"); $("promptInput").focus();
+        setDrawMode(true); closeModal("composeModal"); $("promptInput").focus();
       } finally { $("applyComposeBtn").disabled = false; }
     };
 
@@ -2989,7 +3573,7 @@
       if (attachedMaskUrl && parseFloat($("denoiseSlider").value) < 0.70) {
         $("denoiseSlider").value = $("eraseBgCheck").checked ? "1.00" : "0.80";
       }
-      setDrawMode(true); syncAttachUI(); closeModal("inpaintModal");
+      setDrawMode(true); closeModal("inpaintModal");
     };
 
     $("openComposeBtn").onclick = () => openComposeModal();
@@ -2999,12 +3583,10 @@
     $("clearMaskBtn").onclick = () => { attachedMaskUrl = ""; syncAttachUI(); };
     $("denoiseSlider").oninput = () => { $("denoiseVal").textContent = parseFloat($("denoiseSlider").value).toFixed(2); };
 
-    // サイズ・比率ロックイベント
+    // サイズ・比率ロック
     $("lockRatioBtn").onclick = () => {
       ratioLocked = !ratioLocked;
-      if (ratioLocked) {
-        lockedRatio = clampDim($("sizeW").value || currentW) / clampDim($("sizeH").value || currentH);
-      }
+      if (ratioLocked) lockedRatio = clampDim($("sizeW").value || currentW) / clampDim($("sizeH").value || currentH);
       syncRatioLockUI(); updateSizeModalStatus();
     };
     $("sizeW").addEventListener("input", () => {
@@ -3063,7 +3645,7 @@
     // その他ヘッダー・セットアップ・設定
     $("cancelPackBtn").onclick = () => window.pywebview && window.pywebview.api.cancel_edit_pack_install();
     $("statusBtn").onclick = () => { lastLlmUiKey = ""; refreshStatus(); openModal("setupModal"); };
-    $("ckptSelect").onchange = () => { updateModelInfoBar(); syncSpatialTipBar(); };
+    $("ckptSelect").onchange = () => { updateModelInfoBar(); syncSpatialTipBar(); syncVideoToolbarUI(); };
     $("reloadBtn").onclick = async () => {
       await runAutoSort();
       lastCkptJson = ""; lastLoraJson = ""; lastLlmUiKey = ""; lastCharUiKey = "";
@@ -3087,13 +3669,16 @@
     $("newChatBtn").onclick = async () => {
       if (isBusy) await requestCancel();
       if (window.pywebview && window.pywebview.api) await window.pywebview.api.reset_chat();
-      $("histCount").textContent = "0"; imageStore.length = 0; textStore.length = 0;
+      $("histCount").textContent = "0";
+      imageStore.length = 0; videoStore.length = 0; videoChain.length = 0; textStore.length = 0;
       Object.keys(imageSavedMap).forEach((k) => delete imageSavedMap[k]); imageSavingSet.clear();
-      currentPreviewIdx = -1;
+      Object.keys(videoSavedMap).forEach((k) => delete videoSavedMap[k]); videoSavingSet.clear();
+      currentPreviewType = "none"; currentPreviewIdx = -1;
       $("previewTitle").textContent = "プレビュー";
       $("previewSaveBtn").style.display = "none";
-      $("previewBox").innerHTML = "ここに生成した画像が大きく表示されます";
-      $("previewSaveNote").textContent = "※画像は自動保存されません。残したい画像だけ「💾 保存」を押してください。";
+      $("previewBox").innerHTML = "ここに生成した画像・動画が大きく表示されます";
+      $("previewSaveNote").textContent = "※自動保存されません。残したいものだけ「💾 保存」を押してください。";
+      syncVideoChainBar();
       clearAttachment();
       $("timeline").innerHTML = `<div class="msg ai">新しい会話を始めました（記憶リセット済み）。</div>`;
     };
@@ -3115,15 +3700,19 @@
       openModal("settingsModal");
     };
     $("saveSettingsBtn").onclick = async () => {
+      const timeoutMin = Math.max(5, Math.min(120, parseInt($("cfgVideoTimeoutMin").value || "30", 10)));
+      const videoSteps = Math.max(8, Math.min(40, parseInt($("cfgVideoSteps").value || "20", 10)));
       const next = {
         memory_mode: $("cfgMemoryMode").value, think_level: $("cfgThinkLevel").value,
         ollama_model: $("cfgOllamaModelSelect").value, show_english_prompt: $("cfgShowEng").checked,
         github_repo: $("cfgGithubRepo").value.trim(), ollama_url: $("cfgOllamaUrl").value.trim(), comfy_url: $("cfgComfyUrl").value.trim(),
         default_width: currentW, default_height: currentH, hires_fix: hiresFixEnabled,
         style_mode: $("styleSelect").value, lora_strength: parseFloat($("loraStrength").value || "0.8"),
+        video_timeout_sec: timeoutMin * 60,
+        video_steps: videoSteps,
       };
-      await window.pywebview.api.update_config(next);
-      appConfig = { ...appConfig, ...next };
+      const res = await window.pywebview.api.update_config(next);
+      appConfig = (res && res.config) ? res.config : { ...appConfig, ...next };
       $("thinkLevelSelect").value = next.think_level;
       lastLlmUiKey = "";
       closeModal("settingsModal");
@@ -3146,8 +3735,20 @@
         $("cfgGithubRepo").value = appConfig.github_repo || "Iris0708/LocalCanvasStudio";
         $("cfgOllamaUrl").value = appConfig.ollama_url || "http://127.0.0.1:11435";
         $("cfgComfyUrl").value = appConfig.comfy_url || "http://127.0.0.1:8189";
+
+        // 動画設定の復元
+        const vPreset = appConfig.video_res_preset || "864x480";
+        $("videoResPresetSelect").value = ["864x480", "480x864", "640x640", "1152x640", "custom"].includes(vPreset) ? vPreset : "864x480";
+        $("videoCustomW").value = round32(appConfig.video_width || 864);
+        $("videoCustomH").value = round32(appConfig.video_height || 480);
+        $("videoFramesSelect").value = String(appConfig.video_frames || 124);
+        $("videoAudioCheck").checked = appConfig.video_audio_enabled !== false;
+        $("cfgVideoTimeoutMin").value = Math.round((Number(appConfig.video_timeout_sec) || 1800) / 60);
+        $("cfgVideoSteps").value = Number(appConfig.video_steps) || 20;
+
         refreshLlmSelectOptions();
         syncLoraStrengthUI();
+        syncVideoToolbarUI();
       } catch (e) { console.error("loadCfg failed:", e); }
     }
 
@@ -3181,7 +3782,8 @@
               const o = document.createElement("option");
               o.value = m.name;
               const warnMark = (m.missing_parts && m.missing_parts.length) ? " ⚠️不足あり" : "";
-              o.textContent = `${m.is_edit_model ? "✨" : ""}[${m.family}] ${m.name}${warnMark}`;
+              const icon = (m.is_video_model || m.family === "MINIMAX_H3") ? "🎬" : (m.is_edit_model ? "✨" : "");
+              o.textContent = `${icon}[${m.family}] ${m.name}${warnMark}`;
               sel.appendChild(o);
             });
             if (prev && models.some((m) => m.name === prev)) sel.value = prev;
@@ -3207,13 +3809,15 @@
 
         $("setupStatusDetail").innerHTML =
           `Ollama: ${st.ollama.ok ? "稼働中 (" + esc(st.selected_llm || "LLM未取得") + ")" : "停止/未導入"} / ` +
-          `ComfyUI: ${st.comfy.ok ? "稼働中 (" + esc(st.comfy.gpu) + " / " + st.comfy.vram_gb + "GB)" : "停止/未導入"}`;
+          `ComfyUI: ${st.comfy.ok ? "稼働中 (" + esc(st.comfy.gpu) + " / " + st.comfy.vram_gb + "GB)" : "停止/未導入"} / ` +
+          `FFmpeg: ${st.ffmpeg_available ? "利用可能" : "未検出"}`;
 
         if (st.setup) {
           $("setupBar").style.width = `${st.setup.progress || 0}%`;
           if (st.setup.busy || st.setup.progress > 0) $("setupMsg").textContent = st.setup.message || "待機中";
         }
         syncSpatialTipBar();
+        syncVideoToolbarUI();
       } catch (e) {
         $("statusDot").className = "dot err";
         $("statusText").textContent = "状態取得エラー";
@@ -3224,7 +3828,7 @@
       if (appInitialized || !window.pywebview || !window.pywebview.api) return;
       appInitialized = true;
       CUTOUT_BAR_IDS.forEach(ensureCutoutBarDOM);
-      syncCutoutModeButtons(); syncRatioLockUI(); setDrawMode(false);
+      syncCutoutModeButtons(); syncRatioLockUI(); syncModeUI();
       await loadCfg();
       await runAutoSort();
       await refreshCharacters();
