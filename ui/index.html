@@ -65,6 +65,14 @@
       color: #86efac;
       border: 1px solid rgba(34, 197, 94, 0.35);
     }
+    .badge-warn {
+      font-size: 10.5px;
+      padding: 1px 7px;
+      border-radius: 999px;
+      background: rgba(245, 158, 11, 0.2);
+      color: #fcd34d;
+      border: 1px solid rgba(245, 158, 11, 0.48);
+    }
     .badge-ai {
       font-size: 11px;
       padding: 2px 8px;
@@ -843,7 +851,7 @@
   <header>
     <div class="row">
       <div class="brand">Local Canvas Studio</div>
-      <span class="badge" id="versionBadge" title="パッチノート・アップデートを確認">v1.6.1</span>
+      <span class="badge" id="versionBadge" title="パッチノート・アップデートを確認">v1.6.2</span>
       <button class="status-pill" id="statusBtn">
         <span class="dot" id="statusDot"></span>
         <span id="statusText">確認中…</span>
@@ -873,7 +881,7 @@
           ようこそ <b>Local Canvas Studio (LCS)</b> へ。<br>
           ・そのまま話しかけると <b>通常チャット</b>、<b>「🎨 画像を作成」ON</b> で <b>新規生成・編集</b>、<b>「🎬 動画を作成」ON</b> で <b>MiniMax H3 動画生成（T2V / I2V）</b> ができます。<br>
           ・<b>👤 キャラ図鑑</b> でキャラを選ぶと、チャット相談・画像生成・I2V動画生成すべてに反映されます。<br>
-          ・動画は <b>5秒区切りのリレー延長・連結書き出し</b> や、生成後の <b>高画質化＆フレーム補間</b> に対応しています。<br>
+          ・アプリ本体・裏側のエンジン・各モデルの更新確認とアップデートは、すべて <b>📋 パッチノート</b> または左上のランプからボタン1つで行えます。<br>
           ・生成した画像・動画は自動保存されず、<b>「💾 保存」を押したものだけ</b> 保存されます。
           <div class="meta">※処理中は右下のボタンが赤い「■ 停止」に変わり、途中で中断できます。画像は「📎 画像添付」または Ctrl+V で添付できます。</div>
         </div>
@@ -1331,99 +1339,139 @@
     </div>
   </div>
 
-  <!-- セットアップモーダル（エンジン・LLM・モデルパック・AI切り抜き） -->
+  <!-- セットアップモーダル（エンジン・ComfyUI更新・モデルパック導入＆更新・LLM・AI切り抜き） -->
   <div class="modal-bg" id="setupModal">
-    <div class="modal wide">
-      <h2>LCS 環境・セットアップ / モデル管理</h2>
-      <div id="setupStatusDetail" style="font-size:13px; color:var(--muted); line-height:1.6;"></div>
-      <div class="row" style="flex-wrap:wrap;">
-        <button class="btn btn-primary" id="installOllamaBtn">Ollamaを自動導入</button>
-        <button class="btn btn-primary" id="installComfyBtn">ComfyUIを自動導入</button>
-        <button class="btn" id="openModelsInSetupBtn">モデルフォルダを開く</button>
-        <button class="btn" id="openLorasInSetupBtn">LoRAフォルダを開く</button>
-        <button class="btn" id="restartEnginesBtn">エンジン再起動</button>
-      </div>
-
-      <hr style="border-color:var(--border);">
-      <div style="display:flex; flex-direction:column; gap:6px;">
-        <strong style="font-size:12.5px;">AI 背景切り抜きエンジン（イラスト用 / 実写用）</strong>
-        <div class="cutout-bar" id="setupCutoutBar"></div>
-      </div>
-
-      <hr style="border-color:var(--border);">
-      <div style="display:flex; flex-direction:column; gap:8px;">
-        <div class="row" style="justify-content:space-between; flex-wrap:wrap;">
-          <strong style="font-size:12.5px;">✨ 編集特化・🎬 動画生成モデルパック（ワンクリック導入）</strong>
-          <button class="btn btn-danger" id="cancelPackBtn" style="display:none;">■ ダウンロード停止</button>
-        </div>
-        <div id="editPacksWrap" style="display:flex; flex-direction:column; gap:8px;"></div>
-        <div class="progress-wrap" id="packProgWrap" style="display:none;"><div class="progress-bar" id="packProgBar"></div></div>
-        <div class="meta" id="packMsg" style="margin:0; white-space:pre-wrap;"></div>
-      </div>
-
-      <hr style="border-color:var(--border);">
-      <label>対話用LLMをダウンロード
-        <div class="row">
-          <select id="llmPreset" style="flex:1;">
-            <option value="huihui_ai/qwen3.5-abliterated:9b" selected>qwen3.5-abliterated:9b（規制解除・約6.6GB・画像認識）</option>
-            <option value="huihui_ai/gemma-4-abliterated:12b">gemma-4-abliterated:12b（規制解除・約7.6GB）</option>
-            <option value="huihui_ai/gemma-4-abliterated:e4b">gemma-4-abliterated:e4b（規制解除・約9.6GB）</option>
-            <option value="gemma4:e4b">gemma4:e4b（公式標準）</option>
-            <option value="gemma4:12b">gemma4:12b（公式標準）</option>
-          </select>
-          <button class="btn btn-primary" id="pullLlmBtn">取得</button>
-        </div>
-      </label>
-      <label>任意のモデル名を入力して取得
-        <div class="row">
-          <input type="text" id="llmCustom" placeholder="例: huihui_ai/qwen3.5-abliterated:9b" style="flex:1;">
-          <button class="btn" id="pullCustomBtn">取得</button>
-        </div>
-      </label>
-      <div class="progress-wrap"><div class="progress-bar" id="setupBar"></div></div>
-      <div class="meta" id="setupMsg">待機中</div>
-
-      <hr style="border-color:var(--border);">
-      <div style="display:flex; flex-direction:column; gap:6px;">
-        <div class="row" style="justify-content:space-between;">
-          <strong style="font-size:12.5px;">取得済み LLM 一覧</strong>
-          <span class="meta" style="margin:0;">※削除は2回押しで実行</span>
-        </div>
-        <div class="llm-list" id="installedLlmList">
-          <div class="meta">読み込み中…</div>
-        </div>
-      </div>
-
-      <div class="row" style="justify-content:flex-end;">
+    <div class="modal wide modal-fixed">
+      <div class="modal-header-fixed">
+        <h2>LCS 環境・セットアップ / エンジン＆モデル更新</h2>
         <button class="btn" onclick="closeModal('setupModal')">閉じる</button>
+      </div>
+
+      <div class="modal-body-scroll">
+        <div id="setupStatusDetail" style="font-size:13px; color:var(--muted); line-height:1.6;"></div>
+        <div class="row" style="flex-wrap:wrap;">
+          <button class="btn btn-primary" id="installOllamaBtn">Ollamaを自動導入</button>
+          <button class="btn btn-primary" id="installComfyBtn">ComfyUIを自動導入</button>
+          <button class="btn" id="openModelsInSetupBtn">モデルフォルダを開く</button>
+          <button class="btn" id="openLorasInSetupBtn">LoRAフォルダを開く</button>
+          <button class="btn" id="restartEnginesBtn">エンジン再起動</button>
+        </div>
+
+        <!-- エンジン（ComfyUI）ソフト内アップデートカード -->
+        <div class="pack-card" id="comfyUpdateCard">
+          <div class="pack-card-head">
+            <div class="row" style="flex-wrap:wrap;">
+              <strong>⚙️ 画像・動画生成エンジン (ComfyUI) アップデート</strong>
+              <span class="badge-ok" id="comfyUpdBadge" style="display:none;"></span>
+            </div>
+            <div class="row" style="flex-wrap:wrap;">
+              <button class="btn" id="checkComfyUpdateBtn">🔄 更新を確認</button>
+              <button class="btn btn-primary" id="runComfyUpdateBtn">⬆ ComfyUIを最新版へ更新</button>
+            </div>
+          </div>
+          <div class="meta" id="comfyUpdMsg" style="margin:0;">未確認（「更新を確認」でチェックできます。モデルやキャラデータは保持されます）</div>
+          <div class="progress-wrap" id="comfyUpdProgWrap" style="display:none;"><div class="progress-bar" id="comfyUpdProgBar"></div></div>
+          <div class="cutout-err" id="comfyUpdErr" style="display:none;"></div>
+        </div>
+
+        <hr style="border-color:var(--border);">
+        <div style="display:flex; flex-direction:column; gap:6px;">
+          <strong style="font-size:12.5px;">AI 背景切り抜きエンジン（イラスト用 / 実写用）</strong>
+          <div class="cutout-bar" id="setupCutoutBar"></div>
+        </div>
+
+        <hr style="border-color:var(--border);">
+        <div style="display:flex; flex-direction:column; gap:8px;">
+          <div class="row" style="justify-content:space-between; flex-wrap:wrap;">
+            <strong style="font-size:12.5px;">✨ 編集特化・🎬 動画生成モデルパック（導入＆アップデート）</strong>
+            <div class="row" style="flex-wrap:wrap;">
+              <button class="btn" id="checkPacksUpdateBtn">🔄 モデルの更新を確認</button>
+              <button class="btn btn-danger" id="cancelPackBtn" style="display:none;">■ ダウンロード停止</button>
+            </div>
+          </div>
+          <div id="editPacksWrap" style="display:flex; flex-direction:column; gap:8px;"></div>
+          <div class="progress-wrap" id="packProgWrap" style="display:none;"><div class="progress-bar" id="packProgBar"></div></div>
+          <div class="meta" id="packMsg" style="margin:0; white-space:pre-wrap;"></div>
+        </div>
+
+        <hr style="border-color:var(--border);">
+        <label>対話用LLMをダウンロード
+          <div class="row">
+            <select id="llmPreset" style="flex:1;">
+              <option value="huihui_ai/qwen3.5-abliterated:9b" selected>qwen3.5-abliterated:9b（規制解除・約6.6GB・画像認識）</option>
+              <option value="huihui_ai/gemma-4-abliterated:12b">gemma-4-abliterated:12b（規制解除・約7.6GB）</option>
+              <option value="huihui_ai/gemma-4-abliterated:e4b">gemma-4-abliterated:e4b（規制解除・約9.6GB）</option>
+              <option value="gemma4:e4b">gemma4:e4b（公式標準）</option>
+              <option value="gemma4:12b">gemma4:12b（公式標準）</option>
+            </select>
+            <button class="btn btn-primary" id="pullLlmBtn">取得</button>
+          </div>
+        </label>
+        <label>任意のモデル名を入力して取得
+          <div class="row">
+            <input type="text" id="llmCustom" placeholder="例: huihui_ai/qwen3.5-abliterated:9b" style="flex:1;">
+            <button class="btn" id="pullCustomBtn">取得</button>
+          </div>
+        </label>
+        <div class="progress-wrap"><div class="progress-bar" id="setupBar"></div></div>
+        <div class="meta" id="setupMsg">待機中</div>
+
+        <hr style="border-color:var(--border);">
+        <div style="display:flex; flex-direction:column; gap:6px;">
+          <div class="row" style="justify-content:space-between;">
+            <strong style="font-size:12.5px;">取得済み LLM 一覧</strong>
+            <span class="meta" style="margin:0;">※削除は2回押しで実行</span>
+          </div>
+          <div class="llm-list" id="installedLlmList">
+            <div class="meta">読み込み中…</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="modal-footer-fixed" style="justify-content:flex-end;">
+        <button class="btn btn-primary" onclick="closeModal('setupModal')">閉じる</button>
       </div>
     </div>
   </div>
 
-  <!-- 📋 パッチノート & 🔄 自動アップデートモーダル（ヘッダー・フッター固定） -->
+  <!-- 📋 パッチノート & 🔄 一括アップデートモーダル（ヘッダー・フッター常時固定） -->
   <div class="modal-bg" id="patchModal">
     <div class="modal wide modal-fixed">
       <div class="modal-header-fixed">
-        <h2>📋 パッチノート &amp; アップデート（現在 <span id="patchCurVer">v1.6.1</span>）</h2>
+        <h2>📋 パッチノート &amp; アップデート（現在 <span id="patchCurVer">v1.6.2</span>）</h2>
         <div class="row">
-          <button class="btn btn-primary" id="checkUpdateBtn">🔄 最新版を確認</button>
+          <button class="btn btn-primary" id="checkUpdateBtn">🔄 まとめて更新確認</button>
           <button class="btn" id="openReleasePageBtn" style="display:none;">GitHub Release</button>
         </div>
       </div>
 
       <div class="modal-body-scroll">
+        <!-- アプリ本体更新カード -->
         <div class="pack-card" id="updateStatusCard">
           <div class="row" style="justify-content:space-between; flex-wrap:wrap;">
-            <strong id="updateStatusTitle">アップデート状態を確認できます</strong>
+            <strong id="updateStatusTitle">LCS 本体のアップデート状態</strong>
             <span class="meta" id="updateAssetInfo" style="margin:0;"></span>
           </div>
-          <div class="meta" id="updateStatusMsg" style="margin:0;">「最新版を確認」を押すと GitHub Releases から更新を確認します（lcs_data は保持されます）。</div>
+          <div class="meta" id="updateStatusMsg" style="margin:0;">「まとめて更新確認」を押すと LCS本体・ComfyUI・導入済みモデルの更新を一括で確認します（データは保持されます）。</div>
           <div class="progress-wrap" id="updateProgWrap" style="display:none;"><div class="progress-bar" id="updateProgBar"></div></div>
           <div class="cutout-err" id="updateErrBox" style="display:none;"></div>
           <div class="row" style="flex-wrap:wrap;">
-            <button class="btn btn-ai" id="downloadUpdateBtn" style="display:none;">⬇ アップデートをダウンロード</button>
+            <button class="btn btn-ai" id="downloadUpdateBtn" style="display:none;">⬇ LCS をダウンロード</button>
             <button class="btn btn-save" id="applyUpdateBtn" style="display:none;">🚀 再起動してアップデート適用</button>
           </div>
+        </div>
+
+        <!-- エンジン・モデル更新サマリーカード -->
+        <div class="pack-card" id="patchSubUpdatesCard">
+          <div class="pack-card-head">
+            <strong>⚙️ ComfyUI ＆ モデルパックの更新状態</strong>
+            <div class="row" style="flex-wrap:wrap;">
+              <button class="btn btn-xs btn-primary" id="patchRunComfyUpdBtn" style="display:none;">⬆ ComfyUIを更新</button>
+              <button class="btn btn-xs" id="patchOpenSetupBtn">セットアップで管理</button>
+            </div>
+          </div>
+          <div class="meta" id="patchComfySummary" style="margin:0;">ComfyUI: 未確認</div>
+          <div class="meta" id="patchModelsSummary" style="margin:0;">モデルパック: 未確認</div>
         </div>
 
         <div id="patchNotesList" style="display:flex; flex-direction:column; gap:10px;"></div>
@@ -1510,7 +1558,6 @@
       </div>
     </div>
   </div>
-
   <script>
     let currentW = 1024, currentH = 1024;
     let ratioLocked = true, lockedRatio = 1.0, hiresFixEnabled = true;
@@ -1530,6 +1577,7 @@
     let isRecuttingChar = false, isRecuttingCompose = false;
 
     let latestEditPacks = [], packPollTimer = null, prevPackBusy = false;
+    let latestComfyUpdate = null, comfyUpdPollTimer = null, prevComfyUpdBusy = false;
     let latestUpdateState = null, updatePollTimer = null;
     let latestPatchNotes = [];
     let patchShownOnBoot = false;
@@ -1763,7 +1811,7 @@
       if (m.recognized_by_comfy === false) {
         bar.className = "model-bar show warn";
         bar.innerHTML =
-          `<span>⚠️ 新しいフォルダに仕分けされたモデルです。ComfyUIに認識させるため再起動してください。</span>` +
+          `<span>⚠️ 新しいフォルダに仕分けされたモデルです。エンジンに認識させるため再起動してください。</span>` +
           `<button class="btn btn-warn" onclick="restartFromBar()">エンジン再起動</button>`;
         syncAttachUI();
         return;
@@ -1802,16 +1850,25 @@
     function renderDiagnosisHtml(diag, fallbackError) {
       if (!diag) return `⚠️ 生成エラー: ${esc(fallbackError)}`;
       const hasMissing = diag.missing_parts && diag.missing_parts.length > 0;
-      const dlBtn = hasMissing
-        ? `<div class="row" style="margin-top:4px;"><button class="btn btn-primary" onclick="downloadMissingForCurrent()">不足パーツを自動ダウンロード</button></div>`
-        : "";
+      const combinedText = `${diag.cause || ""} ${diag.missing || ""} ${diag.action || ""} ${diag.raw || ""}`;
+      const needsComfyUpd = /最新ノード|ComfyUI 本体|MiniMaxH3ImageToVideo|LTXVSeparateAVLatent|ReferenceLatent/i.test(combinedText);
+
+      let actionBtns = "";
+      if (hasMissing) {
+        actionBtns += `<button class="btn btn-primary" onclick="downloadMissingForCurrent()">⬇ 不足パーツを自動ダウンロード</button>`;
+      }
+      if (needsComfyUpd) {
+        actionBtns += `<button class="btn btn-warn" onclick="startComfyUpdateFromAnywhere()">⬆ ComfyUIを最新版へ自動更新</button>`;
+      }
+      const btnRow = actionBtns ? `<div class="row" style="margin-top:6px; flex-wrap:wrap;">${actionBtns}</div>` : "";
+
       return (
         `<div class="diag-card">` +
           `<div class="diag-title">⚠️ 生成できませんでした（日本語診断）</div>` +
           `<div class="diag-row"><span class="diag-label">① いま選択中のファイル（正体）</span>${esc(diag.what)}</div>` +
           `<div class="diag-row"><span class="diag-label">② なぜエラーなのか（原因）</span>${esc(diag.cause)}</div>` +
           `<div class="diag-row"><span class="diag-label">③ 何が足りないのか</span>${esc(diag.missing)}</div>` +
-          `<div class="diag-row"><span class="diag-label">④ どう対策すればいいか</span>${esc(diag.action)}${dlBtn}</div>` +
+          `<div class="diag-row"><span class="diag-label">④ どう対策すればいいか</span>${esc(diag.action)}${btnRow}</div>` +
           `<details class="diag-raw"><summary>技術エラー原文を見る</summary><pre>${esc(diag.raw || fallbackError)}</pre></details>` +
         `</div>`
       );
@@ -2097,6 +2154,93 @@
       }
     }
 
+    // ===== ComfyUI ソフト内アップデート UI =====
+    function applyComfyUpdateUI(st) {
+      if (!st || typeof st !== "object") return;
+      const wasBusy = prevComfyUpdBusy;
+      latestComfyUpdate = st;
+      prevComfyUpdBusy = !!st.busy;
+
+      const badge = $("comfyUpdBadge");
+      const msgEl = $("comfyUpdMsg");
+      const errEl = $("comfyUpdErr");
+      const progWrap = $("comfyUpdProgWrap");
+      const progBar = $("comfyUpdProgBar");
+      const checkBtn = $("checkComfyUpdateBtn");
+      const runBtn = $("runComfyUpdateBtn");
+
+      if (!st.installed) {
+        badge.style.display = "inline-block";
+        badge.className = "badge-warn";
+        badge.textContent = "未導入";
+      } else if (st.has_update) {
+        badge.style.display = "inline-block";
+        badge.className = "badge-warn";
+        badge.textContent = "更新あり";
+      } else if (st.local_commit) {
+        badge.style.display = "inline-block";
+        badge.className = "badge-ok";
+        badge.textContent = `導入済 (${st.local_commit})`;
+      } else {
+        badge.style.display = "none";
+      }
+
+      msgEl.textContent = st.message || "未確認";
+      if (st.error) { errEl.style.display = "block"; errEl.textContent = st.error; }
+      else { errEl.style.display = "none"; errEl.textContent = ""; }
+
+      progWrap.style.display = (st.busy || st.progress > 0) ? "block" : "none";
+      progBar.style.width = `${Math.max(0, Math.min(100, Number(st.progress) || 0))}%`;
+
+      checkBtn.disabled = !!st.busy || !!st.checking || !st.installed;
+      checkBtn.textContent = st.checking ? "確認中…" : "🔄 更新を確認";
+
+      runBtn.disabled = !!st.busy || !st.installed;
+      runBtn.className = st.has_update ? "btn btn-warn" : "btn btn-primary";
+      runBtn.textContent = st.busy ? "更新中…" : (st.has_update ? "⬆ ComfyUIを最新版へ更新" : "⬆ 最新版へ同期/修復");
+
+      $("patchComfySummary").textContent = `ComfyUI: ${st.message || "未確認"}`;
+      const patchRunBtn = $("patchRunComfyUpdBtn");
+      if (st.installed && (st.has_update || st.busy)) {
+        patchRunBtn.style.display = "inline-block";
+        patchRunBtn.disabled = !!st.busy;
+        patchRunBtn.textContent = st.busy ? "ComfyUI更新中…" : "⬆ ComfyUIを更新";
+      } else {
+        patchRunBtn.style.display = "none";
+      }
+
+      if (wasBusy && !st.busy && st.done) {
+        lastCkptJson = ""; lastLoraJson = "";
+        setTimeout(() => refreshStatus(), 1500);
+      }
+
+      if (st.busy && !comfyUpdPollTimer) {
+        comfyUpdPollTimer = setInterval(async () => {
+          if (!window.pywebview || !window.pywebview.api) return;
+          try {
+            const r = await window.pywebview.api.get_comfy_update();
+            if (r && r.ok) applyComfyUpdateUI(r);
+          } catch (_) {}
+        }, 1000);
+      } else if (!st.busy && comfyUpdPollTimer) {
+        clearInterval(comfyUpdPollTimer); comfyUpdPollTimer = null;
+      }
+    }
+
+    async function startComfyUpdateFromAnywhere() {
+      if (!window.pywebview || !window.pywebview.api) return;
+      closeModal("patchModal");
+      openModal("setupModal");
+      const r = await window.pywebview.api.start_comfy_engine_update();
+      if (!r.ok) {
+        applyComfyUpdateUI({ ...(latestComfyUpdate || { installed: true }), busy: false, error: r.error });
+        return;
+      }
+      const st = await window.pywebview.api.get_comfy_update();
+      if (st && st.ok) applyComfyUpdateUI(st);
+    }
+
+    // ===== モデルパック導入＆アップデート UI =====
     function renderEditPacksUI(packStatus) {
       if (!packStatus) return;
       latestEditPacks = packStatus.packs || [];
@@ -2104,40 +2248,79 @@
       const wrap = $("editPacksWrap");
       wrap.innerHTML = "";
 
+      let updateCount = 0;
+      let checkedAny = false;
+
       latestEditPacks.forEach((p) => {
+        if (p.update_checked) checkedAny = true;
+        if (p.has_update) updateCount += 1;
+
         const card = document.createElement("div");
         card.className = "pack-card";
         const isVid = p.family === "MINIMAX_H3";
-        const statusBadge = p.installed
-          ? `<span class="badge-ok">導入済み (${p.installed_files}/${p.total_files})</span>`
-          : `<span class="${isVid ? "badge-video" : "badge-ai"}">${esc(p.badge)}</span>`;
-        const btn = document.createElement("button");
+        let statusBadge = "";
+        if (p.installed && p.has_update) {
+          statusBadge = `<span class="badge-warn">⬆ 更新あり</span>`;
+        } else if (p.installed) {
+          statusBadge = `<span class="badge-ok">導入済み (${p.installed_files}/${p.total_files})</span>`;
+        } else {
+          statusBadge = `<span class="${isVid ? "badge-video" : "badge-ai"}">${esc(p.badge)}</span>`;
+        }
+
+        const btnWrap = document.createElement("div");
+        btnWrap.className = "row";
+        btnWrap.style.flexWrap = "wrap";
+
         if (p.installed) {
-          btn.className = isVid ? "btn btn-video" : "btn btn-fusion";
-          btn.textContent = isVid ? "🎬 動画モードで使う" : "このモデルに切替";
-          btn.onclick = () => {
+          if (p.has_update) {
+            const updBtn = document.createElement("button");
+            updBtn.className = "btn btn-warn";
+            updBtn.disabled = !!dl.busy;
+            updBtn.textContent = (dl.busy && dl.pack_id === p.id) ? "更新中…" : "⬆ 最新版へ更新";
+            updBtn.onclick = () => startPackInstall(p.id, true);
+            btnWrap.appendChild(updBtn);
+          }
+          const useBtn = document.createElement("button");
+          useBtn.className = isVid ? "btn btn-video" : "btn btn-fusion";
+          useBtn.textContent = isVid ? "🎬 動画モードで使う" : "このモデルに切替";
+          useBtn.onclick = () => {
             if (isVid) setVideoMode(true);
             else switchToModelByFilename(p.model_filename);
             closeModal("setupModal");
           };
+          btnWrap.appendChild(useBtn);
         } else {
-          btn.className = "btn btn-primary";
-          btn.disabled = !!dl.busy;
-          btn.textContent = (dl.busy && dl.pack_id === p.id) ? "取得中…" : "ワンクリック導入";
-          btn.onclick = () => startPackInstall(p.id);
+          const instBtn = document.createElement("button");
+          instBtn.className = "btn btn-primary";
+          instBtn.disabled = !!dl.busy;
+          instBtn.textContent = (dl.busy && dl.pack_id === p.id) ? "取得中…" : "ワンクリック導入";
+          instBtn.onclick = () => startPackInstall(p.id, false);
+          btnWrap.appendChild(instBtn);
         }
+
+        const noteLine = p.update_note ? `<div class="meta" style="margin:0; color:${p.has_update ? "#fcd34d" : "var(--muted)"};">更新状態: ${esc(p.update_note)}</div>` : "";
         card.innerHTML =
           `<div class="pack-card-head"><div><b>${isVid ? "🎬 " : ""}${esc(p.name)}</b> ${statusBadge}</div></div>` +
-          `<div class="meta" style="margin:0;">${esc(p.description)}</div>`;
-        card.querySelector(".pack-card-head").appendChild(btn);
+          `<div class="meta" style="margin:0;">${esc(p.description)}</div>${noteLine}`;
+        card.querySelector(".pack-card-head").appendChild(btnWrap);
         wrap.appendChild(card);
       });
 
       const isPackBusy = !!dl.busy;
+      $("checkPacksUpdateBtn").disabled = isPackBusy || !!dl.checking;
+      $("checkPacksUpdateBtn").textContent = dl.checking ? "確認中…" : "🔄 モデルの更新を確認";
       $("cancelPackBtn").style.display = isPackBusy ? "inline-block" : "none";
       $("packProgWrap").style.display = (isPackBusy || dl.progress > 0) ? "block" : "none";
       $("packProgBar").style.width = `${Math.max(0, Math.min(100, Number(dl.progress) || 0))}%`;
       $("packMsg").textContent = dl.error ? `⚠️ ${dl.error}` : (dl.message || "");
+
+      if (dl.checking) {
+        $("patchModelsSummary").textContent = "モデルパック: 更新を確認中…";
+      } else if (updateCount > 0) {
+        $("patchModelsSummary").textContent = `モデルパック: 🎉 ${updateCount}件のモデルに更新があります（「セットアップで管理」から更新できます）`;
+      } else if (checkedAny) {
+        $("patchModelsSummary").textContent = "モデルパック: 導入済みモデルは最新です";
+      }
 
       if (prevPackBusy && !isPackBusy && dl.done) {
         lastCkptJson = "";
@@ -2159,9 +2342,9 @@
       syncSpatialTipBar(); syncVideoToolbarUI();
     }
 
-    async function startPackInstall(packId) {
+    async function startPackInstall(packId, forceUpdate = false) {
       if (!window.pywebview || !window.pywebview.api) return;
-      const res = await window.pywebview.api.start_edit_pack_install(packId);
+      const res = await window.pywebview.api.start_edit_pack_install(packId, !!forceUpdate);
       if (!res.ok) { $("packMsg").textContent = `⚠️ ${res.error}`; return; }
       const r = await window.pywebview.api.get_edit_packs();
       if (r && r.ok) renderEditPacksUI(r);
@@ -2221,7 +2404,7 @@
     function applyUpdateStateUI(st) {
       if (!st) return;
       latestUpdateState = st;
-      $("patchCurVer").textContent = `v${st.current_version || "1.6.1"}`;
+      $("patchCurVer").textContent = `v${st.current_version || "1.6.2"}`;
       $("versionBadge").textContent = st.has_update ? `v${st.current_version} ↑` : `v${st.current_version}`;
       $("versionBadge").className = st.has_update ? "badge btn-warn" : "badge";
 
@@ -2231,7 +2414,7 @@
 
       titleEl.textContent = st.has_update
         ? `🎉 新しいバージョン v${st.latest_version} が公開されています`
-        : (st.message || "アップデート状態");
+        : (st.message || "LCS 本体のアップデート状態");
       msgEl.textContent = st.message || "";
       infoEl.textContent = st.asset_name ? `${st.asset_name} (${st.asset_size_mb} MB)` : "";
 
@@ -2247,7 +2430,7 @@
 
       dlBtn.style.display = (st.has_update && !st.ready_to_apply) ? "inline-block" : "none";
       dlBtn.disabled = !!st.busy;
-      dlBtn.textContent = st.busy ? "ダウンロード中…" : "⬇ アップデートをダウンロード";
+      dlBtn.textContent = st.busy ? "ダウンロード中…" : "⬇ LCS をダウンロード";
 
       applyBtn.style.display = st.ready_to_apply ? "inline-block" : "none";
       applyBtn.disabled = !st.can_self_update;
@@ -2355,8 +2538,16 @@
     }
 
     function quickDrawFromChat() {
+      if (isBusy) return;
       setDrawMode(true);
       $("promptInput").value = "今の相談内容でイラストを描いて";
+      sendPrompt();
+    }
+
+    function quickVideoFromChat() {
+      if (isBusy) return;
+      setVideoMode(true);
+      $("promptInput").value = "今の相談内容（脚本・カメラワーク・演出・セリフ）をもとに動画を作成して";
       sendPrompt();
     }
 
@@ -2545,7 +2736,7 @@
       if (videoMode) {
         $("attachHint").textContent = extendFromVideoPath
           ? "前の動画の末尾フレームをセット済み。続きの動きを指示して送信してください。"
-          : "この画像を開始フレーム（LoadImage）として MiniMax H3 で動画化します。";
+          : "この画像を開始フレームとして MiniMax H3 で動画化します。";
       } else if (compositeMode === "repose_cutout") $("attachHint").textContent = "単色生成→AI切り抜き→色味＆接地影合成の2ステップで別ポーズを作ります。";
       else if (compositeMode === "blend") $("attachHint").textContent = "配置済みキャラの馴染ませ仕上げ（推奨強さ: 0.25）。";
       else if (spatialFusionMode || compositeMode === "spatial" || compositeMode === "spatial_placed") $("attachHint").textContent = "空間融合モード：背景写真へ影・寄りかかり・映り込みごと馴染ませます。";
@@ -3228,6 +3419,7 @@
               `<div class="msg-actions">` +
                 `<button class="btn" onclick="copyFromStore(${replyCopyIdx}, this)">📋 コピー</button>` +
                 `<button class="btn" onclick="quickDrawFromChat()">🎨 この流れで描く</button>` +
+                `<button class="btn btn-video" onclick="quickVideoFromChat()">🎬 この流れで動画を作る</button>` +
               `</div>`;
           }
         } else {
@@ -3698,11 +3890,16 @@
       }
     };
 
-    // パッチノート & 過去履歴 & 更新
+    // パッチノート & 一括更新確認 & ComfyUI/モデル更新
     $("patchBtn").onclick = async () => {
       if (!window.pywebview || !window.pywebview.api) return;
       const r = await window.pywebview.api.get_app_info();
-      if (r.ok) { renderPatchNotesList(r.patch_notes.notes); applyUpdateStateUI(r.update); }
+      if (r.ok) {
+        renderPatchNotesList(r.patch_notes.notes);
+        applyUpdateStateUI(r.update);
+        if (r.comfy_update) applyComfyUpdateUI(r.comfy_update);
+        if (r.edit_packs) renderEditPacksUI(r.edit_packs);
+      }
       openModal("patchModal");
     };
     $("versionBadge").onclick = () => $("patchBtn").click();
@@ -3713,8 +3910,51 @@
     };
     $("checkUpdateBtn").onclick = async () => {
       if (!window.pywebview || !window.pywebview.api) return;
-      applyUpdateStateUI(await window.pywebview.api.check_app_update($("cfgGithubRepo").value));
+      const btn = $("checkUpdateBtn");
+      btn.disabled = true; btn.textContent = "確認中…";
+      $("updateStatusMsg").textContent = "LCS本体・ComfyUI・各モデルの更新をまとめて確認中…";
+      $("patchComfySummary").textContent = "ComfyUI: 確認中…";
+      $("patchModelsSummary").textContent = "モデルパック: 確認中…";
+      try {
+        const res = await window.pywebview.api.check_all_updates($("cfgGithubRepo").value);
+        if (res) {
+          if (res.update) applyUpdateStateUI(res.update);
+          if (res.comfy_update) applyComfyUpdateUI(res.comfy_update);
+          if (res.edit_packs) renderEditPacksUI(res.edit_packs);
+        }
+      } finally {
+        btn.disabled = false; btn.textContent = "🔄 まとめて更新確認";
+      }
     };
+    $("patchRunComfyUpdBtn").onclick = startComfyUpdateFromAnywhere;
+    $("patchOpenSetupBtn").onclick = () => { closeModal("patchModal"); refreshStatus(); openModal("setupModal"); };
+
+    $("checkComfyUpdateBtn").onclick = async () => {
+      if (!window.pywebview || !window.pywebview.api) return;
+      $("checkComfyUpdateBtn").disabled = true; $("checkComfyUpdateBtn").textContent = "確認中…";
+      try {
+        const r = await window.pywebview.api.check_comfy_engine_update();
+        if (r) applyComfyUpdateUI(r);
+      } finally {
+        if (!latestComfyUpdate || !latestComfyUpdate.busy) {
+          $("checkComfyUpdateBtn").disabled = false; $("checkComfyUpdateBtn").textContent = "🔄 更新を確認";
+        }
+      }
+    };
+    $("runComfyUpdateBtn").onclick = startComfyUpdateFromAnywhere;
+
+    $("checkPacksUpdateBtn").onclick = async () => {
+      if (!window.pywebview || !window.pywebview.api) return;
+      $("checkPacksUpdateBtn").disabled = true; $("checkPacksUpdateBtn").textContent = "確認中…";
+      $("packMsg").textContent = "導入済みモデルの更新を確認しています…";
+      try {
+        const r = await window.pywebview.api.check_edit_packs_update();
+        if (r) renderEditPacksUI(r);
+      } finally {
+        $("checkPacksUpdateBtn").disabled = false; $("checkPacksUpdateBtn").textContent = "🔄 モデルの更新を確認";
+      }
+    };
+
     $("downloadUpdateBtn").onclick = async () => {
       if (!window.pywebview || !window.pywebview.api) return;
       const r = await window.pywebview.api.start_app_update_download();
@@ -3845,6 +4085,7 @@
         $("histCount").textContent = st.history_count ?? 0;
         $("charCount").textContent = st.character_count ?? 0;
         if (st.cutout) applyCutoutStatusUI(st.cutout);
+        if (st.comfy_update) applyComfyUpdateUI(st.comfy_update);
         if (st.edit_packs) renderEditPacksUI(st.edit_packs);
         if (st.update) applyUpdateStateUI(st.update);
 
@@ -3923,6 +4164,8 @@
           if (info && info.ok && info.patch_notes && info.patch_notes.just_updated) {
             renderPatchNotesList(info.patch_notes.notes);
             applyUpdateStateUI(info.update);
+            if (info.comfy_update) applyComfyUpdateUI(info.comfy_update);
+            if (info.edit_packs) renderEditPacksUI(info.edit_packs);
             openModal("patchModal");
           }
         } catch (_) {}
