@@ -1,10 +1,17 @@
 import base64
 import datetime
+import http.server
 import io
 import mimetypes
 import os
+import re
+import shutil
+import socketserver
 import sys
 import threading
+import time
+import urllib.parse
+import uuid
 import webbrowser
 import webview
 
@@ -12,12 +19,15 @@ from config import (
     load_config,
     save_config,
     ensure_dirs,
+    normalize_video_resolution,
+    clamp_video_timeout,
     MODELS_DIR,
     DIFFUSION_MODELS_DIR,
     LORAS_DIR,
     TEXT_ENCODERS_DIR,
     VAE_DIR,
     OUTPUTS_DIR,
+    TMP_VIDEOS_DIR,
 )
 from ollama_client import (
     RequestCancelled,
@@ -28,12 +38,17 @@ from ollama_client import (
     parse_size_from_text,
     chat_with_llm,
     make_prompt,
+    make_video_prompt,
+    unload_llm_model,
     detect_edit_regions_via_vision,
     extract_character_profile,
 )
 from comfy_client import (
     check_comfy,
     generate_image,
+    generate_video,
+    postprocess_video_ffmpeg,
+    normalize_video_frames,
     free_memory,
     detect_family,
     build_mask_from_boxes,
@@ -45,6 +60,13 @@ from model_inspector import (
     scan_local_models,
     get_missing_parts,
     is_edit_family,
+    is_video_family,
+)
+from video_utils import (
+    find_ffmpeg,
+    get_video_info,
+    extract_last_frame,
+    concat_videos,
 )
 from character_manager import (
     CHARACTERS_DIR,
@@ -96,13 +118,140 @@ gen_state = {
     "llm_msg": "待機中",
     "img_pct": 0,
     "img_msg": "待機中",
+    "video_job": {
+        "job_id": "",
+        "status": "idle",       # idle / running / done / error / cancelled
+        "task_type": "",        # generate / concat / postprocess
+        "result": None,
+    },
 }
 
 chat_history: list[dict] = []
 _main_window = None
+_video_server = None
+_video_server_port = 0
 
 _cancel_lock = threading.Lock()
 _active_cancel_events: list[threading.Event] = []
+
+
+# ===== ローカル一時動画配信サーバー（<video> Rangeシーク対応） =====
+class _RangeVideoHandler(http.server.BaseHTTPRequestHandler):
+    def log_message(self, format, *args):
+        return
+
+    def _resolve_file(self) -> str:
+        parsed = urllib.parse.urlparse(self.path)
+        if not parsed.path.startswith("/videos/"):
+            return ""
+        rel = urllib.parse.unquote(parsed.path[len("/videos/"):])
+        fname = os.path.basename(rel)
+        if not fname:
+            return ""
+        fpath = os.path.join(TMP_VIDEOS_DIR, fname)
+        return fpath if os.path.isfile(fpath) else ""
+
+    def do_HEAD(self):
+        fpath = self._resolve_file()
+        if not fpath:
+            self.send_error(404)
+            return
+        size = os.path.getsize(fpath)
+        ctype = mimetypes.guess_type(fpath)[0] or "video/mp4"
+        self.send_response(200)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(size))
+        self.send_header("Accept-Ranges", "bytes")
+        self.send_header("Access-Control-Allow-Origin", "*")
+        self.end_headers()
+
+    def do_GET(self):
+        fpath = self._resolve_file()
+        if not fpath:
+            self.send_error(404)
+            return
+        size = os.path.getsize(fpath)
+        ctype = mimetypes.guess_type(fpath)[0] or "video/mp4"
+        range_hdr = self.headers.get("Range")
+
+        start = 0
+        end = size - 1
+        status = 200
+        if range_hdr:
+            m = re.match(r"bytes=(\d*)-(\d*)", range_hdr.strip())
+            if m:
+                if m.group(1):
+                    start = int(m.group(1))
+                if m.group(2):
+                    end = min(size - 1, int(m.group(2)))
+                if start >= size:
+                    self.send_response(416)
+                    self.send_header("Content-Range", f"bytes */{size}")
+                    self.end_headers()
+                    return
+                status = 206
+
+        length = max(0, end - start + 1)
+        self.send_response(status)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Accept-Ranges", "bytes")
+        self.send_header("Content-Length", str(length))
+        self.send_header("Access-Control-Allow-Origin", "*")
+        if status == 206:
+            self.send_header("Content-Range", f"bytes {start}-{end}/{size}")
+        self.end_headers()
+
+        try:
+            with open(fpath, "rb") as f:
+                f.seek(start)
+                remain = length
+                while remain > 0:
+                    chunk = f.read(min(65536, remain))
+                    if not chunk:
+                        break
+                    self.wfile.write(chunk)
+                    remain -= len(chunk)
+        except Exception:
+            pass
+
+
+class _ThreadingHTTPServer(socketserver.ThreadingMixIn, http.server.HTTPServer):
+    daemon_threads = True
+
+
+def _start_local_video_server() -> int:
+    global _video_server, _video_server_port
+    if _video_server is not None and _video_server_port > 0:
+        return _video_server_port
+    ensure_dirs()
+    try:
+        srv = _ThreadingHTTPServer(("127.0.0.1", 0), _RangeVideoHandler)
+        _video_server = srv
+        _video_server_port = srv.server_address[1]
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        return _video_server_port
+    except Exception:
+        return 0
+
+
+def _make_video_play_url(local_mp4_path: str, fallback_url: str = "") -> str:
+    if _video_server_port > 0 and local_mp4_path and os.path.isfile(local_mp4_path):
+        fname = urllib.parse.quote(os.path.basename(local_mp4_path))
+        return f"http://127.0.0.1:{_video_server_port}/videos/{fname}?t={int(time.time())}"
+    return fallback_url
+
+
+def _cleanup_old_tmp_videos(max_age_days: int = 3) -> None:
+    if not os.path.isdir(TMP_VIDEOS_DIR):
+        return
+    cutoff = time.time() - (max_age_days * 86400)
+    for fname in os.listdir(TMP_VIDEOS_DIR):
+        fpath = os.path.join(TMP_VIDEOS_DIR, fname)
+        try:
+            if os.path.isfile(fpath) and os.path.getmtime(fpath) < cutoff:
+                os.remove(fpath)
+        except Exception:
+            pass
 
 
 def _register_cancel_token() -> threading.Event:
@@ -139,6 +288,11 @@ def _on_window_closed() -> None:
         _trigger_cancel_all(cfg.get("comfy_url", ""))
     except Exception:
         pass
+    try:
+        if _video_server is not None:
+            _video_server.shutdown()
+    except Exception:
+        pass
     stop_all()
 
 
@@ -160,10 +314,22 @@ class LCSApi:
         cfg = load_config()
         cfg.update(new_cfg or {})
         save_config(cfg)
-        return {"ok": True, "config": cfg}
+        return {"ok": True, "config": load_config()}
 
     def get_gen_state(self) -> dict:
-        return dict(gen_state)
+        st = dict(gen_state)
+        st["video_job"] = dict(gen_state.get("video_job") or {})
+        return st
+
+    def clear_video_job(self) -> dict:
+        if not gen_state.get("busy"):
+            gen_state["video_job"] = {
+                "job_id": "",
+                "status": "idle",
+                "task_type": "",
+                "result": None,
+            }
+        return {"ok": True}
 
     def cancel_generation(self) -> dict:
         cfg = load_config()
@@ -189,12 +355,11 @@ class LCSApi:
             save_config(cfg)
         return res
 
-    # ===== アプリ更新・パッチノート・編集特化モデルパック API =====
+    # ===== アプリ更新・パッチノート・ワンクリックモデルパック API =====
     def get_app_info(self) -> dict:
         cfg = load_config()
         last_seen = str(cfg.get("last_seen_version") or "").strip()
         if not last_seen:
-            # 新規インストール初回は現在バージョンを既読として記録し、誤ポップアップを防ぐ
             cfg["last_seen_version"] = APP_VERSION
             save_config(cfg)
             last_seen = APP_VERSION
@@ -251,7 +416,7 @@ class LCSApi:
     def cancel_edit_pack_install(self) -> dict:
         return cancel_edit_pack_download()
 
-    # ===== 画像の手動保存 API =====
+    # ===== 画像・動画の手動保存 API =====
     def save_image(self, image_data_url: str, filename_hint: str = "") -> dict:
         if not image_data_url:
             return {"ok": False, "error": "保存する画像データがありません。"}
@@ -285,6 +450,471 @@ class LCSApi:
             }
         except Exception as e:
             return {"ok": False, "error": f"画像の保存に失敗しました: {e}"}
+
+    def save_video(self, video_path: str, filename_hint: str = "") -> dict:
+        if not video_path or not os.path.isfile(video_path):
+            return {"ok": False, "error": "保存する動画ファイルが見つかりませんでした。"}
+        try:
+            os.makedirs(OUTPUTS_DIR, exist_ok=True)
+            stamp = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
+            prefix = "lcs_video"
+            if filename_hint:
+                safe_hint = "".join(c for c in filename_hint if c.isalnum() or c in ("-", "_"))[:24]
+                if safe_hint:
+                    prefix = f"lcs_video_{safe_hint}"
+
+            fname = f"{prefix}_{stamp}.mp4"
+            save_path = os.path.join(OUTPUTS_DIR, fname)
+            seq = 2
+            while os.path.exists(save_path):
+                fname = f"{prefix}_{stamp}_{seq}.mp4"
+                save_path = os.path.join(OUTPUTS_DIR, fname)
+                seq += 1
+
+            shutil.copy2(video_path, save_path)
+            return {
+                "ok": True,
+                "saved_path": save_path,
+                "filename": fname,
+            }
+        except Exception as e:
+            return {"ok": False, "error": f"動画の保存に失敗しました: {e}"}
+
+    # ===== 動画生成・5秒リレー延長・連結・高画質化/補間 API =====
+    def extract_video_last_frame(self, video_path: str) -> dict:
+        """動画の末尾フレームを PNG 抽出し、UIプレビュー用の data URL と保存パスを返す"""
+        if not video_path or not os.path.isfile(video_path):
+            return {"ok": False, "error": "対象の動画ファイルが見つかりません。"}
+        ensure_dirs()
+        out_png = os.path.join(TMP_VIDEOS_DIR, f"lcs_lastframe_{int(time.time() * 1000)}.png")
+        res = extract_last_frame(video_path, out_png)
+        if not res.get("ok"):
+            return res
+        try:
+            with open(out_png, "rb") as f:
+                b64 = base64.b64encode(f.read()).decode("ascii")
+            return {
+                "ok": True,
+                "frame_path": out_png,
+                "image_data_url": f"data:image/png;base64,{b64}",
+            }
+        except Exception as e:
+            return {"ok": False, "error": f"抽出したフレームの読み込みに失敗しました: {e}"}
+
+    def start_video_generate(
+        self,
+        user_text: str,
+        width: int = 0,
+        height: int = 0,
+        frames: int = 0,
+        fps: int = 24,
+        steps: int = 20,
+        timeout_sec: int = 0,
+        video_model: str = "",
+        think_level: str = "",
+        audio_enabled: bool = True,
+        start_image_data_url: str = "",
+        start_image_path: str = "",
+        character_id: str = "",
+        use_character_as_start: bool = False,
+        extend_from_video_path: str = "",
+    ) -> dict:
+        if gen_state.get("busy"):
+            return {"ok": False, "error": "別の生成処理が実行中です。完了または停止してからお試しください。"}
+
+        cfg = load_config()
+        ollama_info = check_ollama(cfg["ollama_url"])
+        if not ollama_info["ok"]:
+            return {"ok": False, "error": "Ollama（ポート 11435）に接続できません。上のランプからセットアップを確認してください。"}
+
+        comfy_info = check_comfy(cfg["comfy_url"])
+        if not comfy_info["ok"]:
+            return {"ok": False, "error": "ComfyUI（ポート 8189）に接続できません。エンジン再起動を試してください。"}
+
+        llm = pick_default_model(ollama_info["models"], cfg.get("ollama_model", ""))
+        if not llm:
+            return {"ok": False, "error": "対話用LLMがありません。セットアップ画面からダウンロードしてください。"}
+
+        # 動画モデル解決（明示指定 → 設定値 → 導入済み MINIMAX_H3 から自動選択）
+        v_model = (video_model or "").strip() or (cfg.get("video_model") or "").strip()
+        if not v_model:
+            for m in comfy_info.get("models", []):
+                if m.get("is_video_model") or is_video_family(m.get("family", "")):
+                    v_model = m["name"]
+                    break
+        if not v_model:
+            return {
+                "ok": False,
+                "error": "MiniMax H3 動画モデルがまだ導入されていません。「🧩 モデルパック」から MiniMax H3 動画パックを導入してください。",
+            }
+
+        req_w = int(width) if width else int(cfg.get("video_width", 864))
+        req_h = int(height) if height else int(cfg.get("video_height", 480))
+        norm_w, norm_h = normalize_video_resolution(req_w, req_h)
+        norm_frames = normalize_video_frames(int(frames) if frames else int(cfg.get("video_frames", 124)))
+        use_fps = int(fps) if fps else int(cfg.get("video_fps", 24))
+        use_steps = int(steps) if steps else int(cfg.get("video_steps", 20))
+        use_timeout = clamp_video_timeout(int(timeout_sec) if timeout_sec else int(cfg.get("video_timeout_sec", 1800)))
+        t_level = think_level or cfg.get("think_level", "medium")
+        use_audio = bool(audio_enabled)
+
+        job_id = f"vid_{uuid.uuid4().hex[:10]}"
+        gen_state.update({
+            "busy": True,
+            "llm_pct": 0,
+            "llm_msg": "動画プロンプト準備中…",
+            "img_pct": 0,
+            "img_msg": "LLMの変換・VRAM解放待ち",
+            "video_job": {
+                "job_id": job_id,
+                "status": "running",
+                "task_type": "generate",
+                "result": None,
+            },
+        })
+
+        def _worker():
+            cancel_ev = _register_cancel_token()
+
+            def on_llm(pct: int, msg: str) -> None:
+                if not cancel_ev.is_set():
+                    gen_state["llm_pct"] = pct
+                    gen_state["llm_msg"] = msg
+
+            def on_vid(pct: int, msg: str) -> None:
+                if not cancel_ev.is_set():
+                    gen_state["img_pct"] = pct
+                    gen_state["img_msg"] = msg
+
+            try:
+                eff_start_data_url = start_image_data_url or ""
+                eff_start_path = start_image_path or ""
+                is_extension = False
+
+                # 1. 続き生成（末尾フレーム自動抽出）
+                if extend_from_video_path and os.path.isfile(extend_from_video_path) and not eff_start_path and not eff_start_data_url:
+                    on_llm(3, "前の動画から最終フレームを抽出中…")
+                    ext_png = os.path.join(TMP_VIDEOS_DIR, f"lcs_ext_{int(time.time() * 1000)}.png")
+                    ext_res = extract_last_frame(extend_from_video_path, ext_png)
+                    if not ext_res.get("ok"):
+                        raise RuntimeError(ext_res.get("error", "最終フレーム抽出に失敗しました。"))
+                    eff_start_path = ext_png
+                    is_extension = True
+                    try:
+                        with open(ext_png, "rb") as f:
+                            eff_start_data_url = "data:image/png;base64," + base64.b64encode(f.read()).decode("ascii")
+                    except Exception:
+                        pass
+
+                # 2. キャラクター情報（必要なら元画像を開始フレームへ流用）
+                char_info = None
+                if (character_id or "").strip():
+                    char_info = get_character_by_id(
+                        character_id.strip(),
+                        include_full_image=bool(use_character_as_start and not eff_start_data_url and not eff_start_path),
+                    )
+                    if char_info and use_character_as_start and not eff_start_data_url and not eff_start_path:
+                        eff_start_data_url = char_info.get("image_data_url") or char_info.get("cutout_data_url") or ""
+
+                has_start = bool(eff_start_data_url or (eff_start_path and os.path.isfile(eff_start_path)))
+                dur_sec = round(norm_frames / float(max(1, use_fps)), 1)
+
+                # 3. Ollama (Gemma 4) で H3 構造化プロンプト生成 ＋ keep_alive: 0 即時解放
+                prompt_res = make_video_prompt(
+                    base_url=cfg["ollama_url"],
+                    model=llm,
+                    user_text=user_text,
+                    duration_sec=dur_sec,
+                    has_start_image=has_start,
+                    start_image_data_url=eff_start_data_url,
+                    audio_enabled=use_audio,
+                    character_info=char_info,
+                    think_level=t_level,
+                    history=chat_history,
+                    on_progress=on_llm,
+                    cancel_event=cancel_ev,
+                )
+                if cancel_ev.is_set():
+                    gen_state["video_job"] = {
+                        "job_id": job_id,
+                        "status": "cancelled",
+                        "task_type": "generate",
+                        "result": {"ok": False, "cancelled": True, "error": "ユーザーにより処理が停止されました。"},
+                    }
+                    return
+
+                eng_prompt = prompt_res["prompt"]
+                gen_state["llm_pct"] = 100
+                gen_state["llm_msg"] = "完了（VRAM解放済）"
+
+                # VRAM解放が確実に反映されるよう短く待機
+                unload_llm_model(cfg["ollama_url"], llm)
+                time.sleep(0.8)
+
+                # 4. ComfyUI で MiniMax H3 動画生成
+                res = generate_video(
+                    base_url=cfg["comfy_url"],
+                    model_name=v_model,
+                    prompt=eng_prompt,
+                    width=norm_w,
+                    height=norm_h,
+                    frames=norm_frames,
+                    tmp_dir=TMP_VIDEOS_DIR,
+                    fps=use_fps,
+                    steps=use_steps,
+                    timeout_sec=use_timeout,
+                    start_image_data_url=eff_start_data_url if not eff_start_path else "",
+                    start_image_path=eff_start_path,
+                    audio_enabled=use_audio,
+                    vram_gb=comfy_info.get("vram_gb", 0.0),
+                    on_progress=on_vid,
+                    cancel_event=cancel_ev,
+                )
+                if cancel_ev.is_set() or res.get("cancelled"):
+                    gen_state["video_job"] = {
+                        "job_id": job_id,
+                        "status": "cancelled",
+                        "task_type": "generate",
+                        "result": {"ok": False, "cancelled": True, "error": "ユーザーにより処理が停止されました。"},
+                    }
+                    return
+
+                if not res.get("ok"):
+                    gen_state["video_job"] = {
+                        "job_id": job_id,
+                        "status": "error",
+                        "task_type": "generate",
+                        "result": res,
+                    }
+                    return
+
+                local_mp4 = res.get("video_path", "")
+                play_url = _make_video_play_url(local_mp4, res.get("view_url", ""))
+                vinfo = get_video_info(local_mp4)
+                res["play_url"] = play_url
+                res["duration"] = vinfo.get("duration") or dur_sec
+                res["has_audio"] = vinfo.get("has_audio", use_audio)
+                res["english_prompt"] = eng_prompt
+                res["thinking"] = prompt_res.get("thinking", "")
+                res["video_model"] = v_model
+                res["user_text"] = user_text
+                res["is_extension"] = is_extension or bool(extend_from_video_path)
+                res["character_name"] = char_info.get("name", "") if char_info else ""
+                res["saved"] = False
+                res["saved_path"] = ""
+
+                mode_tag = "[🎬 動画延長・I2V]" if res["is_extension"] else ("[🎬 動画生成・I2V]" if has_start else "[🎬 動画生成・T2V]")
+                if char_info:
+                    mode_tag += f"[キャラ: {char_info.get('name', '')}]"
+                chat_history.append({"role": "user", "content": f"{mode_tag} {user_text}"})
+                chat_history.append({"role": "assistant", "content": f"[動画を生成しました ({norm_w}x{norm_h} / {res['duration']}秒)] プロンプト: {eng_prompt}"})
+                if len(chat_history) > MAX_HISTORY:
+                    del chat_history[:-MAX_HISTORY]
+                res["history_count"] = len(chat_history)
+
+                gen_state["video_job"] = {
+                    "job_id": job_id,
+                    "status": "done",
+                    "task_type": "generate",
+                    "result": res,
+                }
+            except RequestCancelled:
+                gen_state["video_job"] = {
+                    "job_id": job_id,
+                    "status": "cancelled",
+                    "task_type": "generate",
+                    "result": {"ok": False, "cancelled": True, "error": "ユーザーにより処理が停止されました。"},
+                }
+            except Exception as e:
+                gen_state["video_job"] = {
+                    "job_id": job_id,
+                    "status": "error",
+                    "task_type": "generate",
+                    "result": {"ok": False, "error": str(e)},
+                }
+            finally:
+                _unregister_cancel_token(cancel_ev)
+                gen_state["busy"] = False
+
+        threading.Thread(target=_worker, daemon=True).start()
+        return {"ok": True, "started": True, "job_id": job_id}
+
+    def start_concat_videos(self, video_paths: list[str]) -> dict:
+        if gen_state.get("busy"):
+            return {"ok": False, "error": "別の処理が実行中です。完了してからお試しください。"}
+        valid = [p for p in (video_paths or []) if p and os.path.isfile(p)]
+        if len(valid) < 2:
+            return {"ok": False, "error": "連結するには 2 本以上の動画クリップが必要です。"}
+
+        job_id = f"cat_{uuid.uuid4().hex[:10]}"
+        gen_state.update({
+            "busy": True,
+            "llm_pct": 100,
+            "llm_msg": "連結準備完了",
+            "img_pct": 15,
+            "img_msg": f"{len(valid)}本の動画を連結中…",
+            "video_job": {
+                "job_id": job_id,
+                "status": "running",
+                "task_type": "concat",
+                "result": None,
+            },
+        })
+
+        def _worker():
+            try:
+                ensure_dirs()
+                out_mp4 = os.path.join(TMP_VIDEOS_DIR, f"lcs_concat_{int(time.time())}.mp4")
+                res = concat_videos(valid, out_mp4, allow_reencode=True)
+                if not res.get("ok"):
+                    gen_state["video_job"] = {
+                        "job_id": job_id,
+                        "status": "error",
+                        "task_type": "concat",
+                        "result": res,
+                    }
+                    return
+                vinfo = get_video_info(out_mp4)
+                gen_state["img_pct"] = 100
+                gen_state["img_msg"] = "動画の連結が完了しました"
+                gen_state["video_job"] = {
+                    "job_id": job_id,
+                    "status": "done",
+                    "task_type": "concat",
+                    "result": {
+                        "ok": True,
+                        "video_path": out_mp4,
+                        "play_url": _make_video_play_url(out_mp4),
+                        "width": vinfo.get("width", 0),
+                        "height": vinfo.get("height", 0),
+                        "fps": vinfo.get("fps", 24),
+                        "duration": vinfo.get("duration", 0),
+                        "has_audio": vinfo.get("has_audio", True),
+                        "clip_count": len(valid),
+                        "concat_mode": res.get("mode", "copy"),
+                        "mode": "concat",
+                        "saved": False,
+                        "saved_path": "",
+                    },
+                }
+            except Exception as e:
+                gen_state["video_job"] = {
+                    "job_id": job_id,
+                    "status": "error",
+                    "task_type": "concat",
+                    "result": {"ok": False, "error": str(e)},
+                }
+            finally:
+                gen_state["busy"] = False
+
+        threading.Thread(target=_worker, daemon=True).start()
+        return {"ok": True, "started": True, "job_id": job_id}
+
+    def start_postprocess_video(
+        self,
+        video_path: str,
+        scale: int = 2,
+        target_fps: int = 0,
+        style: str = "anime",
+    ) -> dict:
+        if gen_state.get("busy"):
+            return {"ok": False, "error": "別の処理が実行中です。完了してからお試しください。"}
+        if not video_path or not os.path.isfile(video_path):
+            return {"ok": False, "error": "対象の動画ファイルが見つかりません。"}
+
+        use_scale = int(scale) if scale else 1
+        use_fps = int(target_fps) if target_fps else 0
+        use_style = (style or "anime").strip()
+        if use_scale <= 1 and use_fps <= 0:
+            return {"ok": False, "error": "解像度2倍またはフレーム補間のいずれかを有効にしてください。"}
+
+        job_id = f"pp_{uuid.uuid4().hex[:10]}"
+        gen_state.update({
+            "busy": True,
+            "llm_pct": 100,
+            "llm_msg": "高画質化・補間モード",
+            "img_pct": 10,
+            "img_msg": "高画質化・フレーム補間を開始しています…",
+            "video_job": {
+                "job_id": job_id,
+                "status": "running",
+                "task_type": "postprocess",
+                "result": None,
+            },
+        })
+
+        def _worker():
+            cancel_ev = _register_cancel_token()
+
+            def on_prog(pct: int, msg: str) -> None:
+                if not cancel_ev.is_set():
+                    gen_state["img_pct"] = pct
+                    gen_state["img_msg"] = msg
+
+            try:
+                ensure_dirs()
+                out_mp4 = os.path.join(TMP_VIDEOS_DIR, f"lcs_up_{int(time.time())}.mp4")
+                res = postprocess_video_ffmpeg(
+                    input_mp4=video_path,
+                    output_mp4=out_mp4,
+                    scale=use_scale,
+                    target_fps=use_fps,
+                    style=use_style,
+                    on_progress=on_prog,
+                    cancel_event=cancel_ev,
+                )
+                if cancel_ev.is_set() or res.get("cancelled"):
+                    gen_state["video_job"] = {
+                        "job_id": job_id,
+                        "status": "cancelled",
+                        "task_type": "postprocess",
+                        "result": {"ok": False, "cancelled": True, "error": "ユーザーにより処理が停止されました。"},
+                    }
+                    return
+                if not res.get("ok"):
+                    gen_state["video_job"] = {
+                        "job_id": job_id,
+                        "status": "error",
+                        "task_type": "postprocess",
+                        "result": res,
+                    }
+                    return
+
+                vinfo = get_video_info(out_mp4)
+                gen_state["video_job"] = {
+                    "job_id": job_id,
+                    "status": "done",
+                    "task_type": "postprocess",
+                    "result": {
+                        "ok": True,
+                        "video_path": out_mp4,
+                        "play_url": _make_video_play_url(out_mp4),
+                        "width": vinfo.get("width", 0),
+                        "height": vinfo.get("height", 0),
+                        "fps": vinfo.get("fps", use_fps or 24),
+                        "duration": vinfo.get("duration", 0),
+                        "has_audio": vinfo.get("has_audio", True),
+                        "scale": use_scale,
+                        "target_fps": use_fps,
+                        "style": use_style,
+                        "mode": "postprocess",
+                        "saved": False,
+                        "saved_path": "",
+                    },
+                }
+            except Exception as e:
+                gen_state["video_job"] = {
+                    "job_id": job_id,
+                    "status": "error",
+                    "task_type": "postprocess",
+                    "result": {"ok": False, "error": str(e)},
+                }
+            finally:
+                _unregister_cancel_token(cancel_ev)
+                gen_state["busy"] = False
+
+        threading.Thread(target=_worker, daemon=True).start()
+        return {"ok": True, "started": True, "job_id": job_id}
 
     # ===== AI背景切り抜き ワンクリック導入 API =====
     def get_cutout_status(self) -> dict:
@@ -614,9 +1244,12 @@ class LCSApi:
             "history_count": len(chat_history),
             "history_max": MAX_HISTORY,
             "character_count": len(chars),
+            "ffmpeg_available": bool(find_ffmpeg()),
+            "video_server_port": _video_server_port,
             "models_dir": MODELS_DIR,
             "loras_dir": LORAS_DIR,
             "outputs_dir": OUTPUTS_DIR,
+            "tmp_videos_dir": TMP_VIDEOS_DIR,
             "characters_dir": CHARACTERS_DIR,
             "engines_dir": ENGINES_DIR,
             "comfy_dir": COMFY_DIR,
@@ -658,6 +1291,7 @@ class LCSApi:
             "text_encoders": TEXT_ENCODERS_DIR,
             "vae": VAE_DIR,
             "outputs": OUTPUTS_DIR,
+            "tmp_videos": TMP_VIDEOS_DIR,
             "characters": CHARACTERS_DIR,
             "engines": ENGINES_DIR,
         }.get(kind, MODELS_DIR)
@@ -848,7 +1482,7 @@ class LCSApi:
             model_family = model_info.get("family", detect_family(ckpt)) if model_info else detect_family(ckpt)
             edit_specialized = is_edit_family(model_family)
 
-            # ===== 通常モデル向け 2ステップ別ポーズ合成（単色背景生成 → AI切り抜き → 色味＆影合成） =====
+            # ===== 通常モデル向け 2ステップ別ポーズ合成 =====
             if use_comp_mode == "repose_cutout" and init_image_data_url:
                 prompt_res = make_prompt(
                     cfg["ollama_url"],
@@ -874,7 +1508,6 @@ class LCSApi:
                 gen_state["llm_pct"] = 100
                 gen_state["llm_msg"] = "完了"
 
-                # キャラ単体を縦長寄り 832x1216（または 1024x1024）で高品質生成
                 char_res = generate_image(
                     cfg["comfy_url"],
                     ckpt,
@@ -961,7 +1594,6 @@ class LCSApi:
             ref_char_img_url = ""
 
             if use_comp_mode in ("spatial", "spatial_placed") and edit_specialized and init_image_data_url:
-                # 編集特化モデルの空間融合はマスクなしでネイティブ空間統合させる
                 effective_mask = ""
                 if use_comp_mode == "spatial" and character_info:
                     ref_char_img_url = character_info.get("cutout_data_url") or character_info.get("image_data_url") or ""
@@ -1125,6 +1757,8 @@ def main() -> None:
     global _main_window
     ensure_dirs()
     ensure_characters_dir()
+    _cleanup_old_tmp_videos(max_age_days=3)
+    _start_local_video_server()
     auto_sort_all()
     cfg = load_config()
     start_ollama(cfg["ollama_url"])
