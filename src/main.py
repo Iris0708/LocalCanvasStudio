@@ -39,6 +39,7 @@ from ollama_client import (
     chat_with_llm,
     make_prompt,
     make_video_prompt,
+    make_outpaint_prompt,
     unload_llm_model,
     detect_edit_regions_via_vision,
     extract_character_profile,
@@ -49,6 +50,9 @@ from comfy_client import (
     generate_video,
     postprocess_video_ffmpeg,
     normalize_video_frames,
+    needs_aspect_outpaint,
+    pick_outpaint_image_model,
+    outpaint_frame_to_aspect,
     free_memory,
     detect_family,
     build_mask_from_boxes,
@@ -113,8 +117,6 @@ from updater import (
     check_comfy_update,
     start_comfy_update,
 )
-
-MAX_HISTORY = 20
 
 gen_state = {
     "busy": False,
@@ -427,7 +429,6 @@ class LCSApi:
         return start_comfy_update(on_before_update=_before, on_after_update=_after)
 
     def check_all_updates(self, repo_str: str = "") -> dict:
-        """LCS本体・ComfyUIエンジン・導入済みモデルパックの更新をまとめて確認する"""
         cfg = load_config()
         target_repo = (repo_str or "").strip() or cfg.get("github_repo", "")
         app_res = check_for_update(target_repo)
@@ -534,7 +535,6 @@ class LCSApi:
 
     # ===== 動画生成・5秒リレー延長・連結・高画質化/補間 API =====
     def extract_video_last_frame(self, video_path: str) -> dict:
-        """動画の末尾フレームを PNG 抽出し、UIプレビュー用の data URL と保存パスを返す"""
         if not video_path or not os.path.isfile(video_path):
             return {"ok": False, "error": "対象の動画ファイルが見つかりません。"}
         ensure_dirs()
@@ -668,6 +668,30 @@ class LCSApi:
                 has_start = bool(eff_start_data_url or (eff_start_path and os.path.isfile(eff_start_path)))
                 dur_sec = round(norm_frames / float(max(1, use_fps)), 1)
 
+                # アスペクト比が違う場合は自動で余白補完（アウトペインティング）を行う
+                need_outpaint = has_start and needs_aspect_outpaint(
+                    norm_w, norm_h, image_data_url=eff_start_data_url, image_path=eff_start_path
+                )
+                outpaint_model = ""
+                outpaint_prompt = ""
+                if need_outpaint:
+                    outpaint_model, outpaint_fam = pick_outpaint_image_model(
+                        comfy_info.get("models", []), cfg.get("checkpoint", "")
+                    )
+                    if outpaint_model:
+                        on_llm(6, "比率差を検知：余白補完用の背景プロンプトを作成中…")
+                        outpaint_prompt = make_outpaint_prompt(
+                            base_url=cfg["ollama_url"],
+                            model=llm,
+                            start_image_data_url=eff_start_data_url,
+                            target_w=norm_w,
+                            target_h=norm_h,
+                            user_text=user_text,
+                            model_family=outpaint_fam,
+                            on_progress=on_llm,
+                            cancel_event=cancel_ev,
+                        )
+
                 prompt_res = make_video_prompt(
                     base_url=cfg["ollama_url"],
                     model=llm,
@@ -697,6 +721,35 @@ class LCSApi:
 
                 unload_llm_model(cfg["ollama_url"], llm)
                 time.sleep(0.8)
+
+                used_outpaint_ai = False
+                if need_outpaint:
+                    on_vid(3, f"元絵の比率を維持して余白を補完中 ({norm_w}×{norm_h})…")
+                    out_res = outpaint_frame_to_aspect(
+                        base_url=cfg["comfy_url"],
+                        model_name=outpaint_model,
+                        prompt=outpaint_prompt,
+                        target_w=norm_w,
+                        target_h=norm_h,
+                        tmp_dir=TMP_VIDEOS_DIR,
+                        image_data_url=eff_start_data_url,
+                        image_path=eff_start_path,
+                        vram_gb=comfy_info.get("vram_gb", 0.0),
+                        on_progress=lambda p, m: on_vid(min(16, max(4, int(4 + p * 0.12))), f"[余白自動補完] {m}"),
+                        cancel_event=cancel_ev,
+                    )
+                    if cancel_ev.is_set() or out_res.get("cancelled"):
+                        gen_state["video_job"] = {
+                            "job_id": job_id,
+                            "status": "cancelled",
+                            "task_type": "generate",
+                            "result": {"ok": False, "cancelled": True, "error": "ユーザーにより処理が停止されました。"},
+                        }
+                        return
+                    if out_res.get("ok") and out_res.get("frame_path"):
+                        eff_start_path = out_res["frame_path"]
+                        eff_start_data_url = out_res.get("image_data_url", eff_start_data_url)
+                        used_outpaint_ai = bool(out_res.get("used_ai"))
 
                 res = generate_video(
                     base_url=cfg["comfy_url"],
@@ -745,6 +798,7 @@ class LCSApi:
                 res["video_model"] = v_model
                 res["user_text"] = user_text
                 res["is_extension"] = is_extension or bool(extend_from_video_path)
+                res["outpainted"] = used_outpaint_ai
                 res["character_name"] = char_info.get("name", "") if char_info else ""
                 res["saved"] = False
                 res["saved_path"] = ""
@@ -754,8 +808,6 @@ class LCSApi:
                     mode_tag += f"[キャラ: {char_info.get('name', '')}]"
                 chat_history.append({"role": "user", "content": f"{mode_tag} {user_text}"})
                 chat_history.append({"role": "assistant", "content": f"[動画を生成しました ({norm_w}x{norm_h} / {res['duration']}秒)] プロンプト: {eng_prompt}"})
-                if len(chat_history) > MAX_HISTORY:
-                    del chat_history[:-MAX_HISTORY]
                 res["history_count"] = len(chat_history)
 
                 gen_state["video_job"] = {
@@ -784,7 +836,6 @@ class LCSApi:
 
         threading.Thread(target=_worker, daemon=True).start()
         return {"ok": True, "started": True, "job_id": job_id}
-
     def start_concat_videos(self, video_paths: list[str]) -> dict:
         if gen_state.get("busy"):
             return {"ok": False, "error": "別の処理が実行中です。完了してからお試しください。"}
@@ -862,17 +913,25 @@ class LCSApi:
         scale: int = 2,
         target_fps: int = 0,
         style: str = "anime",
+        res_mode: str = "scale",
+        target_width: int = 0,
+        target_height: int = 0,
     ) -> dict:
         if gen_state.get("busy"):
             return {"ok": False, "error": "別の処理が実行中です。完了してからお試しください。"}
         if not video_path or not os.path.isfile(video_path):
             return {"ok": False, "error": "対象の動画ファイルが見つかりません。"}
 
+        use_mode = (res_mode or "scale").strip().lower()
         use_scale = int(scale) if scale else 1
         use_fps = int(target_fps) if target_fps else 0
         use_style = (style or "anime").strip()
-        if use_scale <= 1 and use_fps <= 0:
-            return {"ok": False, "error": "解像度2倍またはフレーム補間のいずれかを有効にしてください。"}
+        use_tw = int(target_width) if target_width else 0
+        use_th = int(target_height) if target_height else 0
+
+        no_res_change = (use_mode == "keep") or (use_mode == "scale" and use_scale <= 1) or (use_mode == "custom" and use_tw <= 0 and use_th <= 0)
+        if no_res_change and use_fps <= 0:
+            return {"ok": False, "error": "解像度変更またはフレーム補間のいずれかを有効にしてください。"}
 
         job_id = f"pp_{uuid.uuid4().hex[:10]}"
         gen_state.update({
@@ -906,6 +965,9 @@ class LCSApi:
                     scale=use_scale,
                     target_fps=use_fps,
                     style=use_style,
+                    res_mode=use_mode,
+                    target_width=use_tw,
+                    target_height=use_th,
                     on_progress=on_prog,
                     cancel_event=cancel_ev,
                 )
@@ -943,6 +1005,7 @@ class LCSApi:
                         "scale": use_scale,
                         "target_fps": use_fps,
                         "style": use_style,
+                        "res_mode": use_mode,
                         "mode": "postprocess",
                         "saved": False,
                         "saved_path": "",
@@ -1288,9 +1351,8 @@ class LCSApi:
             "selected_llm": selected_llm,
             "configured_llm": cfg.get("ollama_model", ""),
             "history_count": len(chat_history),
-            "history_max": MAX_HISTORY,
             "character_count": len(chars),
-            "ffmpeg_available": bool(find_ffmpeg()),
+            "ffmpeg_available": bool(find_ffmpeg(auto_download=False)),
             "video_server_port": _video_server_port,
             "models_dir": MODELS_DIR,
             "loras_dir": LORAS_DIR,
@@ -1409,8 +1471,6 @@ class LCSApi:
             prefix = (" ".join(prefix_parts) + " ") if prefix_parts else ""
             chat_history.append({"role": "user", "content": f"{prefix}{user_text}"})
             chat_history.append({"role": "assistant", "content": res["text"]})
-            if len(chat_history) > MAX_HISTORY:
-                del chat_history[:-MAX_HISTORY]
 
             return {
                 "ok": True,
@@ -1604,8 +1664,6 @@ class LCSApi:
                     tag += f"[キャラ: {character_info.get('name', '')}]"
                 chat_history.append({"role": "user", "content": f"{tag} {user_text}"})
                 chat_history.append({"role": "assistant", "content": f"[別ポーズを単色生成し背景へ合成しました] プロンプト: {eng_prompt}"})
-                if len(chat_history) > MAX_HISTORY:
-                    del chat_history[:-MAX_HISTORY]
 
                 return {
                     "ok": True,
@@ -1772,8 +1830,6 @@ class LCSApi:
                     tag += f"[キャラ: {character_info.get('name', '')}]"
                 chat_history.append({"role": "user", "content": f"{tag} {user_text}"})
                 chat_history.append({"role": "assistant", "content": f"[画像を生成しました] 使用した英語プロンプト: {eng_prompt}"})
-                if len(chat_history) > MAX_HISTORY:
-                    del chat_history[:-MAX_HISTORY]
 
             result["english_prompt"] = eng_prompt
             result["thinking"] = prompt_res.get("thinking", "")
