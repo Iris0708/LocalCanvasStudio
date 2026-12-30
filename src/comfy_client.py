@@ -83,6 +83,32 @@ def _fetch_node_info(base_url: str, node_name: str) -> dict | None:
     return None
 
 
+def _node_input_keys(node_info: dict | None) -> set[str]:
+    if not isinstance(node_info, dict):
+        return set()
+    inp = node_info.get("input", {}) or {}
+    return set((inp.get("required") or {}).keys()) | set((inp.get("optional") or {}).keys())
+
+
+def _find_output_index(
+    node_info: dict | None,
+    target_type: str,
+    default_idx: int,
+    occurrence: int = 0,
+) -> int:
+    """ComfyUI ノード定義の output 配列から指定データ型のポート番号を自動検出する"""
+    if not isinstance(node_info, dict):
+        return default_idx
+    outputs = node_info.get("output") or []
+    if not isinstance(outputs, list) or not outputs:
+        return default_idx
+    target_up = target_type.upper()
+    hits = [i for i, t in enumerate(outputs) if str(t).upper() == target_up]
+    if len(hits) > occurrence:
+        return hits[occurrence]
+    return min(default_idx, len(outputs) - 1)
+
+
 def _fetch_cliploader_types(base_url: str) -> list[str]:
     info = _fetch_node_info(base_url, "CLIPLoader")
     if not info:
@@ -92,6 +118,21 @@ def _fetch_cliploader_types(base_url: str) -> list[str]:
     if isinstance(type_spec, list) and type_spec and isinstance(type_spec[0], list):
         return type_spec[0]
     return []
+
+
+def _pick_sampler_name(base_url: str, preferred: list[str], fallback: str = "euler") -> str:
+    info = _fetch_node_info(base_url, "KSamplerSelect") or _fetch_node_info(base_url, "KSampler")
+    if not info:
+        return fallback
+    req = info.get("input", {}).get("required", {})
+    spec = req.get("sampler_name", [])
+    avail = spec[0] if (isinstance(spec, list) and spec and isinstance(spec[0], list)) else []
+    if not avail:
+        return fallback
+    for name in preferred:
+        if name in avail:
+            return name
+    return fallback if fallback in avail else avail[0]
 
 
 def check_comfy(base_url: str) -> dict:
@@ -963,9 +1004,7 @@ def build_workflow(
             used_two_image_ref = True
             wf["20"] = {"class_type": "LoadImage", "inputs": {"image": uploaded_image_name}}
             wf["25"] = {"class_type": "LoadImage", "inputs": {"image": uploaded_ref_name}}
-            all_keys = set(qplus_node.get("input", {}).get("required", {}).keys()) | set(
-                qplus_node.get("input", {}).get("optional", {}).keys()
-            )
+            all_keys = _node_input_keys(qplus_node)
             q_inputs = {"clip": clip_ref, "prompt": prompt}
             if "vae" in all_keys:
                 q_inputs["vae"] = vae_ref
@@ -992,9 +1031,7 @@ def build_workflow(
             used_native_edit = True
             wf["20"] = {"class_type": "LoadImage", "inputs": {"image": uploaded_image_name}}
             q_inputs = {"clip": clip_ref, "prompt": prompt}
-            all_keys = set(qedit_node.get("input", {}).get("required", {}).keys()) | set(
-                qedit_node.get("input", {}).get("optional", {}).keys()
-            )
+            all_keys = _node_input_keys(qedit_node)
             if "vae" in all_keys:
                 q_inputs["vae"] = vae_ref
             if "image" in all_keys:
@@ -1523,7 +1560,7 @@ def generate_image(
     return {"ok": False, "error": diag["cause"], "diagnosis": diag}
 
 
-# ===== 動画生成（MiniMax H3）＆ 後処理 =====
+# ===== 動画生成（MiniMax H3 自己適応自動配線）＆ 後処理 =====
 def normalize_video_frames(frames: int) -> int:
     """MiniMax H3 のフレーム制約 (17k + 5 @ 24fps) へ近い値に丸める"""
     try:
@@ -1561,13 +1598,39 @@ def _upload_image_file_to_comfy(base_url: str, image_path: str) -> str:
 def _find_video_output(entry: dict) -> dict | None:
     outputs = entry.get("outputs", {}) or {}
     for node_out in outputs.values():
-        for key in ("videos", "gifs", "images"):
+        for key in ("videos", "video", "gifs", "images"):
             items = node_out.get(key) or []
+            if isinstance(items, dict):
+                items = [items]
             for item in items:
                 fname = str(item.get("filename") or "")
                 if fname.lower().endswith((".mp4", ".webm", ".mov", ".mkv")):
                     return item
     return None
+
+
+def _resolve_minimax_h3_parts(base_url: str) -> tuple[str, str, str]:
+    """ローカルと ComfyUI 認識済みリストの両方から MiniMax H3 の頭脳・映像VAE・音声VAEを自動解決する"""
+    parts = resolve_installed_parts("MINIMAX_H3")
+    clip_file = parts.get("qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors", "")
+    v_vae_file = parts.get("minimax_h3_video_vae_int8_convrot.safetensors", "")
+    a_vae_file = parts.get("minimax_h3_audio_vae_fp32.safetensors", "")
+
+    if not clip_file:
+        for f in _fetch_model_list(base_url, "text_encoders") + _fetch_model_list(base_url, "clip"):
+            fl = f.lower()
+            if "minimax" in fl or ("qwen3vl" in fl and "32b" in fl):
+                clip_file = f
+                break
+    if not v_vae_file or not a_vae_file:
+        for f in _fetch_model_list(base_url, "vae"):
+            fl = f.lower()
+            if not v_vae_file and "minimax" in fl and ("video_vae" in fl or "sol_vae" in fl):
+                v_vae_file = f
+            if not a_vae_file and "minimax" in fl and "audio_vae" in fl:
+                a_vae_file = f
+
+    return clip_file, v_vae_file, a_vae_file
 
 
 def build_minimax_h3_workflow(
@@ -1582,84 +1645,183 @@ def build_minimax_h3_workflow(
     uploaded_start_image: str = "",
     audio_enabled: bool = True,
 ) -> tuple[dict | None, str]:
-    parts = resolve_installed_parts("MINIMAX_H3")
-    clip_file = parts.get("qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors", "")
-    v_vae_file = parts.get("minimax_h3_video_vae_int8_convrot.safetensors", "")
-    a_vae_file = parts.get("minimax_h3_audio_vae_fp32.safetensors", "")
-
+    """
+    ComfyUI の /object_info から各ノードの実際の入出力ポートを自動読み取りし、
+    MiniMax H3（T2V / I2V・映像＋音声同時生成）ワークフローを自動配線する。
+    """
+    clip_file, v_vae_file, a_vae_file = _resolve_minimax_h3_parts(base_url)
     if not clip_file or not v_vae_file:
         return None, "MiniMax H3 の必要パーツ（Qwen3-VL / 映像VAE）が見つかりません。"
 
     h3_node_info = _fetch_node_info(base_url, "MiniMaxH3ImageToVideo")
     if not h3_node_info:
-        return None, "ComfyUI に MiniMaxH3ImageToVideo ノードがありません。ComfyUI を最新版へ更新してください。"
+        return None, "ComfyUI に MiniMaxH3ImageToVideo ノードがありません。セットアップから ComfyUI を最新版へアップデートしてください。"
 
+    # CLIPLoader の type は公式の "minimax" を最優先で自動選択
     avail_clip_types = _fetch_cliploader_types(base_url)
-    clip_type = _pick_clip_type(avail_clip_types, ["minimax_h3", "qwen_image"], "qwen_image") or "qwen_image"
+    clip_type = _pick_clip_type(avail_clip_types, ["minimax", "minimax_h3", "qwen_image"], "minimax") or "minimax"
 
     w = normalize_video_dim_safe(width)
     h = normalize_video_dim_safe(height)
     f_len = normalize_video_frames(frames)
+    safe_steps = max(8, min(40, int(steps)))
     seed = random.randint(1, 2**32 - 1)
 
     wf = {
         "1": {"class_type": "UNETLoader", "inputs": {"unet_name": model_name, "weight_dtype": "default"}},
         "2": {"class_type": "CLIPLoader", "inputs": {"clip_name": clip_file, "type": clip_type}},
         "3": {"class_type": "VAELoader", "inputs": {"vae_name": v_vae_file}},
-        "5": {"class_type": "CLIPTextEncode", "inputs": {"text": prompt, "clip": ["2", 0]}},
     }
 
-    h3_keys = set(h3_node_info.get("input", {}).get("required", {}).keys()) | set(
-        h3_node_info.get("input", {}).get("optional", {}).keys()
-    )
+    want_audio = bool(audio_enabled and a_vae_file)
+    if want_audio:
+        wf["4"] = {"class_type": "VAELoader", "inputs": {"vae_name": a_vae_file}}
+
+    # ===== 1. MiniMaxH3ImageToVideo の入力を自動配線 =====
+    h3_keys = _node_input_keys(h3_node_info)
+    h3_req_keys = set((h3_node_info.get("input", {}).get("required") or {}).keys())
     h3_inputs = {"width": w, "height": h, "length": f_len}
-    if "positive" in h3_keys:
-        h3_inputs["positive"] = ["5", 0]
+
+    if "clip" in h3_keys:
+        h3_inputs["clip"] = ["2", 0]
     if "vae" in h3_keys:
         h3_inputs["vae"] = ["3", 0]
+    if "audio_vae" in h3_keys and want_audio:
+        h3_inputs["audio_vae"] = ["4", 0]
+
+    # 公式 MiniMaxH3ImageToVideo は prompt（文字列）を直接受け取る。旧/別仕様の positive にも対応
+    if "prompt" in h3_keys:
+        h3_inputs["prompt"] = prompt
+    elif "positive" in h3_keys:
+        wf["5"] = {"class_type": "CLIPTextEncode", "inputs": {"text": prompt, "clip": ["2", 0]}}
+        h3_inputs["positive"] = ["5", 0]
+
+    if "negative" in h3_req_keys:
+        wf["5n"] = {"class_type": "CLIPTextEncode", "inputs": {"text": "", "clip": ["2", 0]}}
+        h3_inputs["negative"] = ["5n", 0]
+
     if uploaded_start_image:
         wf["6"] = {"class_type": "LoadImage", "inputs": {"image": uploaded_start_image}}
-        if "start_image" in h3_keys:
-            h3_inputs["start_image"] = ["6", 0]
-        elif "image" in h3_keys:
-            h3_inputs["image"] = ["6", 0]
+        for img_key in ("first_frame", "start_image", "image"):
+            if img_key in h3_keys:
+                h3_inputs[img_key] = ["6", 0]
+                break
+
     if "batch_size" in h3_keys:
         h3_inputs["batch_size"] = 1
 
     wf["7"] = {"class_type": "MiniMaxH3ImageToVideo", "inputs": h3_inputs}
-    wf["8"] = {
-        "class_type": "KSampler",
-        "inputs": {
-            "seed": seed,
-            "steps": max(8, min(40, int(steps))),
-            "cfg": 1.0,
-            "sampler_name": "euler",
-            "scheduler": "simple",
-            "denoise": 1.0,
-            "model": ["1", 0],
-            "positive": ["7", 0],
-            "negative": ["7", 1],
-            "latent_image": ["7", 2],
-        },
-    }
-    wf["9"] = {"class_type": "VAEDecode", "inputs": {"samples": ["8", 0], "vae": ["3", 0]}}
 
-    create_inputs = {"images": ["9", 0], "fps": float(fps)}
-    if audio_enabled and a_vae_file and _fetch_node_info(base_url, "VAEDecodeAudio"):
-        wf["4"] = {"class_type": "VAELoader", "inputs": {"vae_name": a_vae_file}}
-        wf["10"] = {"class_type": "VAEDecodeAudio", "inputs": {"samples": ["8", 0], "vae": ["4", 0]}}
-        create_inputs["audio"] = ["10", 0]
+    # ===== 2. MiniMaxH3ImageToVideo の出力ポート番号を自動検出（IndexError を根本防止） =====
+    h3_outputs = h3_node_info.get("output") or []
+    cond_count = sum(1 for t in h3_outputs if str(t).upper() == "CONDITIONING")
+    pos_idx = _find_output_index(h3_node_info, "CONDITIONING", 0, occurrence=0)
+    neg_idx = _find_output_index(h3_node_info, "CONDITIONING", 1, occurrence=1) if cond_count >= 2 else None
+    latent_idx = _find_output_index(h3_node_info, "LATENT", 1, occurrence=0)
+
+    # ===== 3. サンプリング（公式の BasicGuider + SamplerCustomAdvanced を優先、なければ KSampler へ自動切替） =====
+    has_advanced = all(
+        _fetch_node_info(base_url, n)
+        for n in ("RandomNoise", "BasicGuider", "KSamplerSelect", "BasicScheduler", "SamplerCustomAdvanced")
+    )
+    sampler_name = _pick_sampler_name(base_url, ["res_multistep", "euler"], "euler")
+
+    if has_advanced:
+        wf["70"] = {"class_type": "RandomNoise", "inputs": {"noise_seed": seed}}
+        wf["71"] = {
+            "class_type": "BasicGuider",
+            "inputs": {"model": ["1", 0], "conditioning": ["7", pos_idx]},
+        }
+        wf["72"] = {"class_type": "KSamplerSelect", "inputs": {"sampler_name": sampler_name}}
+        wf["73"] = {
+            "class_type": "BasicScheduler",
+            "inputs": {"model": ["1", 0], "scheduler": "simple", "steps": safe_steps, "denoise": 1.0},
+        }
+        wf["8"] = {
+            "class_type": "SamplerCustomAdvanced",
+            "inputs": {
+                "noise": ["70", 0],
+                "guider": ["71", 0],
+                "sampler": ["72", 0],
+                "sigmas": ["73", 0],
+                "latent_image": ["7", latent_idx],
+            },
+        }
+        sampled_ref = ["8", 0]
+    else:
+        if neg_idx is not None:
+            neg_ref = ["7", neg_idx]
+        else:
+            wf["70"] = {"class_type": "ConditioningZeroOut", "inputs": {"conditioning": ["7", pos_idx]}}
+            neg_ref = ["70", 0]
+        wf["8"] = {
+            "class_type": "KSampler",
+            "inputs": {
+                "seed": seed,
+                "steps": safe_steps,
+                "cfg": 1.0,
+                "sampler_name": sampler_name,
+                "scheduler": "simple",
+                "denoise": 1.0,
+                "model": ["1", 0],
+                "positive": ["7", pos_idx],
+                "negative": neg_ref,
+                "latent_image": ["7", latent_idx],
+            },
+        }
+        sampled_ref = ["8", 0]
+
+    # ===== 4. 映像＋音声の複合 Latent を分離（LTXVSeparateAVLatent） =====
+    sep_node_name = ""
+    sep_node_info = None
+    for cand in ("LTXVSeparateAVLatent", "SeparateAVLatent"):
+        info = _fetch_node_info(base_url, cand)
+        if info:
+            sep_node_name = cand
+            sep_node_info = info
+            break
+
+    if sep_node_name and sep_node_info:
+        sep_keys = _node_input_keys(sep_node_info)
+        sep_in_key = "av_latent" if "av_latent" in sep_keys else (next(iter(sep_keys)) if sep_keys else "av_latent")
+        wf["85"] = {"class_type": sep_node_name, "inputs": {sep_in_key: sampled_ref}}
+        video_latent_ref = ["85", _find_output_index(sep_node_info, "LATENT", 0, occurrence=0)]
+        audio_latent_ref = ["85", _find_output_index(sep_node_info, "LATENT", 1, occurrence=1)]
+    else:
+        video_latent_ref = sampled_ref
+        audio_latent_ref = sampled_ref
+
+    # ===== 5. 映像・音声デコードと MP4 統合 =====
+    wf["9"] = {"class_type": "VAEDecode", "inputs": {"samples": video_latent_ref, "vae": ["3", 0]}}
+
+    create_info = _fetch_node_info(base_url, "CreateVideo")
+    create_keys = _node_input_keys(create_info)
+    img_in_key = "images" if ("images" in create_keys or not create_keys) else ("frames" if "frames" in create_keys else "images")
+    create_inputs = {img_in_key: ["9", 0], "fps": float(fps)}
+
+    audio_dec_info = _fetch_node_info(base_url, "VAEDecodeAudio") if want_audio else None
+    if want_audio and audio_dec_info:
+        adec_keys = _node_input_keys(audio_dec_info)
+        adec_inputs = {"samples": audio_latent_ref}
+        if "audio_vae" in adec_keys:
+            adec_inputs["audio_vae"] = ["4", 0]
+        else:
+            adec_inputs["vae"] = ["4", 0]
+        wf["10"] = {"class_type": "VAEDecodeAudio", "inputs": adec_inputs}
+        if "audio" in create_keys or not create_keys:
+            create_inputs["audio"] = ["10", 0]
 
     wf["11"] = {"class_type": "CreateVideo", "inputs": create_inputs}
-    wf["12"] = {
-        "class_type": "SaveVideo",
-        "inputs": {
-            "video": ["11", 0],
-            "filename_prefix": "LCS_video",
-            "format": "auto",
-            "codec": "auto",
-        },
-    }
+
+    save_info = _fetch_node_info(base_url, "SaveVideo")
+    save_keys = _node_input_keys(save_info)
+    save_inputs = {"video": ["11", 0], "filename_prefix": "LCS_video"}
+    if "format" in save_keys or not save_keys:
+        save_inputs["format"] = "auto"
+    if "codec" in save_keys or not save_keys:
+        save_inputs["codec"] = "auto"
+    wf["12"] = {"class_type": "SaveVideo", "inputs": save_inputs}
+
     return wf, ""
 
 
@@ -1754,7 +1916,14 @@ def generate_video(
             "2": "Qwen3-VL 32B 読み込み中…",
             "3": "映像VAE 読み込み中…",
             "4": "音声VAE 読み込み中…",
+            "6": "開始フレームを読み込み中…",
+            "7": "プロンプトと開始フレームを動画用データへ変換中…",
+            "70": "ノイズシードを準備中…",
+            "71": "ガイダンスを準備中…",
+            "72": "サンプラーを設定中…",
+            "73": "スケジュールを計算中…",
             "8": f"動画・音声を生成中 ({w_t}×{h_t} / {f_t}f)…",
+            "85": "映像データと音声データを分離中…",
             "9": "映像フレームをデコード中…",
             "10": "音声トラックをデコード中…",
             "11": "MP4 へ統合中…",
@@ -1769,7 +1938,6 @@ def generate_video(
             except websocket.WebSocketTimeoutException:
                 continue
             except Exception:
-                # WebSocketが切れても /history ポーリングへフォールバック
                 break
             if not isinstance(raw, str):
                 continue
@@ -1784,11 +1952,13 @@ def generate_video(
                 if node is None:
                     break
                 if on_progress:
-                    on_progress(25, labels.get(str(node), f"動画ノード {node} 実行中…"))
+                    n_str = str(node)
+                    pct = 92 if n_str in ("85", "9", "10", "11", "12") else 25
+                    on_progress(pct, labels.get(n_str, f"動画ノード {n_str} 実行中…"))
             elif mtype == "progress" and (mdata.get("prompt_id") == prompt_id or not mdata.get("prompt_id")):
                 val = int(mdata.get("value", 0))
                 mx = max(1, int(mdata.get("max", 1)))
-                pct = min(94, int(25 + (val / float(mx)) * 68))
+                pct = min(92, int(25 + (val / float(mx)) * 66))
                 if on_progress:
                     on_progress(pct, f"動画生成ステップ {val} / {mx} ({int(val * 100 / mx)}%)")
             elif mtype == "execution_error" and mdata.get("prompt_id") == prompt_id:
@@ -1804,7 +1974,6 @@ def generate_video(
         except Exception:
             pass
 
-    # /history で完了確認（タイムアウト上限まで待機）
     entry = {}
     while time.time() < deadline:
         if _is_cancelled(cancel_event):
