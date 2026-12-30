@@ -29,6 +29,7 @@ FOLDER_LABEL_JA = {
 }
 
 EDIT_FAMILIES = ("KONTEXT", "QWEN_EDIT")
+VIDEO_FAMILIES = ("MINIMAX_H3",)
 
 # 各系統で必要な公式追加パーツ（共有パーツは既存ファイルがあれば重複DLしない）
 REQUIRED_PARTS_CATALOG = {
@@ -194,7 +195,30 @@ REQUIRED_PARTS_CATALOG = {
             "filename": "t5xxl_fp8_e4m3fn.safetensors",
             "match_keywords": ["t5xxl"],
             "label": "SD3.5用 頭脳パーツ3 (T5-XXL FP8 / 約4.9GB)",
-            "url": "https://huggingface.co/comfyanonymous/flux_text_encoders/resolve/main/t5xxl_fp8_e4m3fn.safetensors",
+            "url": "https://huggingface.co/Comfy-Org/stable-diffusion-3.5/resolve/main/text_encoders/t5xxl_fp8_e4m3fn.safetensors",
+        },
+    ],
+    "MINIMAX_H3": [
+        {
+            "folder": "text_encoders",
+            "filename": "qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors",
+            "match_keywords": ["qwen3vl_32b_minimax", "minimax_h3_nvfp4"],
+            "label": "MiniMax H3用 頭脳パーツ (Qwen3-VL 32B NVFP4 / 約15.7GB)",
+            "url": "https://huggingface.co/Comfy-Org/MiniMax-H3/resolve/main/split_files/text_encoders/qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors",
+        },
+        {
+            "folder": "vae",
+            "filename": "minimax_h3_video_vae_int8_convrot.safetensors",
+            "match_keywords": ["minimax_h3_video_vae"],
+            "label": "MiniMax H3用 映像VAE (INT8 / 約2.8GB)",
+            "url": "https://huggingface.co/Comfy-Org/MiniMax-H3/resolve/main/split_files/vae/minimax_h3_video_vae_int8_convrot.safetensors",
+        },
+        {
+            "folder": "vae",
+            "filename": "minimax_h3_audio_vae_fp32.safetensors",
+            "match_keywords": ["minimax_h3_audio_vae"],
+            "label": "MiniMax H3用 音声VAE (FP32 / 約605MB)",
+            "url": "https://huggingface.co/Comfy-Org/MiniMax-H3/resolve/main/split_files/vae/minimax_h3_audio_vae_fp32.safetensors",
         },
     ],
 }
@@ -211,6 +235,7 @@ FAMILY_LABEL_JA = {
     "QWEN_EDIT": "Qwen-Image-Edit（編集特化）",
     "LUMINA2": "Lumina 2系",
     "SD3": "SD 3 / 3.5系",
+    "MINIMAX_H3": "MiniMax H3（動画生成）",
     "AUTO": "汎用・その他",
     "UNKNOWN": "世代不明",
 }
@@ -218,6 +243,10 @@ FAMILY_LABEL_JA = {
 
 def is_edit_family(family: str) -> bool:
     return family in EDIT_FAMILIES
+
+
+def is_video_family(family: str) -> bool:
+    return family in VIDEO_FAMILIES
 
 
 def _read_safetensors_header(filepath: str) -> tuple[list[str], dict, str]:
@@ -257,6 +286,7 @@ def inspect_safetensors(filepath: str) -> dict:
             "family": "UNKNOWN",
             "family_ja": "不明",
             "is_edit_model": False,
+            "is_video_model": False,
             "target_folder": None,
             "has_clip": False,
             "has_vae": False,
@@ -304,6 +334,73 @@ def inspect_safetensors(filepath: str) -> dict:
     )
     has_controlnet = any(k.startswith("control_model.") or k.startswith("input_hint_block.") for k in keys)
 
+    # 0. MiniMax H3 パーツ / 本体判定（ファイル名ベースで優先判定）
+    if "minimax_h3" in low or "h3_fl2va" in low:
+        if "video_vae" in low or "audio_vae" in low:
+            kind_label = "映像VAE (MiniMax H3)" if "video_vae" in low else "音声VAE (MiniMax H3)"
+            return {
+                "filename": filename,
+                "path": filepath,
+                "size_mb": size_mb,
+                "kind": "vae",
+                "kind_ja": kind_label,
+                "family": "MINIMAX_H3",
+                "family_ja": FAMILY_LABEL_JA["MINIMAX_H3"],
+                "is_edit_model": False,
+                "is_video_model": False,
+                "target_folder": "vae",
+                "has_clip": False,
+                "has_vae": True,
+                "description": f"MiniMax H3 用の{kind_label}（{size_mb} MB）です。動画生成時に自動で読み込まれます。",
+            }
+        if "qwen3vl" in low or "text_encoder" in low or "nvfp4" in low or has_te_standalone:
+            return {
+                "filename": filename,
+                "path": filepath,
+                "size_mb": size_mb,
+                "kind": "text_encoder",
+                "kind_ja": "頭脳パーツ (MiniMax H3 / Qwen3-VL)",
+                "family": "MINIMAX_H3",
+                "family_ja": FAMILY_LABEL_JA["MINIMAX_H3"],
+                "is_edit_model": False,
+                "is_video_model": False,
+                "target_folder": "text_encoders",
+                "has_clip": True,
+                "has_vae": False,
+                "description": f"MiniMax H3 用のプロンプト解析パーツ（{size_mb} MB）です。動画生成時に自動で読み込まれます。",
+            }
+        if lora_hits >= 5 or "lora" in low:
+            return {
+                "filename": filename,
+                "path": filepath,
+                "size_mb": size_mb,
+                "kind": "lora",
+                "kind_ja": "追加パーツ (MiniMax H3 LoRA)",
+                "family": "MINIMAX_H3",
+                "family_ja": FAMILY_LABEL_JA["MINIMAX_H3"],
+                "is_edit_model": False,
+                "is_video_model": False,
+                "target_folder": "loras",
+                "has_clip": False,
+                "has_vae": False,
+                "description": f"MiniMax H3 向けの追加パーツ（LoRA / {size_mb} MB）です。",
+            }
+        return {
+            "filename": filename,
+            "path": filepath,
+            "size_mb": size_mb,
+            "kind": "diffusion_model",
+            "kind_ja": "🎬 動画生成モデル（MiniMax H3）",
+            "family": "MINIMAX_H3",
+            "family_ja": FAMILY_LABEL_JA["MINIMAX_H3"],
+            "is_edit_model": False,
+            "is_video_model": True,
+            "target_folder": "diffusion_models",
+            "has_clip": False,
+            "has_vae": False,
+            "description": f"映像・音声同時生成に対応した MiniMax H3 本体（{size_mb} MB）です。「🎬 動画を作成」モードで使用します。",
+        }
+
     # 1. LoRA 判定
     if lora_hits >= 5 or "ss_network_module" in meta:
         if any("llm_adapter" in k for k in keys) or "anima" in low or "anima" in meta_str:
@@ -339,6 +436,7 @@ def inspect_safetensors(filepath: str) -> dict:
             "family": fam,
             "family_ja": FAMILY_LABEL_JA.get(fam, fam),
             "is_edit_model": False,
+            "is_video_model": False,
             "target_folder": "loras",
             "has_clip": False,
             "has_vae": False,
@@ -356,6 +454,7 @@ def inspect_safetensors(filepath: str) -> dict:
             "family": "UNKNOWN",
             "family_ja": "補助パーツ",
             "is_edit_model": False,
+            "is_video_model": False,
             "target_folder": None,
             "has_clip": False,
             "has_vae": False,
@@ -374,6 +473,7 @@ def inspect_safetensors(filepath: str) -> dict:
             "family": fam,
             "family_ja": "現像フィルター",
             "is_edit_model": False,
+            "is_video_model": False,
             "target_folder": "vae",
             "has_clip": False,
             "has_vae": True,
@@ -405,6 +505,7 @@ def inspect_safetensors(filepath: str) -> dict:
             "family": fam,
             "family_ja": "プロンプト解析パーツ",
             "is_edit_model": False,
+            "is_video_model": False,
             "target_folder": "text_encoders",
             "has_clip": True,
             "has_vae": False,
@@ -423,6 +524,7 @@ def inspect_safetensors(filepath: str) -> dict:
                 "family": "KONTEXT",
                 "family_ja": FAMILY_LABEL_JA["KONTEXT"],
                 "is_edit_model": True,
+                "is_video_model": False,
                 "target_folder": "models",
                 "has_clip": True,
                 "has_vae": True,
@@ -437,6 +539,7 @@ def inspect_safetensors(filepath: str) -> dict:
             "family": "KONTEXT",
             "family_ja": FAMILY_LABEL_JA["KONTEXT"],
             "is_edit_model": True,
+            "is_video_model": False,
             "target_folder": "diffusion_models",
             "has_clip": False,
             "has_vae": False,
@@ -458,6 +561,7 @@ def inspect_safetensors(filepath: str) -> dict:
             "family": "QWEN_EDIT",
             "family_ja": FAMILY_LABEL_JA["QWEN_EDIT"],
             "is_edit_model": True,
+            "is_video_model": False,
             "target_folder": "diffusion_models",
             "has_clip": False,
             "has_vae": False,
@@ -478,6 +582,7 @@ def inspect_safetensors(filepath: str) -> dict:
             "family": "ANIMA",
             "family_ja": FAMILY_LABEL_JA["ANIMA"],
             "is_edit_model": False,
+            "is_video_model": False,
             "target_folder": "diffusion_models",
             "has_clip": False,
             "has_vae": False,
@@ -495,6 +600,7 @@ def inspect_safetensors(filepath: str) -> dict:
             "family": "KREA2",
             "family_ja": FAMILY_LABEL_JA["KREA2"],
             "is_edit_model": False,
+            "is_video_model": False,
             "target_folder": "diffusion_models",
             "has_clip": False,
             "has_vae": False,
@@ -512,6 +618,7 @@ def inspect_safetensors(filepath: str) -> dict:
             "family": "ZIMAGE",
             "family_ja": FAMILY_LABEL_JA["ZIMAGE"],
             "is_edit_model": False,
+            "is_video_model": False,
             "target_folder": "diffusion_models",
             "has_clip": False,
             "has_vae": False,
@@ -529,6 +636,7 @@ def inspect_safetensors(filepath: str) -> dict:
             "family": "LUMINA2",
             "family_ja": FAMILY_LABEL_JA["LUMINA2"],
             "is_edit_model": False,
+            "is_video_model": False,
             "target_folder": "diffusion_models",
             "has_clip": False,
             "has_vae": False,
@@ -546,6 +654,7 @@ def inspect_safetensors(filepath: str) -> dict:
             "family": "QWEN",
             "family_ja": FAMILY_LABEL_JA["QWEN"],
             "is_edit_model": False,
+            "is_video_model": False,
             "target_folder": "diffusion_models",
             "has_clip": False,
             "has_vae": False,
@@ -564,6 +673,7 @@ def inspect_safetensors(filepath: str) -> dict:
                 "family": "FLUX",
                 "family_ja": FAMILY_LABEL_JA["FLUX"],
                 "is_edit_model": False,
+                "is_video_model": False,
                 "target_folder": "models",
                 "has_clip": True,
                 "has_vae": True,
@@ -578,6 +688,7 @@ def inspect_safetensors(filepath: str) -> dict:
             "family": "FLUX",
             "family_ja": FAMILY_LABEL_JA["FLUX"],
             "is_edit_model": False,
+            "is_video_model": False,
             "target_folder": "diffusion_models",
             "has_clip": False,
             "has_vae": False,
@@ -596,6 +707,7 @@ def inspect_safetensors(filepath: str) -> dict:
                 "family": "SD3",
                 "family_ja": FAMILY_LABEL_JA["SD3"],
                 "is_edit_model": False,
+                "is_video_model": False,
                 "target_folder": "models",
                 "has_clip": True,
                 "has_vae": True,
@@ -611,6 +723,7 @@ def inspect_safetensors(filepath: str) -> dict:
                 "family": "SD3",
                 "family_ja": FAMILY_LABEL_JA["SD3"],
                 "is_edit_model": False,
+                "is_video_model": False,
                 "target_folder": "models",
                 "has_clip": False,
                 "has_vae": True,
@@ -625,6 +738,7 @@ def inspect_safetensors(filepath: str) -> dict:
             "family": "SD3",
             "family_ja": FAMILY_LABEL_JA["SD3"],
             "is_edit_model": False,
+            "is_video_model": False,
             "target_folder": "diffusion_models",
             "has_clip": False,
             "has_vae": False,
@@ -643,6 +757,7 @@ def inspect_safetensors(filepath: str) -> dict:
             "family": fam,
             "family_ja": FAMILY_LABEL_JA[fam],
             "is_edit_model": False,
+            "is_video_model": False,
             "target_folder": "models",
             "has_clip": True,
             "has_vae": has_vae_embedded,
@@ -661,6 +776,7 @@ def inspect_safetensors(filepath: str) -> dict:
             "family": "AUTO",
             "family_ja": "未登録の分離型モデル",
             "is_edit_model": False,
+            "is_video_model": False,
             "target_folder": "diffusion_models",
             "has_clip": False,
             "has_vae": has_vae_embedded,
@@ -678,6 +794,7 @@ def inspect_safetensors(filepath: str) -> dict:
             "family": "UNKNOWN",
             "family_ja": "補助ファイル",
             "is_edit_model": False,
+            "is_video_model": False,
             "target_folder": None,
             "has_clip": False,
             "has_vae": False,
@@ -693,6 +810,7 @@ def inspect_safetensors(filepath: str) -> dict:
         "family": "UNKNOWN",
         "family_ja": "不明",
         "is_edit_model": False,
+        "is_video_model": False,
         "target_folder": None,
         "has_clip": has_clip_generic,
         "has_vae": has_vae_embedded,
@@ -786,7 +904,7 @@ def get_missing_parts(info: dict) -> list[dict]:
     catalog = REQUIRED_PARTS_CATALOG.get(family, [])
     missing = []
     for part in catalog:
-        if part["folder"] == "vae" and info.get("has_vae"):
+        if part["folder"] == "vae" and info.get("has_vae") and family != "MINIMAX_H3":
             continue
         found = _find_matching_file(part["folder"], part["match_keywords"], part["filename"])
         if not found:
@@ -880,16 +998,24 @@ def diagnose_error(
     elif "自動配線" in raw or "未対応" in raw:
         cause = raw
         missing = "このモデル形式に対応した Text Encoder（頭脳）・VAE・専用ワークフロー配線が未登録です。"
-        action = "現在のLCSは SD1.5 / SDXL / Illustrious / Pony / Anima / Krea 2 / FLUX / FLUX Kontext / Z-Image / Qwen-Image / Qwen-Image-Edit / Lumina 2 / SD3.5 に自動対応しています。"
+        action = "現在のLCSは SD1.5 / SDXL / Illustrious / Pony / Anima / Krea 2 / FLUX / FLUX Kontext / Z-Image / Qwen-Image / Qwen-Image-Edit / Lumina 2 / SD3.5 / MiniMax H3 に自動対応しています。"
 
     elif "out of memory" in low or "cuda error: out of memory" in low or "allocation on device" in low:
         cause = "グラフィックボードのメモリ（VRAM）が足りなくなって停止しました。"
-        if model_info and model_info.get("family") in ("KREA2", "QWEN", "QWEN_EDIT", "KONTEXT") and vram_gb and vram_gb <= 18:
+        if model_info and model_info.get("family") == "MINIMAX_H3":
+            missing = f"このPCのVRAMは {vram_gb}GB ですが、MiniMax H3 の動画生成は解像度・フレーム数によって VRAM を大きく消費します。"
+            action = "① 解像度を 864×480 以下・尺を 5秒（124フレーム）以下にする ② 他の重いアプリを閉じる ③ システムRAM / ページファイルに余裕があるか確認して再試行してください。"
+        elif model_info and model_info.get("family") in ("KREA2", "QWEN", "QWEN_EDIT", "KONTEXT") and vram_gb and vram_gb <= 18:
             missing = f"このPCのVRAMは {vram_gb}GB ですが、{model_info['family_ja']} は本体＋頭脳で 16〜20GB 近く消費するため容量オーバーしやすいです。"
             action = "① 画像サイズを 1024×1024 以下に下げる ② FP8 量子化版を使う ③ それでも厳しければ Anima 系（約5GB）や SDXL / Illustrious / Pony 系（約6.5GB）を使うと快適です。"
         else:
             missing = f"現在のVRAM容量（約 {vram_gb}GB）に対して、モデル＋画像サイズが大きすぎます。"
             action = "① 設定のメモリ運用モードを「バトンタッチ方式」にする ② 解像度を 1024×1024 以下に下げる ③ 他の重いアプリを閉じて再試行してください。"
+
+    elif "minimaxh3" in low or "createvideo" in low or "savevideo" in low or "vaedecodeaudio" in low:
+        cause = "裏で動いている ComfyUI が、MiniMax H3 動画生成用の最新ノードに対応していません。"
+        missing = "最新版の ComfyUI 本体（MiniMax H3 ネイティブ対応版）が必要です。"
+        action = "左上のランプ →「ComfyUIを自動導入」で最新版へ更新してから、もう一度お試しください。"
 
     elif "could not detect model type" in low:
         cause = "「本体モデル」として読み込もうとしたファイルが、本体ではない形式でした。"
