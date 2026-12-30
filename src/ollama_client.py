@@ -316,7 +316,7 @@ def _stream_chat(
     if on_progress:
         on_progress(progress_end, "完了")
     return text.strip(), thinking.strip()
-    def _extract_json_block(raw_text: str) -> dict | None:
+def _extract_json_block(raw_text: str) -> dict | None:
     s = str(raw_text or "").strip()
     if not s:
         return None
