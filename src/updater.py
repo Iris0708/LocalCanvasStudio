@@ -22,7 +22,7 @@ DEFAULT_GITHUB_REPO = "Iris0708/LocalCanvasStudio"
 
 # アプリ内蔵のパッチノート（最新を上に記載）
 BUILTIN_PATCH_NOTES = [
-        {
+    {
         "version": "1.5.1",
         "date": "2026-12-29",
         "title": "画像添付ボタン・操作系の不具合修正",
@@ -129,6 +129,8 @@ EDIT_MODEL_PACKS = {
         ],
     },
 }
+
+# ===== 動画生成モデル ワンクリック導入カタログ =====
 VIDEO_MODEL_PACKS = {
     "minimax_h3": {
         "id": "minimax_h3",
@@ -170,7 +172,6 @@ VIDEO_MODEL_PACKS = {
     },
 }
 
-# 既存の EDIT_MODEL_PACKS 基盤でそのまま DL・進捗管理できるように統合
 EDIT_MODEL_PACKS.update(VIDEO_MODEL_PACKS)
 
 UPDATES_DIR = os.path.join(os.path.dirname(OUTPUTS_DIR), "updates")
@@ -246,10 +247,10 @@ def _is_pack_file_installed(file_spec: dict) -> bool:
 
 
 def get_edit_packs_status() -> dict:
-    """編集特化モデルパック（Kontext / Qwen-Image-Edit）の導入状況とダウンロード進捗を返す"""
+    """編集特化モデル・動画モデルパックの導入状況とダウンロード進捗を返す"""
     ensure_dirs()
     packs = []
-    for pid in ("kontext", "qwen_edit"):
+    for pid in ("kontext", "qwen_edit", "minimax_h3"):
         spec = EDIT_MODEL_PACKS[pid]
         missing = []
         installed_cnt = 0
@@ -396,7 +397,7 @@ def start_edit_pack_download(pack_id: str, on_complete=None) -> dict:
         return {"ok": False, "error": "指定されたモデルパックが見つかりません。"}
     with _pack_lock:
         if _pack_dl_state.get("busy"):
-            return {"ok": False, "error": "別の編集特化モデルをダウンロード中です。完了または停止してからお試しください。"}
+            return {"ok": False, "error": "別のモデルをダウンロード中です。完了または停止してからお試しください。"}
     _pack_cancel_event.clear()
     _set_pack_state(
         busy=True,
@@ -735,7 +736,6 @@ try {
         }
     }
 
-    # PyInstaller onefile の親子プロセスが完全に終了するまで待機（最大10秒）
     $deadline = (Get-Date).AddSeconds(10)
     while ((Get-Date) -lt $deadline) {
         $same = @(Get-Process -ErrorAction SilentlyContinue | Where-Object {
@@ -745,7 +745,6 @@ try {
         Start-Sleep -Milliseconds 300
     }
 
-    # 残っている同一パスの LCS.exe があれば終了
     $stuck = @(Get-Process -ErrorAction SilentlyContinue | Where-Object {
         try { $_.Path -and [string]::Equals($_.Path, $targetExe, [System.StringComparison]::OrdinalIgnoreCase) } catch { $false }
     })
@@ -796,7 +795,6 @@ try {
         Remove-Item -LiteralPath $backupExe -Force -ErrorAction SilentlyContinue
     }
 
-    # PyInstaller の環境変数をクリアしてから新しい LCS.exe を起動
     foreach ($v in @("_MEIPASS2", "_PYI_APPLICATION_HOME_DIR", "_PYI_ARCHIVE_FILE", "_PYI_PARENT_PROCESS_LEVEL", "_PYI_SPLASH_IPC", "PYTHONHOME", "PYTHONPATH")) {
         [Environment]::SetEnvironmentVariable($v, $null, "Process")
     }
@@ -859,7 +857,7 @@ try {
             ],
             cwd=UPDATES_DIR,
             env=clean_env,
-            creationflags=0x08000000,  # CREATE_NO_WINDOW のみ
+            creationflags=0x08000000,  # CREATE_NO_WINDOW
             close_fds=True,
         )
     except Exception as e:
