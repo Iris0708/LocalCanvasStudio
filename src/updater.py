@@ -570,7 +570,7 @@ def _probe_remote_file_meta(fspec: dict, headers: dict, saved_url: str = "") -> 
             pass
 
     return {"ok": False, "url": "", "size": 0, "etag": ""}
-    def check_model_packs_updates() -> dict:
+def check_model_packs_updates() -> dict:
     """導入済みモデルパックの更新有無を Hugging Face 上の最新ファイルと比較確認する"""
     with _pack_lock:
         if _pack_dl_state.get("busy"):
