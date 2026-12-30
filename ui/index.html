@@ -627,6 +627,7 @@
       padding: 16px;
     }
     .modal-bg.open { display: grid; }
+    .modal-bg.top-layer { z-index: 65; }
     .modal {
       width: min(600px, 100%);
       background: var(--panel);
@@ -638,6 +639,39 @@
       gap: 12px;
       max-height: 92vh;
       overflow-y: auto;
+    }
+    .modal.modal-fixed {
+      overflow: hidden;
+      max-height: 88vh;
+    }
+    .modal-header-fixed {
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 8px;
+      padding-bottom: 8px;
+      border-bottom: 1px solid var(--border);
+    }
+    .modal-body-scroll {
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      padding-right: 4px;
+    }
+    .modal-footer-fixed {
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 8px;
+      padding-top: 8px;
+      border-top: 1px solid var(--border);
     }
     .modal.wide { width: min(800px, 100%); }
     .modal.xl { width: min(980px, 96vw); }
@@ -809,7 +843,7 @@
   <header>
     <div class="row">
       <div class="brand">Local Canvas Studio</div>
-      <span class="badge" id="versionBadge" title="パッチノート・アップデートを確認">v1.5.1</span>
+      <span class="badge" id="versionBadge" title="パッチノート・アップデートを確認">v1.6.1</span>
       <button class="status-pill" id="statusBtn">
         <span class="dot" id="statusDot"></span>
         <span id="statusText">確認中…</span>
@@ -1324,7 +1358,7 @@
         </div>
         <div id="editPacksWrap" style="display:flex; flex-direction:column; gap:8px;"></div>
         <div class="progress-wrap" id="packProgWrap" style="display:none;"><div class="progress-bar" id="packProgBar"></div></div>
-        <div class="meta" id="packMsg" style="margin:0;"></div>
+        <div class="meta" id="packMsg" style="margin:0; white-space:pre-wrap;"></div>
       </div>
 
       <hr style="border-color:var(--border);">
@@ -1366,35 +1400,52 @@
     </div>
   </div>
 
-  <!-- 📋 パッチノート & 🔄 自動アップデートモーダル -->
+  <!-- 📋 パッチノート & 🔄 自動アップデートモーダル（ヘッダー・フッター固定） -->
   <div class="modal-bg" id="patchModal">
-    <div class="modal wide">
-      <div class="row" style="justify-content:space-between; flex-wrap:wrap;">
-        <h2>📋 パッチノート &amp; アップデート（現在 <span id="patchCurVer">v1.5.1</span>）</h2>
+    <div class="modal wide modal-fixed">
+      <div class="modal-header-fixed">
+        <h2>📋 パッチノート &amp; アップデート（現在 <span id="patchCurVer">v1.6.1</span>）</h2>
         <div class="row">
           <button class="btn btn-primary" id="checkUpdateBtn">🔄 最新版を確認</button>
           <button class="btn" id="openReleasePageBtn" style="display:none;">GitHub Release</button>
         </div>
       </div>
 
-      <div class="pack-card" id="updateStatusCard">
-        <div class="row" style="justify-content:space-between; flex-wrap:wrap;">
-          <strong id="updateStatusTitle">アップデート状態を確認できます</strong>
-          <span class="meta" id="updateAssetInfo" style="margin:0;"></span>
+      <div class="modal-body-scroll">
+        <div class="pack-card" id="updateStatusCard">
+          <div class="row" style="justify-content:space-between; flex-wrap:wrap;">
+            <strong id="updateStatusTitle">アップデート状態を確認できます</strong>
+            <span class="meta" id="updateAssetInfo" style="margin:0;"></span>
+          </div>
+          <div class="meta" id="updateStatusMsg" style="margin:0;">「最新版を確認」を押すと GitHub Releases から更新を確認します（lcs_data は保持されます）。</div>
+          <div class="progress-wrap" id="updateProgWrap" style="display:none;"><div class="progress-bar" id="updateProgBar"></div></div>
+          <div class="cutout-err" id="updateErrBox" style="display:none;"></div>
+          <div class="row" style="flex-wrap:wrap;">
+            <button class="btn btn-ai" id="downloadUpdateBtn" style="display:none;">⬇ アップデートをダウンロード</button>
+            <button class="btn btn-save" id="applyUpdateBtn" style="display:none;">🚀 再起動してアップデート適用</button>
+          </div>
         </div>
-        <div class="meta" id="updateStatusMsg" style="margin:0;">「最新版を確認」を押すと GitHub Releases から更新を確認します（lcs_data は保持されます）。</div>
-        <div class="progress-wrap" id="updateProgWrap" style="display:none;"><div class="progress-bar" id="updateProgBar"></div></div>
-        <div class="cutout-err" id="updateErrBox" style="display:none;"></div>
-        <div class="row" style="flex-wrap:wrap;">
-          <button class="btn btn-ai" id="downloadUpdateBtn" style="display:none;">⬇ アップデートをダウンロード</button>
-          <button class="btn btn-save" id="applyUpdateBtn" style="display:none;">🚀 再起動してアップデート適用</button>
-        </div>
+
+        <div id="patchNotesList" style="display:flex; flex-direction:column; gap:10px;"></div>
       </div>
 
-      <div id="patchNotesList" style="display:flex; flex-direction:column; gap:10px;"></div>
-
-      <div class="row" style="justify-content:flex-end;">
+      <div class="modal-footer-fixed">
+        <button class="btn" id="openPatchHistoryBtn" style="display:none;">📜 過去の履歴を見る</button>
         <button class="btn btn-primary" id="closePatchModalBtn">閉じる</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 📜 過去のアップデート履歴モーダル（別ウィンドウ・閉じるボタン常時固定） -->
+  <div class="modal-bg top-layer" id="patchHistoryModal">
+    <div class="modal wide modal-fixed">
+      <div class="modal-header-fixed">
+        <h2>📜 過去のアップデート履歴</h2>
+        <span class="meta" id="patchHistoryCount" style="margin:0;"></span>
+      </div>
+      <div class="modal-body-scroll" id="patchHistoryList"></div>
+      <div class="modal-footer-fixed" style="justify-content:flex-end;">
+        <button class="btn btn-primary" onclick="closeModal('patchHistoryModal')">閉じる</button>
       </div>
     </div>
   </div>
@@ -1480,15 +1531,16 @@
 
     let latestEditPacks = [], packPollTimer = null, prevPackBusy = false;
     let latestUpdateState = null, updatePollTimer = null;
+    let latestPatchNotes = [];
     let patchShownOnBoot = false;
 
     let isBusy = false, cancelRequested = false, activeBubble = null;
 
     const imageStore = [], imageSavedMap = {}, imageSavingSet = new Set();
     const videoStore = [], videoSavedMap = {}, videoSavingSet = new Set();
-    const videoChain = []; // 連結用クリップ一覧 [{ idx, path, duration }]
+    const videoChain = [];
     const textStore = [];
-    let currentPreviewType = "none"; // "image" | "video" | "none"
+    let currentPreviewType = "none";
     let currentPreviewIdx = -1;
     let activeVideoPostIdx = -1;
 
@@ -2115,27 +2167,61 @@
       if (r && r.ok) renderEditPacksUI(r);
     }
 
+    // ===== パッチノート（最新のみ表示＋過去履歴は別ウィンドウ） =====
+    function buildPatchCardEl(n, isLatest = false) {
+      const card = document.createElement("div");
+      card.className = "patch-card";
+      const itemsHtml = (n.items && n.items.length)
+        ? `<ul>${n.items.map((it) => `<li>${esc(it)}</li>`).join("")}</ul>`
+        : "";
+      const ghHtml = n.github_body ? `<div class="patch-raw">${esc(n.github_body)}</div>` : "";
+      const latestTag = isLatest ? `<span class="badge-ok" style="margin-left:6px;">最新</span>` : "";
+      card.innerHTML =
+        `<div class="row" style="justify-content:space-between; flex-wrap:wrap;">` +
+          `<strong>v${esc(n.version)} — ${esc(n.title || "")}${latestTag}</strong>` +
+          `<span class="meta" style="margin:0;">${esc(n.date || "")}</span>` +
+        `</div>${itemsHtml}${ghHtml}`;
+      return card;
+    }
+
     function renderPatchNotesList(notes) {
-      const wrap = $("patchNotesList"); wrap.innerHTML = "";
-      (notes || []).forEach((n) => {
-        const card = document.createElement("div"); card.className = "patch-card";
-        const itemsHtml = (n.items && n.items.length)
-          ? `<ul>${n.items.map((it) => `<li>${esc(it)}</li>`).join("")}</ul>`
-          : "";
-        const ghHtml = n.github_body ? `<div class="patch-raw">${esc(n.github_body)}</div>` : "";
-        card.innerHTML =
-          `<div class="row" style="justify-content:space-between; flex-wrap:wrap;">` +
-            `<strong>v${esc(n.version)} — ${esc(n.title || "")}</strong>` +
-            `<span class="meta" style="margin:0;">${esc(n.date || "")}</span>` +
-          `</div>${itemsHtml}${ghHtml}`;
-        wrap.appendChild(card);
-      });
+      latestPatchNotes = Array.isArray(notes) ? notes : [];
+      const wrap = $("patchNotesList");
+      wrap.innerHTML = "";
+
+      if (latestPatchNotes.length > 0) {
+        wrap.appendChild(buildPatchCardEl(latestPatchNotes[0], true));
+      } else {
+        wrap.innerHTML = `<div class="meta">パッチノートはありません。</div>`;
+      }
+
+      const pastCount = Math.max(0, latestPatchNotes.length - 1);
+      const histBtn = $("openPatchHistoryBtn");
+      if (pastCount > 0) {
+        histBtn.style.display = "inline-block";
+        histBtn.textContent = `📜 過去の履歴を見る (${pastCount}件)`;
+      } else {
+        histBtn.style.display = "none";
+      }
+    }
+
+    function openPatchHistoryModal() {
+      const past = latestPatchNotes.slice(1);
+      const wrap = $("patchHistoryList");
+      wrap.innerHTML = "";
+      $("patchHistoryCount").textContent = `全 ${past.length} 件`;
+      if (!past.length) {
+        wrap.innerHTML = `<div class="meta">過去の履歴はまだありません。</div>`;
+      } else {
+        past.forEach((n) => wrap.appendChild(buildPatchCardEl(n, false)));
+      }
+      openModal("patchHistoryModal");
     }
 
     function applyUpdateStateUI(st) {
       if (!st) return;
       latestUpdateState = st;
-      $("patchCurVer").textContent = `v${st.current_version || "1.5.1"}`;
+      $("patchCurVer").textContent = `v${st.current_version || "1.6.1"}`;
       $("versionBadge").textContent = st.has_update ? `v${st.current_version} ↑` : `v${st.current_version}`;
       $("versionBadge").className = st.has_update ? "badge btn-warn" : "badge";
 
@@ -2496,7 +2582,6 @@
         addMsg("ai", `⚠️ 最終フレームの抽出に失敗しました: ${esc((res && res.error) || "不明なエラー")}`);
         return;
       }
-      // 連結リストにこの元動画がまだ末尾になければ自動追加
       if (!videoChain.length || videoChain[videoChain.length - 1].path !== v.video_path) {
         addClipToChain(videoIdx, true);
       }
@@ -2968,7 +3053,6 @@
           `${promptCopyBtn}` +
         `</div>`;
 
-      // 延長で生成した場合は自動で連結リストに追加
       if (taskType === "generate" && res.is_extension) {
         addClipToChain(idx, true);
       }
@@ -3044,7 +3128,6 @@
       const sendCompMode = compositeMode || (spatialFusionMode ? "spatial" : "");
       const ch = sendCharId ? latestCharacters.find((x) => x.id === sendCharId) : null;
 
-      // ===== 🎬 動画生成モード（非同期ジョブ） =====
       if (isVideo) {
         const { w, h } = getSelectedVideoDims();
         const frames = parseInt($("videoFramesSelect").value || "124", 10);
@@ -3094,7 +3177,6 @@
         return;
       }
 
-      // ===== 通常チャット / 画像生成 =====
       let tagLabel = isDrawing
         ? (sendCompMode === "repose_cutout" ? "🔄 2ステップ別ポーズ合成" : (spatialFusionMode ? "✨ 空間融合" : (sendMaskUrl ? `🖌️ 部分修正 (${sendDenoise.toFixed(2)})` : (sendImgUrl ? "✏️ 画像編集" : `🎨 画像を作成 (${currentW}×${currentH})`))))
         : (ch ? `💬 相談 / 👤 ${ch.name}` : "💬 チャット");
@@ -3616,7 +3698,7 @@
       }
     };
 
-    // パッチノート & 更新
+    // パッチノート & 過去履歴 & 更新
     $("patchBtn").onclick = async () => {
       if (!window.pywebview || !window.pywebview.api) return;
       const r = await window.pywebview.api.get_app_info();
@@ -3624,6 +3706,7 @@
       openModal("patchModal");
     };
     $("versionBadge").onclick = () => $("patchBtn").click();
+    $("openPatchHistoryBtn").onclick = openPatchHistoryModal;
     $("closePatchModalBtn").onclick = async () => {
       if (window.pywebview && window.pywebview.api) await window.pywebview.api.mark_patch_notes_seen();
       closeModal("patchModal");
@@ -3736,7 +3819,6 @@
         $("cfgOllamaUrl").value = appConfig.ollama_url || "http://127.0.0.1:11435";
         $("cfgComfyUrl").value = appConfig.comfy_url || "http://127.0.0.1:8189";
 
-        // 動画設定の復元
         const vPreset = appConfig.video_res_preset || "864x480";
         $("videoResPresetSelect").value = ["864x480", "480x864", "640x640", "1152x640", "custom"].includes(vPreset) ? vPreset : "864x480";
         $("videoCustomW").value = round32(appConfig.video_width || 864);
