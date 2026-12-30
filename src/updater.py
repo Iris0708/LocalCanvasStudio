@@ -1,3 +1,4 @@
+import datetime
 import json
 import os
 import re
@@ -18,11 +19,22 @@ from config import (
 )
 
 # ===== リリースごとにここを更新してください =====
-APP_VERSION = "1.6.1"
+APP_VERSION = "1.6.2"
 DEFAULT_GITHUB_REPO = "Iris0708/LocalCanvasStudio"
 
 # アプリ内蔵のパッチノート（最新を上に記載）
 BUILTIN_PATCH_NOTES = [
+    {
+        "version": "1.6.2",
+        "date": "2026-12-30",
+        "title": "MiniMax H3 自動適応配線・ソフト内でのComfyUI／モデル更新確認＆アップデート",
+        "items": [
+            "MiniMax H3 動画生成のノード入出力ポート（MiniMaxH3ImageToVideo / LTXVSeparateAVLatent / 音声VAE）を実行時に自動判定する仕組みへ刷新し、配線エラー（IndexError）を解消しました。",
+            "セットアップ画面とアップデート画面から、ComfyUI 本体の更新確認とワンクリック自動更新を行えるようになりました（手動でのフォルダ操作やバッチ実行は不要です）。",
+            "各モデルパック（FLUX Kontext / Qwen-Image-Edit / MiniMax H3）の更新確認とワンクリック更新に対応しました。",
+            "チャット相談の返答からワンクリックで動画作成へ進める「🎬 この流れで動画を作る」ボタンを追加しました。",
+        ],
+    },
     {
         "version": "1.6.1",
         "date": "2026-12-30",
@@ -188,13 +200,14 @@ VIDEO_MODEL_PACKS = {
                 "label": "MiniMax H3 本体 (INT8 pruned)",
                 "filename": "minimax_h3_fl2va_pruned_int8_convrot.safetensors",
                 "folder": "diffusion_models",
-                "url": "https://huggingface.co/Comfy-Org/MiniMax-H3/resolve/main/split_files/diffusion_models/minimax_h3_fl2va_pruned_int8_convrot.safetensors",
+                "url": "https://huggingface.co/Comfy-Org/MiniMax-H3_ComfyUI/resolve/main/split_files/diffusion_models/minimax_h3_fl2va_pruned_int8_convrot.safetensors",
                 "min_bytes": 10_000_000_000,
                 "hf_repos": [
-                    "Comfy-Org/MiniMax-H3",
                     "Comfy-Org/MiniMax-H3_ComfyUI",
+                    "Comfy-Org/MiniMax-H3",
                     "Comfy-Org/MiniMax_H3_ComfyUI",
                     "Comfy-Org/minimax_h3",
+                    "MiniMaxAI/MiniMax-H3",
                 ],
                 "hf_search": ["MiniMax-H3", "minimax_h3", "MiniMax H3"],
                 "match_keywords": ["minimax", "h3", "int8"],
@@ -203,13 +216,14 @@ VIDEO_MODEL_PACKS = {
                 "label": "頭脳パーツ Qwen3-VL 32B (NVFP4 / 約15.7GB)",
                 "filename": "qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors",
                 "folder": "text_encoders",
-                "url": "https://huggingface.co/Comfy-Org/MiniMax-H3/resolve/main/split_files/text_encoders/qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors",
+                "url": "https://huggingface.co/Comfy-Org/MiniMax-H3_ComfyUI/resolve/main/split_files/text_encoders/qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors",
                 "min_bytes": 8_000_000_000,
                 "hf_repos": [
-                    "Comfy-Org/MiniMax-H3",
                     "Comfy-Org/MiniMax-H3_ComfyUI",
+                    "Comfy-Org/MiniMax-H3",
                     "Comfy-Org/MiniMax_H3_ComfyUI",
                     "Comfy-Org/minimax_h3",
+                    "MiniMaxAI/MiniMax-H3",
                 ],
                 "hf_search": ["MiniMax-H3", "qwen3vl_32b_minimax", "MiniMax H3"],
                 "match_keywords": ["qwen3vl", "minimax"],
@@ -218,13 +232,14 @@ VIDEO_MODEL_PACKS = {
                 "label": "映像VAE (INT8 / 約2.8GB)",
                 "filename": "minimax_h3_video_vae_int8_convrot.safetensors",
                 "folder": "vae",
-                "url": "https://huggingface.co/Comfy-Org/MiniMax-H3/resolve/main/split_files/vae/minimax_h3_video_vae_int8_convrot.safetensors",
+                "url": "https://huggingface.co/Comfy-Org/MiniMax-H3_ComfyUI/resolve/main/split_files/vae/minimax_h3_video_vae_int8_convrot.safetensors",
                 "min_bytes": 1_000_000_000,
                 "hf_repos": [
-                    "Comfy-Org/MiniMax-H3",
                     "Comfy-Org/MiniMax-H3_ComfyUI",
+                    "Comfy-Org/MiniMax-H3",
                     "Comfy-Org/MiniMax_H3_ComfyUI",
                     "Comfy-Org/minimax_h3",
+                    "MiniMaxAI/MiniMax-H3",
                 ],
                 "hf_search": ["MiniMax-H3", "minimax_h3_video_vae", "MiniMax H3"],
                 "match_keywords": ["minimax", "video_vae"],
@@ -233,13 +248,14 @@ VIDEO_MODEL_PACKS = {
                 "label": "音声VAE (FP32 / 約605MB)",
                 "filename": "minimax_h3_audio_vae_fp32.safetensors",
                 "folder": "vae",
-                "url": "https://huggingface.co/Comfy-Org/MiniMax-H3/resolve/main/split_files/vae/minimax_h3_audio_vae_fp32.safetensors",
+                "url": "https://huggingface.co/Comfy-Org/MiniMax-H3_ComfyUI/resolve/main/split_files/vae/minimax_h3_audio_vae_fp32.safetensors",
                 "min_bytes": 200_000_000,
                 "hf_repos": [
-                    "Comfy-Org/MiniMax-H3",
                     "Comfy-Org/MiniMax-H3_ComfyUI",
+                    "Comfy-Org/MiniMax-H3",
                     "Comfy-Org/MiniMax_H3_ComfyUI",
                     "Comfy-Org/minimax_h3",
+                    "MiniMaxAI/MiniMax-H3",
                 ],
                 "hf_search": ["MiniMax-H3", "minimax_h3_audio_vae", "MiniMax H3"],
                 "match_keywords": ["minimax", "audio_vae"],
@@ -250,8 +266,11 @@ VIDEO_MODEL_PACKS = {
 
 EDIT_MODEL_PACKS.update(VIDEO_MODEL_PACKS)
 
-UPDATES_DIR = os.path.join(os.path.dirname(OUTPUTS_DIR), "updates")
+DATA_ROOT = os.path.dirname(OUTPUTS_DIR)
+UPDATES_DIR = os.path.join(DATA_ROOT, "updates")
+COMFY_ENGINE_DIR = os.path.join(DATA_ROOT, "engines", "comfyui")
 LAST_RELEASE_NOTE_PATH = os.path.join(UPDATES_DIR, "last_release_notes.json")
+PACK_META_PATH = os.path.join(UPDATES_DIR, "pack_versions.json")
 
 _update_lock = threading.Lock()
 _update_state: dict = {
@@ -275,10 +294,27 @@ _update_state: dict = {
     "can_self_update": bool(getattr(sys, "frozen", False) and sys.platform == "win32"),
 }
 
+_comfy_upd_lock = threading.Lock()
+_comfy_upd_state: dict = {
+    "installed": False,
+    "checking": False,
+    "busy": False,
+    "progress": 0,
+    "has_update": False,
+    "local_commit": "",
+    "latest_commit": "",
+    "latest_date": "",
+    "latest_message": "",
+    "message": "未確認（「更新を確認」でチェックできます）",
+    "error": "",
+    "done": False,
+}
+
 _pack_lock = threading.Lock()
 _pack_cancel_event = threading.Event()
 _pack_dl_state: dict = {
     "busy": False,
+    "checking": False,
     "pack_id": "",
     "progress": 0,
     "message": "待機中",
@@ -286,6 +322,7 @@ _pack_dl_state: dict = {
     "done": False,
     "completed_model": "",
 }
+_pack_update_cache: dict = {}
 
 
 def ensure_updates_dir() -> None:
@@ -298,9 +335,34 @@ def _set_state(**kwargs) -> None:
         _update_state.update(kwargs)
 
 
+def _set_comfy_state(**kwargs) -> None:
+    with _comfy_upd_lock:
+        _comfy_upd_state.update(kwargs)
+
+
 def _set_pack_state(**kwargs) -> None:
     with _pack_lock:
         _pack_dl_state.update(kwargs)
+
+
+def _load_pack_meta() -> dict:
+    if not os.path.isfile(PACK_META_PATH):
+        return {}
+    try:
+        with open(PACK_META_PATH, "r", encoding="utf-8") as f:
+            data = json.load(f)
+        return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
+
+def _save_pack_meta(meta: dict) -> None:
+    ensure_updates_dir()
+    try:
+        with open(PACK_META_PATH, "w", encoding="utf-8") as f:
+            json.dump(meta, f, ensure_ascii=False, indent=2)
+    except Exception:
+        pass
 
 
 def _folder_to_dir(folder: str) -> str:
@@ -323,7 +385,7 @@ def _is_pack_file_installed(file_spec: dict) -> bool:
 
 
 def get_edit_packs_status() -> dict:
-    """編集特化モデル・動画モデルパックの導入状況とダウンロード進捗を返す"""
+    """編集特化モデル・動画モデルパックの導入状況・更新有無・ダウンロード進捗を返す"""
     ensure_dirs()
     packs = []
     for pid in ("kontext", "qwen_edit", "minimax_h3"):
@@ -335,6 +397,7 @@ def get_edit_packs_status() -> dict:
                 installed_cnt += 1
             else:
                 missing.append(fspec["label"])
+        upd_info = _pack_update_cache.get(pid) or {}
         packs.append({
             "id": spec["id"],
             "name": spec["name"],
@@ -346,6 +409,10 @@ def get_edit_packs_status() -> dict:
             "installed_files": installed_cnt,
             "total_files": len(spec["files"]),
             "missing_labels": missing,
+            "update_checked": bool(upd_info.get("checked", False)),
+            "has_update": bool(upd_info.get("has_update", False)) and len(missing) == 0,
+            "update_note": str(upd_info.get("note", "")),
+            "checked_at": str(upd_info.get("checked_at", "")),
         })
     with _pack_lock:
         dl = dict(_pack_dl_state)
@@ -377,14 +444,12 @@ def _hf_find_file_in_repo(repo_id: str, filename: str, keywords: list[str], head
         target_low = filename.lower()
         kw_list = [k.lower() for k in (keywords or []) if k]
 
-        # 1. ファイル名完全一致を最優先
         for s in siblings:
             rf = str(s.get("rfilename") or "")
             if os.path.basename(rf).lower() == target_low:
                 quoted = urllib.parse.quote(rf, safe="/")
                 return f"https://huggingface.co/{repo_id}/resolve/main/{quoted}"
 
-        # 2. キーワード全一致の .safetensors を次点で採用
         if kw_list:
             for s in siblings:
                 rf = str(s.get("rfilename") or "")
@@ -405,7 +470,6 @@ def _resolve_hf_url_fallback(fspec: dict, headers: dict) -> str:
     keywords = fspec.get("match_keywords") or []
     checked: set[str] = set()
 
-    # 1. 既知の候補リポジトリを優先チェック
     for repo in fspec.get("hf_repos") or []:
         if _pack_cancel_event.is_set():
             return ""
@@ -416,7 +480,6 @@ def _resolve_hf_url_fallback(fspec: dict, headers: dict) -> str:
         if found:
             return found
 
-    # 2. Hugging Face モデル検索APIで公開リポジトリを探索（Comfy-Org系を優先）
     queries = list(fspec.get("hf_search") or [])
     stem = os.path.splitext(filename)[0]
     if stem and stem not in queries:
@@ -441,7 +504,6 @@ def _resolve_hf_url_fallback(fspec: dict, headers: dict) -> str:
         except Exception:
             continue
 
-    # Comfy-Org / 公式系を先にチェック
     discovered_repos.sort(
         key=lambda rid: (
             0 if rid.lower().startswith("comfy-org/") else (1 if "minimax" in rid.lower() else 2),
@@ -459,11 +521,135 @@ def _resolve_hf_url_fallback(fspec: dict, headers: dict) -> str:
     return ""
 
 
-def _download_edit_pack_worker(pack_id: str, on_complete=None) -> None:
+def _probe_remote_file_meta(fspec: dict, headers: dict, saved_url: str = "") -> dict:
+    """Hugging Face 上のファイルサイズと ETag を軽量 HEAD リクエストで調べる"""
+    candidates = []
+    if saved_url:
+        candidates.append(saved_url)
+    if fspec.get("url") and fspec["url"] not in candidates:
+        candidates.append(fspec["url"])
+
+    for url in candidates:
+        try:
+            r = requests.head(url, headers=headers, allow_redirects=True, timeout=10)
+            if r.status_code == 200:
+                return {
+                    "ok": True,
+                    "url": url,
+                    "size": int(r.headers.get("Content-Length") or 0),
+                    "etag": str(r.headers.get("X-Linked-Etag") or r.headers.get("ETag") or "").strip('"'),
+                }
+        except Exception:
+            pass
+
+    alt = _resolve_hf_url_fallback(fspec, headers)
+    if alt:
+        try:
+            r = requests.head(alt, headers=headers, allow_redirects=True, timeout=10)
+            if r.status_code == 200:
+                return {
+                    "ok": True,
+                    "url": alt,
+                    "size": int(r.headers.get("Content-Length") or 0),
+                    "etag": str(r.headers.get("X-Linked-Etag") or r.headers.get("ETag") or "").strip('"'),
+                }
+        except Exception:
+            pass
+
+    return {"ok": False, "url": "", "size": 0, "etag": ""}
+
+
+def check_model_packs_updates() -> dict:
+    """導入済みモデルパックの更新有無を Hugging Face 上の最新ファイルと比較確認する"""
+    with _pack_lock:
+        if _pack_dl_state.get("busy"):
+            return {"ok": False, "error": "モデルをダウンロード中です。完了後に確認してください。", **get_edit_packs_status()}
+
+    _set_pack_state(checking=True, error="", message="各モデルパックの更新を確認中…")
+    headers = {"User-Agent": f"LocalCanvasStudio/{APP_VERSION}"}
+    meta = _load_pack_meta()
+    now_str = datetime.datetime.now().strftime("%Y-%m-%d %H:%M")
+
+    try:
+        any_update = False
+        for pid in ("kontext", "qwen_edit", "minimax_h3"):
+            spec = EDIT_MODEL_PACKS[pid]
+            all_installed = all(_is_pack_file_installed(f) for f in spec["files"])
+            if not all_installed:
+                _pack_update_cache[pid] = {
+                    "checked": True,
+                    "has_update": False,
+                    "note": "未導入（ワンクリック導入で最新版を取得できます）",
+                    "checked_at": now_str,
+                }
+                continue
+
+            changed_files = []
+            unresolved = 0
+            for fspec in spec["files"]:
+                fname = fspec["filename"]
+                local_path = os.path.join(_folder_to_dir(fspec["folder"]), fname)
+                local_size = os.path.getsize(local_path) if os.path.isfile(local_path) else 0
+                saved_info = meta.get(fname) or {}
+                remote = _probe_remote_file_meta(fspec, headers, saved_info.get("url", ""))
+                if not remote.get("ok"):
+                    unresolved += 1
+                    continue
+
+                remote_size = int(remote.get("size") or 0)
+                remote_etag = remote.get("etag") or ""
+                saved_etag = str(saved_info.get("etag") or "")
+
+                size_diff = remote_size > 0 and abs(remote_size - local_size) > 1024
+                etag_diff = bool(saved_etag and remote_etag and saved_etag != remote_etag)
+                if size_diff or etag_diff:
+                    changed_files.append(fspec["label"])
+                elif remote_etag and not saved_etag:
+                    meta[fname] = {
+                        "url": remote.get("url") or fspec["url"],
+                        "size": local_size,
+                        "etag": remote_etag,
+                        "updated_at": now_str,
+                    }
+
+            if changed_files:
+                any_update = True
+                _pack_update_cache[pid] = {
+                    "checked": True,
+                    "has_update": True,
+                    "note": f"更新あり（{len(changed_files)}ファイルに新しい版が見つかりました）",
+                    "checked_at": now_str,
+                }
+            elif unresolved == len(spec["files"]):
+                _pack_update_cache[pid] = {
+                    "checked": True,
+                    "has_update": False,
+                    "note": "配布元の確認に失敗しました（現在のファイルのまま利用できます）",
+                    "checked_at": now_str,
+                }
+            else:
+                _pack_update_cache[pid] = {
+                    "checked": True,
+                    "has_update": False,
+                    "note": "最新です",
+                    "checked_at": now_str,
+                }
+
+        _save_pack_meta(meta)
+        msg = "更新可能なモデルパックが見つかりました！" if any_update else "導入済みのモデルパックはすべて最新です。"
+        _set_pack_state(checking=False, message=msg, error="")
+        return {"ok": True, "any_update": any_update, **get_edit_packs_status()}
+    except Exception as e:
+        _set_pack_state(checking=False, error=f"モデル更新確認エラー: {e}", message="確認エラー")
+        return {"ok": False, "error": str(e), **get_edit_packs_status()}
+
+
+def _download_edit_pack_worker(pack_id: str, on_complete=None, force_update: bool = False) -> None:
     spec = EDIT_MODEL_PACKS[pack_id]
     files = spec["files"]
     total_files = len(files)
     headers = {"User-Agent": f"LocalCanvasStudio/{APP_VERSION}"}
+    meta = _load_pack_meta()
     tmp_path = ""
 
     try:
@@ -476,8 +662,9 @@ def _download_edit_pack_worker(pack_id: str, on_complete=None) -> None:
             target_dir = _folder_to_dir(fspec["folder"])
             os.makedirs(target_dir, exist_ok=True)
             final_path = os.path.join(target_dir, fspec["filename"])
+            installed = _is_pack_file_installed(fspec)
 
-            if _is_pack_file_installed(fspec):
+            if installed and not force_update:
                 pct = int(((idx + 1) / float(total_files)) * 100)
                 _set_pack_state(
                     progress=min(99, pct),
@@ -485,13 +672,30 @@ def _download_edit_pack_worker(pack_id: str, on_complete=None) -> None:
                 )
                 continue
 
+            # force_update 時はリモートと比較し、同一ならスキップして無駄な再ダウンロードを防ぐ
+            saved_info = meta.get(fspec["filename"]) or {}
+            target_url = saved_info.get("url") or fspec["url"]
+            if installed and force_update:
+                remote = _probe_remote_file_meta(fspec, headers, saved_info.get("url", ""))
+                if remote.get("ok"):
+                    target_url = remote["url"]
+                    local_size = os.path.getsize(final_path)
+                    same_size = remote["size"] > 0 and abs(remote["size"] - local_size) <= 1024
+                    same_etag = (not saved_info.get("etag")) or (not remote["etag"]) or (saved_info.get("etag") == remote["etag"])
+                    if same_size and same_etag:
+                        pct = int(((idx + 1) / float(total_files)) * 100)
+                        _set_pack_state(
+                            progress=min(99, pct),
+                            message=f"({idx + 1}/{total_files}) {fspec['label']} は最新のためスキップ",
+                        )
+                        continue
+
             tmp_path = final_path + ".part"
             _set_pack_state(
                 progress=int((idx / float(total_files)) * 100),
                 message=f"({idx + 1}/{total_files}) {fspec['label']} をダウンロード開始…",
             )
 
-            target_url = fspec["url"]
             res = requests.get(target_url, headers=headers, stream=True, timeout=(20, 120))
             if res.status_code == 404:
                 res.close()
@@ -515,6 +719,7 @@ def _download_edit_pack_worker(pack_id: str, on_complete=None) -> None:
             with res:
                 res.raise_for_status()
                 total_bytes = int(res.headers.get("Content-Length") or 0)
+                etag = str(res.headers.get("X-Linked-Etag") or res.headers.get("ETag") or "").strip('"')
                 done_bytes = 0
                 last_ui = 0.0
                 with open(tmp_path, "wb") as f:
@@ -549,10 +754,25 @@ def _download_edit_pack_worker(pack_id: str, on_complete=None) -> None:
             os.replace(tmp_path, final_path)
             tmp_path = ""
 
+            meta[fspec["filename"]] = {
+                "url": target_url,
+                "size": os.path.getsize(final_path),
+                "etag": etag,
+                "updated_at": datetime.datetime.now().strftime("%Y-%m-%d %H:%M"),
+            }
+            _save_pack_meta(meta)
+
+        _pack_update_cache[pack_id] = {
+            "checked": True,
+            "has_update": False,
+            "note": "最新です",
+            "checked_at": datetime.datetime.now().strftime("%Y-%m-%d %H:%M"),
+        }
+        action_word = "更新" if force_update else "導入"
         _set_pack_state(
             busy=False,
             progress=100,
-            message=f"✅ {spec['name']} の導入が完了しました！（必要に応じてComfyUIを再認識させています）",
+            message=f"✅ {spec['name']} の{action_word}が完了しました！（エンジンへ自動反映しています）",
             error="",
             done=True,
             completed_model=spec["model_filename"],
@@ -584,7 +804,7 @@ def _download_edit_pack_worker(pack_id: str, on_complete=None) -> None:
         )
 
 
-def start_edit_pack_download(pack_id: str, on_complete=None) -> dict:
+def start_edit_pack_download(pack_id: str, on_complete=None, force_update: bool = False) -> dict:
     pid = (pack_id or "").strip().lower()
     if pid not in EDIT_MODEL_PACKS:
         return {"ok": False, "error": "指定されたモデルパックが見つかりません。"}
@@ -601,9 +821,221 @@ def start_edit_pack_download(pack_id: str, on_complete=None) -> dict:
         done=False,
         completed_model="",
     )
-    t = threading.Thread(target=_download_edit_pack_worker, args=(pid, on_complete), daemon=True)
+    t = threading.Thread(target=_download_edit_pack_worker, args=(pid, on_complete, bool(force_update)), daemon=True)
     t.start()
     return {"ok": True, "started": True, "pack_id": pid}
+
+
+# ===== ComfyUI 本体の更新確認・ワンクリック自動アップデート =====
+def _find_comfy_portable_paths() -> tuple[str, str, str, str]:
+    """(portable_root, comfy_repo_dir, python_exe, update_py) を返す"""
+    candidates = [
+        os.path.join(COMFY_ENGINE_DIR, "ComfyUI_windows_portable"),
+        COMFY_ENGINE_DIR,
+    ]
+    for root in candidates:
+        repo = os.path.join(root, "ComfyUI")
+        py = os.path.join(root, "python_embeded", "python.exe")
+        upd = os.path.join(root, "update", "update.py")
+        if os.path.isdir(repo) and os.path.isfile(py):
+            return root, repo, py, upd
+    return "", "", "", ""
+
+
+def _read_local_git_commit(repo_dir: str) -> str:
+    """git.exe を使わずに .git フォルダから現在のコミットハッシュを直接読む"""
+    git_dir = os.path.join(repo_dir, ".git")
+    head_path = os.path.join(git_dir, "HEAD")
+    if not os.path.isfile(head_path):
+        return ""
+    try:
+        with open(head_path, "r", encoding="utf-8", errors="ignore") as f:
+            head = f.read().strip()
+        if not head.startswith("ref:"):
+            return head[:40]
+        ref_rel = head.split(":", 1)[1].strip()
+        ref_file = os.path.join(git_dir, ref_rel.replace("/", os.sep))
+        if os.path.isfile(ref_file):
+            with open(ref_file, "r", encoding="utf-8", errors="ignore") as rf:
+                return rf.read().strip()[:40]
+        packed = os.path.join(git_dir, "packed-refs")
+        if os.path.isfile(packed):
+            with open(packed, "r", encoding="utf-8", errors="ignore") as pf:
+                for line in pf:
+                    line = line.strip()
+                    if not line or line.startswith("#") or line.startswith("^"):
+                        continue
+                    parts = line.split(" ", 1)
+                    if len(parts) == 2 and parts[1].strip() == ref_rel:
+                        return parts[0].strip()[:40]
+    except Exception:
+        pass
+    return ""
+
+
+def get_comfy_update_state() -> dict:
+    _, repo, _, _ = _find_comfy_portable_paths()
+    local_sha = _read_local_git_commit(repo) if repo else ""
+    with _comfy_upd_lock:
+        st = dict(_comfy_upd_state)
+    st["installed"] = bool(repo)
+    if local_sha:
+        st["local_commit"] = local_sha[:8]
+    return st
+
+
+def check_comfy_update() -> dict:
+    """ローカルの ComfyUI と GitHub 公式最新版の差分を確認する"""
+    _, repo, _, _ = _find_comfy_portable_paths()
+    if not repo:
+        _set_comfy_state(
+            installed=False,
+            checking=False,
+            has_update=False,
+            message="ComfyUI がまだ導入されていません。「ComfyUIを自動導入」から導入してください。",
+            error="",
+        )
+        return {"ok": False, "error": "ComfyUI が未導入です。", **get_comfy_update_state()}
+
+    _set_comfy_state(installed=True, checking=True, error="", message="ComfyUI の最新版を確認中…")
+    local_sha = _read_local_git_commit(repo)
+    headers = {
+        "Accept": "application/vnd.github+json",
+        "User-Agent": f"LocalCanvasStudio/{APP_VERSION}",
+    }
+
+    try:
+        res = requests.get("https://api.github.com/repos/comfyanonymous/ComfyUI/commits/master", headers=headers, timeout=10)
+        res.raise_for_status()
+        data = res.json()
+        latest_sha = str(data.get("sha") or "").strip()
+        commit_info = data.get("commit") or {}
+        latest_date = str((commit_info.get("committer") or {}).get("date") or "")[:10]
+        latest_msg = str(commit_info.get("message") or "").splitlines()[0][:80]
+
+        has_upd = bool(latest_sha and (not local_sha or not latest_sha.startswith(local_sha[:8])))
+        if has_upd:
+            msg = f"新しい ComfyUI が公開されています（最新: {latest_sha[:8]} / {latest_date}）"
+        else:
+            msg = f"ComfyUI は最新です（{local_sha[:8]} / {latest_date}）"
+
+        _set_comfy_state(
+            installed=True,
+            checking=False,
+            has_update=has_upd,
+            local_commit=local_sha[:8],
+            latest_commit=latest_sha[:8],
+            latest_date=latest_date,
+            latest_message=latest_msg,
+            message=msg,
+            error="",
+            done=False,
+        )
+        return {"ok": True, **get_comfy_update_state()}
+    except Exception as e:
+        _set_comfy_state(
+            checking=False,
+            error=f"ComfyUI の更新確認に失敗しました: {e}",
+            message="更新確認エラー",
+        )
+        return {"ok": False, "error": str(e), **get_comfy_update_state()}
+
+
+def _run_comfy_update_worker(on_before_update=None, on_after_update=None) -> None:
+    root, repo, py_exe, upd_py = _find_comfy_portable_paths()
+    if not repo or not py_exe:
+        _set_comfy_state(busy=False, progress=0, error="ComfyUI のインストール先が見つかりません。", message="更新失敗")
+        return
+
+    try:
+        _set_comfy_state(busy=True, progress=10, message="更新のため裏側の ComfyUI を一時停止しています…", error="", done=False)
+        if on_before_update:
+            try:
+                on_before_update()
+            except Exception:
+                pass
+        time.sleep(1.2)
+
+        if os.path.isfile(upd_py):
+            cmd = [py_exe, upd_py, repo]
+            cwd = os.path.dirname(upd_py)
+        else:
+            cmd = ["git", "-C", repo, "pull", "--ff-only"]
+            cwd = repo
+
+        _set_comfy_state(progress=25, message="ComfyUI 本体（最新ノード含む）を取得・適用中…")
+        proc = subprocess.Popen(
+            cmd,
+            cwd=cwd,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            creationflags=0x08000000 if os.name == "nt" else 0,
+        )
+
+        logs: list[str] = []
+        pct = 30
+        if proc.stdout is not None:
+            for line in proc.stdout:
+                clean = line.strip()
+                if not clean:
+                    continue
+                logs.append(clean)
+                if len(logs) > 40:
+                    logs.pop(0)
+                pct = min(82, pct + 3)
+                _set_comfy_state(progress=pct, message=f"ComfyUI 更新中: {clean[:72]}")
+
+        ret = proc.wait(timeout=300)
+        if ret != 0:
+            tail = "\n".join(logs[-6:]) if logs else f"終了コード {ret}"
+            raise RuntimeError(f"ComfyUI の自動更新に失敗しました。\n{tail}")
+
+        new_sha = _read_local_git_commit(repo)
+        _set_comfy_state(progress=88, message="ComfyUI を再起動しています（数秒お待ちください）…", local_commit=new_sha[:8])
+        if on_after_update:
+            try:
+                on_after_update()
+            except Exception:
+                pass
+        time.sleep(2.0)
+
+        _set_comfy_state(
+            busy=False,
+            progress=100,
+            has_update=False,
+            local_commit=new_sha[:8],
+            message=f"✅ ComfyUI を最新版（{new_sha[:8] or '最新'}）へ更新しました！",
+            error="",
+            done=True,
+        )
+    except Exception as e:
+        if on_after_update:
+            try:
+                on_after_update()
+            except Exception:
+                pass
+        _set_comfy_state(
+            busy=False,
+            progress=0,
+            message="ComfyUI の更新に失敗しました",
+            error=str(e),
+            done=False,
+        )
+
+
+def start_comfy_update(on_before_update=None, on_after_update=None) -> dict:
+    _, repo, _, _ = _find_comfy_portable_paths()
+    if not repo:
+        return {"ok": False, "error": "ComfyUI が未導入のため更新できません。先に「ComfyUIを自動導入」を押してください。"}
+    with _comfy_upd_lock:
+        if _comfy_upd_state.get("busy"):
+            return {"ok": True, "already_running": True}
+    _set_comfy_state(busy=True, progress=5, message="ComfyUI のアップデートを開始しています…", error="", done=False)
+    threading.Thread(target=_run_comfy_update_worker, args=(on_before_update, on_after_update), daemon=True).start()
+    return {"ok": True, "started": True}
 
 
 # ===== アプリ本体の自動アップデート（GitHub Releases） =====
