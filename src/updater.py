@@ -5,6 +5,7 @@ import subprocess
 import sys
 import threading
 import time
+import urllib.parse
 import zipfile
 import requests
 
@@ -17,11 +18,21 @@ from config import (
 )
 
 # ===== リリースごとにここを更新してください =====
-APP_VERSION = "1.6.0"
+APP_VERSION = "1.6.1"
 DEFAULT_GITHUB_REPO = "Iris0708/LocalCanvasStudio"
 
 # アプリ内蔵のパッチノート（最新を上に記載）
 BUILTIN_PATCH_NOTES = [
+    {
+        "version": "1.6.1",
+        "date": "2026-12-30",
+        "title": "モデルパック404自動回避・パッチノート履歴の別ウィンドウ化",
+        "items": [
+            "ワンクリックモデルパックのダウンロード時に404エラーが発生した場合、Hugging Face APIから実際のリポジトリ・ファイルパスを自動探索して取得する機能を追加しました。",
+            "パッチノート画面のレイアウトを改善し、メイン画面は最新バージョンのみ表示＋更新・閉じるボタンを常時固定しました。",
+            "過去のアップデート履歴を「📜 過去の履歴を見る」から別ウィンドウでスクロール閲覧できるようにしました。",
+        ],
+    },
     {
         "version": "1.6.0",
         "date": "2026-12-30",
@@ -85,6 +96,9 @@ EDIT_MODEL_PACKS = {
                 "folder": "diffusion_models",
                 "url": "https://huggingface.co/Comfy-Org/Flux-1-Kontext-Dev/resolve/main/split_files/diffusion_models/flux1-dev-kontext_fp8_scaled.safetensors",
                 "min_bytes": 5_000_000_000,
+                "hf_repos": ["Comfy-Org/Flux-1-Kontext-Dev", "Comfy-Org/flux1-kontext-dev_ComfyUI"],
+                "hf_search": ["Flux-1-Kontext-Dev", "flux1-dev-kontext"],
+                "match_keywords": ["kontext", "fp8"],
             },
             {
                 "label": "頭脳パーツ T5-XXL (FP8 / 約4.9GB)",
@@ -92,6 +106,9 @@ EDIT_MODEL_PACKS = {
                 "folder": "text_encoders",
                 "url": "https://huggingface.co/Comfy-Org/stable-diffusion-3.5/resolve/main/text_encoders/t5xxl_fp8_e4m3fn.safetensors",
                 "min_bytes": 2_000_000_000,
+                "hf_repos": ["comfyanonymous/flux_text_encoders", "Comfy-Org/stable-diffusion-3.5"],
+                "hf_search": ["flux_text_encoders"],
+                "match_keywords": ["t5xxl", "fp8"],
             },
             {
                 "label": "頭脳パーツ CLIP-L (約246MB)",
@@ -99,6 +116,9 @@ EDIT_MODEL_PACKS = {
                 "folder": "text_encoders",
                 "url": "https://huggingface.co/comfyanonymous/flux_text_encoders/resolve/main/clip_l.safetensors",
                 "min_bytes": 100_000_000,
+                "hf_repos": ["comfyanonymous/flux_text_encoders"],
+                "hf_search": ["flux_text_encoders"],
+                "match_keywords": ["clip_l"],
             },
             {
                 "label": "現像パーツ FLUX VAE (約335MB)",
@@ -106,6 +126,9 @@ EDIT_MODEL_PACKS = {
                 "folder": "vae",
                 "url": "https://huggingface.co/Comfy-Org/Lumina_Image_2.0_Repackaged/resolve/main/split_files/vae/ae.safetensors",
                 "min_bytes": 100_000_000,
+                "hf_repos": ["Comfy-Org/Lumina_Image_2.0_Repackaged", "Comfy-Org/z_image_turbo"],
+                "hf_search": ["Lumina_Image_2.0_Repackaged"],
+                "match_keywords": ["ae.safetensors"],
             },
         ],
     },
@@ -123,6 +146,9 @@ EDIT_MODEL_PACKS = {
                 "folder": "diffusion_models",
                 "url": "https://huggingface.co/Comfy-Org/Qwen-Image-Edit/resolve/main/split_files/diffusion_models/qwen_image_edit_2511_fp8mixed.safetensors",
                 "min_bytes": 8_000_000_000,
+                "hf_repos": ["Comfy-Org/Qwen-Image-Edit", "Comfy-Org/Qwen-Image-Edit_ComfyUI"],
+                "hf_search": ["Qwen-Image-Edit"],
+                "match_keywords": ["qwen_image_edit", "2511", "fp8"],
             },
             {
                 "label": "頭脳パーツ Qwen 2.5 VL 7B (FP8 / 約9.4GB)",
@@ -130,6 +156,9 @@ EDIT_MODEL_PACKS = {
                 "folder": "text_encoders",
                 "url": "https://huggingface.co/Comfy-Org/Qwen-Image/resolve/main/split_files/text_encoders/qwen_2.5_vl_7b_fp8_scaled.safetensors",
                 "min_bytes": 4_000_000_000,
+                "hf_repos": ["Comfy-Org/Qwen-Image", "Comfy-Org/Qwen-Image_ComfyUI"],
+                "hf_search": ["Qwen-Image"],
+                "match_keywords": ["qwen_2.5_vl", "fp8"],
             },
             {
                 "label": "現像パーツ Qwen Image VAE (約254MB・Anima共用)",
@@ -137,6 +166,9 @@ EDIT_MODEL_PACKS = {
                 "folder": "vae",
                 "url": "https://huggingface.co/Comfy-Org/Qwen-Image/resolve/main/split_files/vae/qwen_image_vae.safetensors",
                 "min_bytes": 100_000_000,
+                "hf_repos": ["Comfy-Org/Qwen-Image", "Comfy-Org/Qwen-Image_ComfyUI"],
+                "hf_search": ["Qwen-Image"],
+                "match_keywords": ["qwen_image_vae"],
             },
         ],
     },
@@ -158,6 +190,14 @@ VIDEO_MODEL_PACKS = {
                 "folder": "diffusion_models",
                 "url": "https://huggingface.co/Comfy-Org/MiniMax-H3/resolve/main/split_files/diffusion_models/minimax_h3_fl2va_pruned_int8_convrot.safetensors",
                 "min_bytes": 10_000_000_000,
+                "hf_repos": [
+                    "Comfy-Org/MiniMax-H3",
+                    "Comfy-Org/MiniMax-H3_ComfyUI",
+                    "Comfy-Org/MiniMax_H3_ComfyUI",
+                    "Comfy-Org/minimax_h3",
+                ],
+                "hf_search": ["MiniMax-H3", "minimax_h3", "MiniMax H3"],
+                "match_keywords": ["minimax", "h3", "int8"],
             },
             {
                 "label": "頭脳パーツ Qwen3-VL 32B (NVFP4 / 約15.7GB)",
@@ -165,6 +205,14 @@ VIDEO_MODEL_PACKS = {
                 "folder": "text_encoders",
                 "url": "https://huggingface.co/Comfy-Org/MiniMax-H3/resolve/main/split_files/text_encoders/qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors",
                 "min_bytes": 8_000_000_000,
+                "hf_repos": [
+                    "Comfy-Org/MiniMax-H3",
+                    "Comfy-Org/MiniMax-H3_ComfyUI",
+                    "Comfy-Org/MiniMax_H3_ComfyUI",
+                    "Comfy-Org/minimax_h3",
+                ],
+                "hf_search": ["MiniMax-H3", "qwen3vl_32b_minimax", "MiniMax H3"],
+                "match_keywords": ["qwen3vl", "minimax"],
             },
             {
                 "label": "映像VAE (INT8 / 約2.8GB)",
@@ -172,6 +220,14 @@ VIDEO_MODEL_PACKS = {
                 "folder": "vae",
                 "url": "https://huggingface.co/Comfy-Org/MiniMax-H3/resolve/main/split_files/vae/minimax_h3_video_vae_int8_convrot.safetensors",
                 "min_bytes": 1_000_000_000,
+                "hf_repos": [
+                    "Comfy-Org/MiniMax-H3",
+                    "Comfy-Org/MiniMax-H3_ComfyUI",
+                    "Comfy-Org/MiniMax_H3_ComfyUI",
+                    "Comfy-Org/minimax_h3",
+                ],
+                "hf_search": ["MiniMax-H3", "minimax_h3_video_vae", "MiniMax H3"],
+                "match_keywords": ["minimax", "video_vae"],
             },
             {
                 "label": "音声VAE (FP32 / 約605MB)",
@@ -179,6 +235,14 @@ VIDEO_MODEL_PACKS = {
                 "folder": "vae",
                 "url": "https://huggingface.co/Comfy-Org/MiniMax-H3/resolve/main/split_files/vae/minimax_h3_audio_vae_fp32.safetensors",
                 "min_bytes": 200_000_000,
+                "hf_repos": [
+                    "Comfy-Org/MiniMax-H3",
+                    "Comfy-Org/MiniMax-H3_ComfyUI",
+                    "Comfy-Org/MiniMax_H3_ComfyUI",
+                    "Comfy-Org/minimax_h3",
+                ],
+                "hf_search": ["MiniMax-H3", "minimax_h3_audio_vae", "MiniMax H3"],
+                "match_keywords": ["minimax", "audio_vae"],
             },
         ],
     },
@@ -299,6 +363,102 @@ def cancel_edit_pack_download() -> dict:
     return {"ok": True}
 
 
+def _hf_find_file_in_repo(repo_id: str, filename: str, keywords: list[str], headers: dict) -> str:
+    """Hugging Face の単一リポジトリ内から一致する safetensors のダウンロードURLを探す"""
+    if not repo_id:
+        return ""
+    try:
+        api_url = f"https://huggingface.co/api/models/{repo_id}"
+        res = requests.get(api_url, headers=headers, timeout=10)
+        if res.status_code != 200:
+            return ""
+        data = res.json()
+        siblings = data.get("siblings") or []
+        target_low = filename.lower()
+        kw_list = [k.lower() for k in (keywords or []) if k]
+
+        # 1. ファイル名完全一致を最優先
+        for s in siblings:
+            rf = str(s.get("rfilename") or "")
+            if os.path.basename(rf).lower() == target_low:
+                quoted = urllib.parse.quote(rf, safe="/")
+                return f"https://huggingface.co/{repo_id}/resolve/main/{quoted}"
+
+        # 2. キーワード全一致の .safetensors を次点で採用
+        if kw_list:
+            for s in siblings:
+                rf = str(s.get("rfilename") or "")
+                low_rf = rf.lower()
+                if not low_rf.endswith(".safetensors"):
+                    continue
+                if all(k in low_rf for k in kw_list):
+                    quoted = urllib.parse.quote(rf, safe="/")
+                    return f"https://huggingface.co/{repo_id}/resolve/main/{quoted}"
+    except Exception:
+        pass
+    return ""
+
+
+def _resolve_hf_url_fallback(fspec: dict, headers: dict) -> str:
+    """固定URLが404だった場合に Hugging Face API から正しいリポジトリ・パスを自動探索する"""
+    filename = fspec.get("filename", "")
+    keywords = fspec.get("match_keywords") or []
+    checked: set[str] = set()
+
+    # 1. 既知の候補リポジトリを優先チェック
+    for repo in fspec.get("hf_repos") or []:
+        if _pack_cancel_event.is_set():
+            return ""
+        if repo in checked:
+            continue
+        checked.add(repo)
+        found = _hf_find_file_in_repo(repo, filename, keywords, headers)
+        if found:
+            return found
+
+    # 2. Hugging Face モデル検索APIで公開リポジトリを探索（Comfy-Org系を優先）
+    queries = list(fspec.get("hf_search") or [])
+    stem = os.path.splitext(filename)[0]
+    if stem and stem not in queries:
+        queries.append(stem)
+
+    discovered_repos: list[str] = []
+    for q in queries:
+        if _pack_cancel_event.is_set():
+            return ""
+        try:
+            s_url = f"https://huggingface.co/api/models?search={urllib.parse.quote(q)}&limit=20"
+            r = requests.get(s_url, headers=headers, timeout=10)
+            if r.status_code != 200:
+                continue
+            items = r.json()
+            if not isinstance(items, list):
+                continue
+            for it in items:
+                rid = str(it.get("id") or "").strip()
+                if rid and rid not in checked and rid not in discovered_repos:
+                    discovered_repos.append(rid)
+        except Exception:
+            continue
+
+    # Comfy-Org / 公式系を先にチェック
+    discovered_repos.sort(
+        key=lambda rid: (
+            0 if rid.lower().startswith("comfy-org/") else (1 if "minimax" in rid.lower() else 2),
+            len(rid),
+        )
+    )
+    for rid in discovered_repos[:12]:
+        if _pack_cancel_event.is_set():
+            return ""
+        checked.add(rid)
+        found = _hf_find_file_in_repo(rid, filename, keywords, headers)
+        if found:
+            return found
+
+    return ""
+
+
 def _download_edit_pack_worker(pack_id: str, on_complete=None) -> None:
     spec = EDIT_MODEL_PACKS[pack_id]
     files = spec["files"]
@@ -331,7 +491,28 @@ def _download_edit_pack_worker(pack_id: str, on_complete=None) -> None:
                 message=f"({idx + 1}/{total_files}) {fspec['label']} をダウンロード開始…",
             )
 
-            with requests.get(fspec["url"], headers=headers, stream=True, timeout=(20, 120)) as res:
+            target_url = fspec["url"]
+            res = requests.get(target_url, headers=headers, stream=True, timeout=(20, 120))
+            if res.status_code == 404:
+                res.close()
+                _set_pack_state(
+                    message=f"({idx + 1}/{total_files}) URL変更を検知したため Hugging Face 上の最新パスを自動探索中…",
+                )
+                alt_url = _resolve_hf_url_fallback(fspec, headers)
+                if alt_url:
+                    target_url = alt_url
+                    _set_pack_state(
+                        message=f"({idx + 1}/{total_files}) {fspec['label']} の最新URLを検出、取得開始…",
+                    )
+                    res = requests.get(target_url, headers=headers, stream=True, timeout=(20, 120))
+                else:
+                    raise RuntimeError(
+                        f"Hugging Face 上で {fspec['filename']} の公開URLが見つかりませんでした (404)。\n"
+                        "配布元リポジトリ名が変更されたか、Hugging Face 側でログイン認証が必要になっている可能性があります。\n"
+                        "ブラウザで手動ダウンロードした .safetensors を「＋ モデル追加」から選ぶと自動で正しいフォルダへ配置されます。"
+                    )
+
+            with res:
                 res.raise_for_status()
                 total_bytes = int(res.headers.get("Content-Length") or 0)
                 done_bytes = 0
@@ -398,7 +579,7 @@ def _download_edit_pack_worker(pack_id: str, on_complete=None) -> None:
             busy=False,
             progress=0,
             message="モデルのダウンロードに失敗しました",
-            error=f"{e}\n（空き容量やネット接続を確認してもう一度お試しください）",
+            error=f"{e}",
             done=False,
         )
 
