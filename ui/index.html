@@ -319,7 +319,7 @@
     }
     .video-custom-dims.show { display: inline-flex; }
     .video-custom-dims input {
-      width: 68px;
+      width: 72px;
       background: var(--panel);
       border: 1px solid var(--border);
       border-radius: 6px;
@@ -340,6 +340,64 @@
       color: #f3e8ff;
     }
     .video-chain-bar.show { display: flex; }
+
+    /* 連結リスト編集モーダル */
+    .chain-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .chain-item {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 8px 10px;
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+    }
+    .chain-item-num {
+      width: 24px;
+      height: 24px;
+      border-radius: 999px;
+      background: rgba(168, 85, 247, 0.25);
+      color: #e9d5ff;
+      font-weight: 700;
+      font-size: 12px;
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
+    }
+    .chain-item video {
+      width: 120px;
+      height: 68px;
+      object-fit: cover;
+      border-radius: 6px;
+      background: #000;
+      border: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+    .chain-item-info {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+    .chain-item-title { font-size: 12.5px; font-weight: 600; color: var(--text); }
+    .chain-item-sub {
+      font-size: 11px;
+      color: var(--muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .chain-item-actions {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      flex-shrink: 0;
+    }
 
     .cutout-bar {
       display: flex;
@@ -851,7 +909,7 @@
   <header>
     <div class="row">
       <div class="brand">Local Canvas Studio</div>
-      <span class="badge" id="versionBadge" title="パッチノート・アップデートを確認">v1.6.2</span>
+      <span class="badge" id="versionBadge" title="パッチノート・アップデートを確認">v1.6.3</span>
       <button class="status-pill" id="statusBtn">
         <span class="dot" id="statusDot"></span>
         <span id="statusText">確認中…</span>
@@ -863,7 +921,7 @@
       </select>
       <button class="btn btn-primary" id="addModelBtn">＋ モデル追加</button>
       <button class="btn" id="charModalBtn" title="保存済みキャラクターの管理・登録">👤 キャラ図鑑 (<span id="charCount">0</span>)</button>
-      <button class="btn" id="newChatBtn" title="会話の記憶をリセット">＋ 新しい会話 (<span id="histCount">0</span>/20)</button>
+      <button class="btn" id="newChatBtn" title="会話の記憶をリセット">＋ 新しい会話 (<span id="histCount">0</span>件)</button>
       <button class="btn" id="reloadBtn">再読込</button>
       <button class="btn" id="modelsFolderBtn">モデルフォルダ</button>
       <button class="btn" id="lorasFolderBtn">LoRAフォルダ</button>
@@ -881,7 +939,7 @@
           ようこそ <b>Local Canvas Studio (LCS)</b> へ。<br>
           ・そのまま話しかけると <b>通常チャット</b>、<b>「🎨 画像を作成」ON</b> で <b>新規生成・編集</b>、<b>「🎬 動画を作成」ON</b> で <b>MiniMax H3 動画生成（T2V / I2V）</b> ができます。<br>
           ・<b>👤 キャラ図鑑</b> でキャラを選ぶと、チャット相談・画像生成・I2V動画生成すべてに反映されます。<br>
-          ・アプリ本体・裏側のエンジン・各モデルの更新確認とアップデートは、すべて <b>📋 パッチノート</b> または左上のランプからボタン1つで行えます。<br>
+          ・I2V で元絵と動画のアスペクト比が違う場合、送信時に<b>元絵を引き伸ばさず足りない余白だけをAIで自動補完</b>してから動画化します。<br>
           ・生成した画像・動画は自動保存されず、<b>「💾 保存」を押したものだけ</b> 保存されます。
           <div class="meta">※処理中は右下のボタンが赤い「■ 停止」に変わり、途中で中断できます。画像は「📎 画像添付」または Ctrl+V で添付できます。</div>
         </div>
@@ -948,7 +1006,8 @@
         <!-- 🎞️ 動画クリップ連結バー -->
         <div class="video-chain-bar" id="videoChainBar">
           <span id="videoChainText">🎞️ 連結リスト: 0本</span>
-          <div class="row">
+          <div class="row" style="flex-wrap:wrap;">
+            <button class="btn btn-xs" id="openVideoChainBtn">📋 リストを確認・編集</button>
             <button class="btn btn-xs btn-ai" id="concatVideosBtn">🎞️ 繋げて1本に書き出す</button>
             <button class="btn btn-xs" id="clearVideoChainBtn">リストを空にする</button>
           </div>
@@ -1046,20 +1105,53 @@
     </aside>
   </div>
 
+  <!-- 🎞️ 動画連結リスト確認・編集モーダル -->
+  <div class="modal-bg" id="videoChainModal">
+    <div class="modal wide modal-fixed">
+      <div class="modal-header-fixed">
+        <h2>🎞️ 動画連結リストの確認・編集</h2>
+        <span class="meta" id="videoChainModalSummary" style="margin:0;">0本</span>
+      </div>
+      <div class="modal-body-scroll">
+        <div class="meta" style="margin:0;">上から順に連結して 1 本の MP4 として書き出します。順番の入れ替え（▲/▼）や個別削除ができます。</div>
+        <div class="chain-list" id="videoChainModalList"></div>
+      </div>
+      <div class="modal-footer-fixed">
+        <button class="btn btn-danger" id="chainModalClearBtn">リストを空にする</button>
+        <div class="row">
+          <button class="btn" onclick="closeModal('videoChainModal')">閉じる</button>
+          <button class="btn btn-ai" id="chainModalConcatBtn">🎞️ この順番で繋げて書き出す</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- ✨ 動画の高画質化・フレーム補間モーダル -->
   <div class="modal-bg" id="videoPostModal">
-    <div class="modal" style="width:min(480px,100%);">
+    <div class="modal" style="width:min(500px,100%);">
       <h2>✨ 動画の高画質化・フレーム補間</h2>
       <div class="meta" id="videoPostTargetInfo" style="margin:0;">対象動画</div>
-      <label>解像度アップスケール
-        <select id="videoPostScale">
-          <option value="2" selected>2倍に高解像度化（例: 864×480 → 1728×960）</option>
-          <option value="1">解像度はそのまま（1倍）</option>
+      <label>解像度（アップスケール）
+        <select id="videoPostResMode">
+          <option value="scale2" selected>2倍に高解像度化（例: 864×480 → 1728×960）</option>
+          <option value="720p">HD 720p（長辺 1280px・比率維持）</option>
+          <option value="1080p">フルHD 1080p（長辺 1920px・比率維持）</option>
+          <option value="1440p">WQHD 1440p（長辺 2560px・比率維持）</option>
+          <option value="2160p">4K 2160p（長辺 3840px・比率維持）</option>
+          <option value="keep">解像度はそのまま（1倍）</option>
+          <option value="custom">カスタム解像度を指定…</option>
         </select>
       </label>
-      <label>フレーム補間（ヌルヌル化）
+      <div class="video-custom-dims" id="videoPostCustomDims">
+        <span class="meta" style="margin:0;">幅×高さ:</span>
+        <input type="number" id="videoPostCustomW" min="256" max="4096" step="2" value="1920" title="幅（偶数に自動補正）">
+        <span>×</span>
+        <input type="number" id="videoPostCustomH" min="256" max="4096" step="2" value="1080" title="高さ（偶数に自動補正）">
+      </div>
+      <label>フレームレート（フレーム補間）
         <select id="videoPostFps">
           <option value="0" selected>補間しない（元のFPSを維持・アニメ向き）</option>
+          <option value="30">30fps へ補間（標準・軽め）</option>
           <option value="48">48fps へ補間（2倍・滑らか）</option>
           <option value="60">60fps へ補間（ヌルヌル）</option>
         </select>
@@ -1070,7 +1162,7 @@
           <option value="real">📷 実写・写真調（自然なシャープ）</option>
         </select>
       </label>
-      <div class="meta" style="margin:0;">※元の音声トラックを保持したまま別クリップとして書き出します（処理中も停止ボタンで中断可能）。</div>
+      <div class="meta" style="margin:0;">※単体でも連結後の動画でも利用できます。元の音声トラックを保持したまま別クリップとして書き出します。</div>
       <div class="row" style="justify-content:flex-end;">
         <button class="btn" onclick="closeModal('videoPostModal')">キャンセル</button>
         <button class="btn btn-primary" id="runVideoPostBtn">✨ 変換を実行</button>
@@ -1357,7 +1449,6 @@
           <button class="btn" id="restartEnginesBtn">エンジン再起動</button>
         </div>
 
-        <!-- エンジン（ComfyUI）ソフト内アップデートカード -->
         <div class="pack-card" id="comfyUpdateCard">
           <div class="pack-card-head">
             <div class="row" style="flex-wrap:wrap;">
@@ -1434,11 +1525,11 @@
     </div>
   </div>
 
-  <!-- 📋 パッチノート & 🔄 一括アップデートモーダル（ヘッダー・フッター常時固定） -->
+  <!-- 📋 パッチノート & 🔄 一括アップデートモーダル -->
   <div class="modal-bg" id="patchModal">
     <div class="modal wide modal-fixed">
       <div class="modal-header-fixed">
-        <h2>📋 パッチノート &amp; アップデート（現在 <span id="patchCurVer">v1.6.2</span>）</h2>
+        <h2>📋 パッチノート &amp; アップデート（現在 <span id="patchCurVer">v1.6.3</span>）</h2>
         <div class="row">
           <button class="btn btn-primary" id="checkUpdateBtn">🔄 まとめて更新確認</button>
           <button class="btn" id="openReleasePageBtn" style="display:none;">GitHub Release</button>
@@ -1446,7 +1537,6 @@
       </div>
 
       <div class="modal-body-scroll">
-        <!-- アプリ本体更新カード -->
         <div class="pack-card" id="updateStatusCard">
           <div class="row" style="justify-content:space-between; flex-wrap:wrap;">
             <strong id="updateStatusTitle">LCS 本体のアップデート状態</strong>
@@ -1461,7 +1551,6 @@
           </div>
         </div>
 
-        <!-- エンジン・モデル更新サマリーカード -->
         <div class="pack-card" id="patchSubUpdatesCard">
           <div class="pack-card-head">
             <strong>⚙️ ComfyUI ＆ モデルパックの更新状態</strong>
@@ -1484,7 +1573,7 @@
     </div>
   </div>
 
-  <!-- 📜 過去のアップデート履歴モーダル（別ウィンドウ・閉じるボタン常時固定） -->
+  <!-- 📜 過去のアップデート履歴モーダル -->
   <div class="modal-bg top-layer" id="patchHistoryModal">
     <div class="modal wide modal-fixed">
       <div class="modal-header-fixed">
@@ -1746,18 +1835,79 @@
       const bar = $("videoChainBar");
       if (!videoChain.length) {
         bar.className = "video-chain-bar";
+        if ($("videoChainModal").classList.contains("open")) renderVideoChainModal();
         return;
       }
       bar.className = "video-chain-bar show";
       const totalSec = videoChain.reduce((acc, c) => acc + (Number(c.duration) || 5), 0);
       $("videoChainText").textContent = `🎞️ 連結リスト: ${videoChain.length}本（合計 約${totalSec.toFixed(1)}秒）`;
       $("concatVideosBtn").disabled = videoChain.length < 2 || isBusy;
+      if ($("videoChainModal").classList.contains("open")) renderVideoChainModal();
+    }
+
+    function renderVideoChainModal() {
+      const listEl = $("videoChainModalList");
+      const totalSec = videoChain.reduce((acc, c) => acc + (Number(c.duration) || 5), 0);
+      $("videoChainModalSummary").textContent = `${videoChain.length}本 / 合計 約${totalSec.toFixed(1)}秒`;
+      $("chainModalConcatBtn").disabled = videoChain.length < 2 || isBusy;
+      $("chainModalClearBtn").disabled = videoChain.length === 0 || isBusy;
+
+      listEl.innerHTML = "";
+      if (!videoChain.length) {
+        listEl.innerHTML = `<div class="meta">連結リストは空です。動画の下にある「🎞️ 連結リストへ」から追加してください。</div>`;
+        return;
+      }
+
+      videoChain.forEach((item, pos) => {
+        const row = document.createElement("div");
+        row.className = "chain-item";
+        const spec = `${item.width || "?"}×${item.height || "?"} / 約${Number(item.duration || 5).toFixed(1)}秒`;
+        row.innerHTML =
+          `<div class="chain-item-num">${pos + 1}</div>` +
+          `<video src="${esc(item.play_url || "")}" muted loop playsinline preload="metadata" onmouseenter="this.play().catch(()=>{})" onmouseleave="this.pause()"></video>` +
+          `<div class="chain-item-info">` +
+            `<div class="chain-item-title">動画 #${item.idx + 1}（${esc(spec)}）</div>` +
+            `<div class="chain-item-sub">${esc(item.label || "動画クリップ")}</div>` +
+          `</div>` +
+          `<div class="chain-item-actions">` +
+            `<button class="btn btn-xs" onclick="moveChainItem(${pos}, -1)" ${pos === 0 ? "disabled" : ""} title="上へ移動">▲</button>` +
+            `<button class="btn btn-xs" onclick="moveChainItem(${pos}, 1)" ${pos === videoChain.length - 1 ? "disabled" : ""} title="下へ移動">▼</button>` +
+            `<button class="btn btn-xs btn-danger" onclick="removeChainItem(${pos})" title="リストから外す">✕</button>` +
+          `</div>`;
+        listEl.appendChild(row);
+      });
+    }
+
+    function moveChainItem(pos, delta) {
+      const next = pos + delta;
+      if (next < 0 || next >= videoChain.length) return;
+      const tmp = videoChain[pos];
+      videoChain[pos] = videoChain[next];
+      videoChain[next] = tmp;
+      syncVideoChainBar();
+    }
+
+    function removeChainItem(pos) {
+      if (pos < 0 || pos >= videoChain.length) return;
+      videoChain.splice(pos, 1);
+      syncVideoChainBar();
     }
 
     function addClipToChain(videoIdx, silent = false) {
       const v = videoStore[videoIdx];
       if (!v || !v.video_path) return;
-      videoChain.push({ idx: videoIdx, path: v.video_path, duration: v.duration || 5.0 });
+      const label = v.user_text
+        ? v.user_text.slice(0, 60)
+        : (v.mode === "concat" ? "連結済み動画" : (v.mode === "postprocess" ? "高画質化・補間済み動画" : "生成動画"));
+      videoChain.push({
+        idx: videoIdx,
+        path: v.video_path,
+        play_url: v.play_url || "",
+        width: v.width || 0,
+        height: v.height || 0,
+        duration: v.duration || 5.0,
+        label,
+      });
       syncVideoChainBar();
       if (!silent) addMsg("ai", `🎞️ 動画 #${videoIdx + 1} を連結リストに追加しました（現在 ${videoChain.length} 本）。`);
     }
@@ -2350,7 +2500,7 @@
       if (r && r.ok) renderEditPacksUI(r);
     }
 
-    // ===== パッチノート（最新のみ表示＋過去履歴は別ウィンドウ） =====
+    // ===== パッチノート =====
     function buildPatchCardEl(n, isLatest = false) {
       const card = document.createElement("div");
       card.className = "patch-card";
@@ -2404,7 +2554,7 @@
     function applyUpdateStateUI(st) {
       if (!st) return;
       latestUpdateState = st;
-      $("patchCurVer").textContent = `v${st.current_version || "1.6.2"}`;
+      $("patchCurVer").textContent = `v${st.current_version || "1.6.3"}`;
       $("versionBadge").textContent = st.has_update ? `v${st.current_version} ↑` : `v${st.current_version}`;
       $("versionBadge").className = st.has_update ? "badge btn-warn" : "badge";
 
@@ -2610,7 +2760,7 @@
           input.placeholder = "この続きの5秒の動き・カメラ・セリフを入力（例：そのまま振り返って微笑み「ありがとう」と言う）";
           if (!isBusy) sendBtn.textContent = "🎬 続きを生成";
         } else if (attachedImageUrl) {
-          input.placeholder = `添付画像を動かす指示・カメラ・セリフ/SEを入力（I2V / ${w}×${h}）`;
+          input.placeholder = `添付画像を動かす指示・カメラ・セリフ/SEを入力（I2V / ${w}×${h}・比率が違う場合は余白を自動補完）`;
           if (!isBusy) sendBtn.textContent = "🎬 動画生成(I2V)";
         } else {
           input.placeholder = `作りたい動画のシーン・動き・カメラワーク・セリフ/BGMを入力（T2V / ${w}×${h}）`;
@@ -2736,7 +2886,7 @@
       if (videoMode) {
         $("attachHint").textContent = extendFromVideoPath
           ? "前の動画の末尾フレームをセット済み。続きの動きを指示して送信してください。"
-          : "この画像を開始フレームとして MiniMax H3 で動画化します。";
+          : "この画像を開始フレームとして動画化します（比率が違う場合は元絵を保ったまま余白を自動補完）。";
       } else if (compositeMode === "repose_cutout") $("attachHint").textContent = "単色生成→AI切り抜き→色味＆接地影合成の2ステップで別ポーズを作ります。";
       else if (compositeMode === "blend") $("attachHint").textContent = "配置済みキャラの馴染ませ仕上げ（推奨強さ: 0.25）。";
       else if (spatialFusionMode || compositeMode === "spatial" || compositeMode === "spatial_placed") $("attachHint").textContent = "空間融合モード：背景写真へ影・寄りかかり・映り込みごと馴染ませます。";
@@ -2785,14 +2935,23 @@
       $("promptInput").focus();
     }
 
+    function syncVideoPostCustomUI() {
+      const isCustom = $("videoPostResMode").value === "custom";
+      $("videoPostCustomDims").className = isCustom ? "video-custom-dims show" : "video-custom-dims";
+    }
+
     function openVideoPostModal(videoIdx) {
       const v = videoStore[videoIdx];
       if (!v || !v.video_path) return;
       activeVideoPostIdx = videoIdx;
       $("videoPostTargetInfo").textContent = `対象: 動画 #${videoIdx + 1}（${v.width || "?"}×${v.height || "?"} / ${v.fps || 24}fps / 約${v.duration || "?"}秒）`;
-      $("videoPostScale").value = String(appConfig.video_upscale_scale || 2);
+      const savedMode = appConfig.video_post_res_mode || (Number(appConfig.video_upscale_scale || 2) >= 2 ? "scale2" : "keep");
+      $("videoPostResMode").value = ["scale2", "720p", "1080p", "1440p", "2160p", "keep", "custom"].includes(savedMode) ? savedMode : "scale2";
+      $("videoPostCustomW").value = appConfig.video_post_custom_w || (v.width ? v.width * 2 : 1920);
+      $("videoPostCustomH").value = appConfig.video_post_custom_h || (v.height ? v.height * 2 : 1080);
       $("videoPostFps").value = String(appConfig.video_interp_fps || 0);
       $("videoPostStyle").value = appConfig.video_post_style || "anime";
+      syncVideoPostCustomUI();
       openModal("videoPostModal");
     }
 
@@ -3225,7 +3384,8 @@
         engHtml = `<details class="prompt-detail"${openAttr}><summary>動画用プロンプト (MiniMax H3)</summary><p>${esc(res.english_prompt)}</p></details>`;
         promptCopyBtn = `<button class="btn" onclick="copyFromStore(${pCopyIdx}, this)">📋 プロンプトをコピー</button>`;
       }
-      let headLabel = `🎬 動画を生成しました（${res.width || "?"}×${res.height || "?"} / 約${res.duration || "?"}秒 / ${res.fps || 24}fps / ${esc((res.mode || "t2v").toUpperCase())}${res.character_name ? ` / 👤${esc(res.character_name)}` : ""}）`;
+      const outpaintTag = res.outpainted ? " / ✨余白AI補完" : "";
+      let headLabel = `🎬 動画を生成しました（${res.width || "?"}×${res.height || "?"} / 約${res.duration || "?"}秒 / ${res.fps || 24}fps / ${esc((res.mode || "t2v").toUpperCase())}${outpaintTag}${res.character_name ? ` / 👤${esc(res.character_name)}` : ""}）`;
       if (taskType === "concat") {
         headLabel = `🎞️ ${res.clip_count || 2}本の動画を連結しました（${res.width || "?"}×${res.height || "?"} / 約${res.duration || "?"}秒 / ${esc(res.concat_mode || "")}）`;
       } else if (taskType === "postprocess") {
@@ -3303,6 +3463,29 @@
           }
         } catch (_) {}
       }, 600);
+    }
+
+    async function runConcatFromChain() {
+      if (isBusy || videoChain.length < 2 || !window.pywebview || !window.pywebview.api) return;
+      closeModal("videoChainModal");
+      cancelRequested = false; setBusyUI(true);
+      const paths = videoChain.map((c) => c.path);
+      const bubble = addMsg(
+        "ai",
+        `<div class="gauge-box"><div class="gauge-item"><div class="gauge-head"><span>🎞️ 動画連結</span><span class="img-msg">${paths.length}本を連結中…</span></div><div class="gauge-track"><div class="gauge-fill img-fill"></div></div></div></div><div class="meta elapsed-msg">経過: 0秒</div>`
+      );
+      activeBubble = bubble;
+      try {
+        const startRes = await window.pywebview.api.start_concat_videos(paths);
+        if (!startRes || !startRes.ok) {
+          bubble.innerHTML = `⚠️ ${esc((startRes && startRes.error) || "動画連結を開始できませんでした")}`;
+          activeBubble = null; setBusyUI(false); return;
+        }
+        trackAsyncVideoJob(startRes.job_id, "concat", bubble, -1, false);
+      } catch (e) {
+        bubble.innerHTML = `通信エラー: ${esc(e)}`;
+        activeBubble = null; setBusyUI(false);
+      }
     }
 
     async function sendPrompt() {
@@ -3533,43 +3716,36 @@
     };
     $("videoInstallPackBtn").onclick = () => { refreshStatus(); openModal("setupModal"); };
 
+    $("openVideoChainBtn").onclick = () => { renderVideoChainModal(); openModal("videoChainModal"); };
     $("clearVideoChainBtn").onclick = () => { videoChain.length = 0; syncVideoChainBar(); };
-    $("concatVideosBtn").onclick = async () => {
-      if (isBusy || videoChain.length < 2 || !window.pywebview || !window.pywebview.api) return;
-      cancelRequested = false; setBusyUI(true);
-      const paths = videoChain.map((c) => c.path);
-      const bubble = addMsg(
-        "ai",
-        `<div class="gauge-box"><div class="gauge-item"><div class="gauge-head"><span>🎞️ 動画連結</span><span class="img-msg">${paths.length}本を連結中…</span></div><div class="gauge-track"><div class="gauge-fill img-fill"></div></div></div></div><div class="meta elapsed-msg">経過: 0秒</div>`
-      );
-      activeBubble = bubble;
-      try {
-        const startRes = await window.pywebview.api.start_concat_videos(paths);
-        if (!startRes || !startRes.ok) {
-          bubble.innerHTML = `⚠️ ${esc((startRes && startRes.error) || "動画連結を開始できませんでした")}`;
-          activeBubble = null; setBusyUI(false); return;
-        }
-        trackAsyncVideoJob(startRes.job_id, "concat", bubble, -1, false);
-      } catch (e) {
-        bubble.innerHTML = `通信エラー: ${esc(e)}`;
-        activeBubble = null; setBusyUI(false);
-      }
-    };
+    $("chainModalClearBtn").onclick = () => { videoChain.length = 0; syncVideoChainBar(); };
+    $("concatVideosBtn").onclick = runConcatFromChain;
+    $("chainModalConcatBtn").onclick = runConcatFromChain;
 
+    $("videoPostResMode").onchange = syncVideoPostCustomUI;
     $("runVideoPostBtn").onclick = async () => {
       if (isBusy || activeVideoPostIdx < 0 || !window.pywebview || !window.pywebview.api) return;
       const v = videoStore[activeVideoPostIdx];
       if (!v || !v.video_path) return;
-      const scale = parseInt($("videoPostScale").value || "2", 10);
+
+      const selMode = $("videoPostResMode").value || "scale2";
+      const resMode = selMode === "scale2" ? "scale" : selMode;
+      const scale = selMode === "scale2" ? 2 : 1;
+      const targetW = selMode === "custom" ? (parseInt($("videoPostCustomW").value || "0", 10) || 0) : 0;
+      const targetH = selMode === "custom" ? (parseInt($("videoPostCustomH").value || "0", 10) || 0) : 0;
       const targetFps = parseInt($("videoPostFps").value || "0", 10);
       const style = $("videoPostStyle").value || "anime";
       closeModal("videoPostModal");
 
       await window.pywebview.api.update_config({
+        video_post_res_mode: selMode,
+        video_post_custom_w: targetW || appConfig.video_post_custom_w || 1920,
+        video_post_custom_h: targetH || appConfig.video_post_custom_h || 1080,
         video_upscale_scale: scale,
         video_interp_fps: targetFps,
         video_post_style: style,
       });
+      appConfig.video_post_res_mode = selMode;
       appConfig.video_upscale_scale = scale;
       appConfig.video_interp_fps = targetFps;
       appConfig.video_post_style = style;
@@ -3581,7 +3757,9 @@
       );
       activeBubble = bubble;
       try {
-        const startRes = await window.pywebview.api.start_postprocess_video(v.video_path, scale, targetFps, style);
+        const startRes = await window.pywebview.api.start_postprocess_video(
+          v.video_path, scale, targetFps, style, resMode, targetW, targetH
+        );
         if (!startRes || !startRes.ok) {
           bubble.innerHTML = `⚠️ ${esc((startRes && startRes.error) || "後処理を開始できませんでした")}`;
           activeBubble = null; setBusyUI(false); return;
@@ -4133,7 +4311,7 @@
         $("setupStatusDetail").innerHTML =
           `Ollama: ${st.ollama.ok ? "稼働中 (" + esc(st.selected_llm || "LLM未取得") + ")" : "停止/未導入"} / ` +
           `ComfyUI: ${st.comfy.ok ? "稼働中 (" + esc(st.comfy.gpu) + " / " + st.comfy.vram_gb + "GB)" : "停止/未導入"} / ` +
-          `FFmpeg: ${st.ffmpeg_available ? "利用可能" : "未検出"}`;
+          `FFmpeg: ${st.ffmpeg_available ? "利用可能" : "初回利用時に自動導入"}`;
 
         if (st.setup) {
           $("setupBar").style.width = `${st.setup.progress || 0}%`;
