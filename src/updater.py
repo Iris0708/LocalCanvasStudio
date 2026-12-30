@@ -19,11 +19,24 @@ from config import (
 )
 
 # ===== リリースごとにここを更新してください =====
-APP_VERSION = "1.6.2"
+APP_VERSION = "1.6.3"
 DEFAULT_GITHUB_REPO = "Iris0708/LocalCanvasStudio"
 
 # アプリ内蔵のパッチノート（最新を上に記載）
 BUILTIN_PATCH_NOTES = [
+    {
+        "version": "1.6.3",
+        "date": "2026-12-30",
+        "title": "I2V自動アスペクト比補完・ffmpeg自動導入・連結リスト編集・高画質化詳細・履歴100件化・429修正",
+        "items": [
+            "I2V 動画生成時、元画像と動画のアスペクト比が異なる場合に、元絵を引き伸ばさず足りない余白だけを AI で自動補完（アウトペインティング）してから動画化する機能を追加しました。",
+            "「➕ 続きを5秒生成」「動画連結」「高画質化・補間」に必要な ffmpeg をローカル探索＋初回自動ダウンロード対応にし、環境未設定エラーを解消しました。",
+            "会話履歴の上限を 20件 → 100件（50往復）へ拡大し、長編の動画連結や脚本相談でも文脈を維持できるようにしました。",
+            "動画の連結リストに「📋 リストを確認・編集」ダイアログを追加し、入っている動画のプレビュー確認・順番入れ替え・個別削除ができるようになりました。",
+            "動画の「✨ 高画質化・補間」で解像度（1倍 / 2倍 / 720p / フルHD / WQHD / 4K / カスタム）とフレームレート（元FPS / 30 / 48 / 60fps）を細かく設定できるようになりました。",
+            "ComfyUI・LCS 本体の更新確認で発生していた GitHub API 制限（429 エラー）を回避し、同期/修復時の結果表示を分かりやすく改善しました。",
+        ],
+    },
     {
         "version": "1.6.2",
         "date": "2026-12-30",
@@ -557,9 +570,7 @@ def _probe_remote_file_meta(fspec: dict, headers: dict, saved_url: str = "") -> 
             pass
 
     return {"ok": False, "url": "", "size": 0, "etag": ""}
-
-
-def check_model_packs_updates() -> dict:
+    def check_model_packs_updates() -> dict:
     """導入済みモデルパックの更新有無を Hugging Face 上の最新ファイルと比較確認する"""
     with _pack_lock:
         if _pack_dl_state.get("busy"):
@@ -672,7 +683,6 @@ def _download_edit_pack_worker(pack_id: str, on_complete=None, force_update: boo
                 )
                 continue
 
-            # force_update 時はリモートと比較し、同一ならスキップして無駄な再ダウンロードを防ぐ
             saved_info = meta.get(fspec["filename"]) or {}
             target_url = saved_info.get("url") or fspec["url"]
             if installed and force_update:
@@ -873,6 +883,56 @@ def _read_local_git_commit(repo_dir: str) -> str:
     return ""
 
 
+def _fetch_comfy_latest_commit_no_api() -> tuple[str, str, str]:
+    """
+    api.github.com を使わずに ComfyUI 公式の最新コミット (sha, date, title) を取得する。
+    429 Too Many Requests を回避するため Git Smart HTTP → Atom フィードの順に試す。
+    """
+    headers = {"User-Agent": f"git/2.45.0 LocalCanvasStudio/{APP_VERSION}"}
+    sha = ""
+    date_str = ""
+    title_str = ""
+
+    # 1. Git Smart HTTP（最も確実で API レート制限対象外）
+    for repo_slug in ("Comfy-Org/ComfyUI", "comfyanonymous/ComfyUI"):
+        try:
+            url = f"https://github.com/{repo_slug}.git/info/refs?service=git-upload-pack"
+            r = requests.get(url, headers=headers, timeout=10)
+            if r.status_code == 200:
+                m = re.search(r"([0-9a-f]{40})\s+refs/heads/master\b", r.text)
+                if not m:
+                    m = re.search(r"([0-9a-f]{40})\s+HEAD\b", r.text)
+                if m:
+                    sha = m.group(1)
+                    break
+        except Exception:
+            continue
+
+    # 2. Atom フィード（日付・タイトル補完、および SHA フォールバック）
+    try:
+        r_atom = requests.get(
+            "https://github.com/Comfy-Org/ComfyUI/commits/master.atom",
+            headers={"User-Agent": f"LocalCanvasStudio/{APP_VERSION}"},
+            timeout=8,
+        )
+        if r_atom.status_code == 200 and "<entry>" in r_atom.text:
+            first_entry = r_atom.text.split("<entry>", 1)[1].split("</entry>", 1)[0]
+            if not sha:
+                m_sha = re.search(r"/commit/([0-9a-f]{40})", first_entry)
+                if m_sha:
+                    sha = m_sha.group(1)
+            m_dt = re.search(r"<updated>(\d{4}-\d{2}-\d{2})", first_entry)
+            if m_dt:
+                date_str = m_dt.group(1)
+            m_ti = re.search(r"<title[^>]*>(.*?)</title>", first_entry, flags=re.DOTALL)
+            if m_ti:
+                title_str = re.sub(r"\s+", " ", m_ti.group(1)).strip()[:80]
+    except Exception:
+        pass
+
+    return sha, date_str, title_str
+
+
 def get_comfy_update_state() -> dict:
     _, repo, _, _ = _find_comfy_portable_paths()
     local_sha = _read_local_git_commit(repo) if repo else ""
@@ -885,43 +945,53 @@ def get_comfy_update_state() -> dict:
 
 
 def check_comfy_update() -> dict:
-    """ローカルの ComfyUI と GitHub 公式最新版の差分を確認する"""
+    """ローカルの ComfyUI と GitHub 公式最新版の差分を確認する（429 回避対応）"""
     _, repo, _, _ = _find_comfy_portable_paths()
     if not repo:
         _set_comfy_state(
             installed=False,
             checking=False,
+            progress=0,
             has_update=False,
             message="ComfyUI がまだ導入されていません。「ComfyUIを自動導入」から導入してください。",
             error="",
         )
         return {"ok": False, "error": "ComfyUI が未導入です。", **get_comfy_update_state()}
 
-    _set_comfy_state(installed=True, checking=True, error="", message="ComfyUI の最新版を確認中…")
+    _set_comfy_state(installed=True, checking=True, progress=0, error="", message="ComfyUI の最新版を確認中…")
     local_sha = _read_local_git_commit(repo)
-    headers = {
-        "Accept": "application/vnd.github+json",
-        "User-Agent": f"LocalCanvasStudio/{APP_VERSION}",
-    }
 
     try:
-        res = requests.get("https://api.github.com/repos/comfyanonymous/ComfyUI/commits/master", headers=headers, timeout=10)
-        res.raise_for_status()
-        data = res.json()
-        latest_sha = str(data.get("sha") or "").strip()
-        commit_info = data.get("commit") or {}
-        latest_date = str((commit_info.get("committer") or {}).get("date") or "")[:10]
-        latest_msg = str(commit_info.get("message") or "").splitlines()[0][:80]
+        latest_sha, latest_date, latest_msg = _fetch_comfy_latest_commit_no_api()
 
-        has_upd = bool(latest_sha and (not local_sha or not latest_sha.startswith(local_sha[:8])))
+        # 万一上記で取れなかった場合のみ REST API をフォールバック
+        if not latest_sha:
+            headers = {
+                "Accept": "application/vnd.github+json",
+                "User-Agent": f"LocalCanvasStudio/{APP_VERSION}",
+            }
+            res = requests.get("https://api.github.com/repos/Comfy-Org/ComfyUI/commits/master", headers=headers, timeout=10)
+            res.raise_for_status()
+            data = res.json()
+            latest_sha = str(data.get("sha") or "").strip()
+            commit_info = data.get("commit") or {}
+            latest_date = str((commit_info.get("committer") or {}).get("date") or "")[:10]
+            latest_msg = str(commit_info.get("message") or "").splitlines()[0][:80]
+
+        if not latest_sha:
+            raise RuntimeError("GitHub から最新コミット情報を取得できませんでした。")
+
+        has_upd = bool(not local_sha or not latest_sha.startswith(local_sha[:8]))
+        date_part = f" / {latest_date}" if latest_date else ""
         if has_upd:
-            msg = f"新しい ComfyUI が公開されています（最新: {latest_sha[:8]} / {latest_date}）"
+            msg = f"新しい ComfyUI が公開されています（現在: {local_sha[:8] or '不明'} → 最新: {latest_sha[:8]}{date_part}）"
         else:
-            msg = f"ComfyUI は最新です（{local_sha[:8]} / {latest_date}）"
+            msg = f"ComfyUI は最新です（{local_sha[:8]}{date_part}）"
 
         _set_comfy_state(
             installed=True,
             checking=False,
+            progress=0,
             has_update=has_upd,
             local_commit=local_sha[:8],
             latest_commit=latest_sha[:8],
@@ -935,6 +1005,7 @@ def check_comfy_update() -> dict:
     except Exception as e:
         _set_comfy_state(
             checking=False,
+            progress=0,
             error=f"ComfyUI の更新確認に失敗しました: {e}",
             message="更新確認エラー",
         )
@@ -947,6 +1018,7 @@ def _run_comfy_update_worker(on_before_update=None, on_after_update=None) -> Non
         _set_comfy_state(busy=False, progress=0, error="ComfyUI のインストール先が見つかりません。", message="更新失敗")
         return
 
+    before_sha = _read_local_git_commit(repo)
     try:
         _set_comfy_state(busy=True, progress=10, message="更新のため裏側の ComfyUI を一時停止しています…", error="", done=False)
         if on_before_update:
@@ -957,7 +1029,7 @@ def _run_comfy_update_worker(on_before_update=None, on_after_update=None) -> Non
         time.sleep(1.2)
 
         if os.path.isfile(upd_py):
-            cmd = [py_exe, upd_py, repo]
+            cmd = [py_exe, upd_py, os.path.normpath(repo)]
             cwd = os.path.dirname(upd_py)
         else:
             cmd = ["git", "-C", repo, "pull", "--ff-only"]
@@ -1002,12 +1074,18 @@ def _run_comfy_update_worker(on_before_update=None, on_after_update=None) -> Non
                 pass
         time.sleep(2.0)
 
+        if before_sha and new_sha and before_sha[:8] != new_sha[:8]:
+            done_msg = f"✅ ComfyUI を最新版へ更新しました（{before_sha[:8]} → {new_sha[:8]}）！"
+        else:
+            done_msg = f"✅ ComfyUI はすでに最新です（{new_sha[:8] or '最新'} / 同期確認済み）"
+
         _set_comfy_state(
             busy=False,
             progress=100,
             has_update=False,
             local_commit=new_sha[:8],
-            message=f"✅ ComfyUI を最新版（{new_sha[:8] or '最新'}）へ更新しました！",
+            latest_commit=new_sha[:8],
+            message=done_msg,
             error="",
             done=True,
         )
@@ -1096,18 +1174,61 @@ def _pick_release_asset(assets: list[dict]) -> dict | None:
     return None
 
 
+def _check_release_via_html_fallback(repo: str) -> dict | None:
+    """api.github.com が 403/429 で制限されたとき、通常の releases/latest リダイレクトから最新版を確認する"""
+    headers = {"User-Agent": f"LocalCanvasStudio/{APP_VERSION}"}
+    try:
+        r = requests.get(f"https://github.com/{repo}/releases/latest", headers=headers, allow_redirects=True, timeout=10)
+        if r.status_code != 200:
+            return None
+        m = re.search(r"/releases/tag/([^/?#]+)", r.url)
+        if not m:
+            return None
+        tag = urllib.parse.unquote(m.group(1)).strip()
+        latest_ver = tag.lstrip("vV").strip() or APP_VERSION
+
+        dl_url = ""
+        asset_name = ""
+        asset_size_mb = 0.0
+        for cand in ("LCS.exe", f"LCS-v{latest_ver}.exe", f"LCS_{latest_ver}.exe", "LCS.zip"):
+            probe = f"https://github.com/{repo}/releases/download/{tag}/{cand}"
+            try:
+                hr = requests.head(probe, headers=headers, allow_redirects=True, timeout=8)
+                if hr.status_code == 200:
+                    dl_url = probe
+                    asset_name = cand
+                    asset_size_mb = round(int(hr.headers.get("Content-Length") or 0) / (1024 * 1024), 1)
+                    break
+            except Exception:
+                continue
+
+        return {
+            "latest_ver": latest_ver,
+            "rel_name": tag,
+            "rel_body": "",
+            "html_url": r.url,
+            "published_at": "",
+            "dl_url": dl_url,
+            "asset_name": asset_name,
+            "asset_size_mb": asset_size_mb,
+        }
+    except Exception:
+        return None
+
+
 def check_for_update(repo_str: str = "") -> dict:
     repo = normalize_repo(repo_str)
     if not repo or "/" not in repo:
         _set_state(
             checking=False,
+            progress=0,
             error="",
             has_update=False,
             message="アップデート元（GitHubリポジトリ）が未設定です。設定画面で「ユーザー名/リポジトリ名」を指定してください。",
         )
         return {"ok": False, "not_configured": True, "error": "GitHubリポジトリが未設定です。", **get_update_state()}
 
-    _set_state(checking=True, error="", message="最新バージョンを確認中…")
+    _set_state(checking=True, progress=0, error="", message="最新バージョンを確認中…")
     api_url = f"https://api.github.com/repos/{repo}/releases/latest"
     headers = {
         "Accept": "application/vnd.github+json",
@@ -1116,6 +1237,32 @@ def check_for_update(repo_str: str = "") -> dict:
 
     try:
         res = requests.get(api_url, headers=headers, timeout=8)
+        if res.status_code in (403, 429):
+            fb = _check_release_via_html_fallback(repo)
+            if fb:
+                latest_ver = fb["latest_ver"]
+                has_upd = is_newer_version(latest_ver, APP_VERSION)
+                msg = (
+                    f"新しいバージョン v{latest_ver} が公開されています！"
+                    if has_upd
+                    else f"現在のバージョン（v{APP_VERSION}）は最新です。"
+                )
+                _set_state(
+                    checking=False,
+                    error="",
+                    has_update=has_upd,
+                    latest_version=latest_ver,
+                    release_name=fb["rel_name"],
+                    release_notes=fb["rel_body"],
+                    published_at=fb["published_at"],
+                    html_url=fb["html_url"],
+                    download_url=fb["dl_url"],
+                    asset_name=fb["asset_name"],
+                    asset_size_mb=fb["asset_size_mb"],
+                    message=msg,
+                )
+                return {"ok": True, **get_update_state()}
+
         if res.status_code == 404:
             _set_state(
                 checking=False,
