@@ -129,6 +129,49 @@ EDIT_MODEL_PACKS = {
         ],
     },
 }
+VIDEO_MODEL_PACKS = {
+    "minimax_h3": {
+        "id": "minimax_h3",
+        "name": "MiniMax H3 (INT8軽量版)",
+        "family": "MINIMAX_H3",
+        "model_filename": "minimax_h3_fl2va_pruned_int8_convrot.safetensors",
+        "badge": "音声同時生成・約42.5GB",
+        "description": "T2V / I2V・ステレオ音声・リップシンクに対応した動画生成モデル。まずは5秒(124フレーム)・864×480で動かすのがおすすめです。",
+        "files": [
+            {
+                "label": "MiniMax H3 本体 (INT8 pruned)",
+                "filename": "minimax_h3_fl2va_pruned_int8_convrot.safetensors",
+                "folder": "diffusion_models",
+                "url": "https://huggingface.co/Comfy-Org/MiniMax-H3/resolve/main/split_files/diffusion_models/minimax_h3_fl2va_pruned_int8_convrot.safetensors",
+                "min_bytes": 10_000_000_000,
+            },
+            {
+                "label": "頭脳パーツ Qwen3-VL 32B (NVFP4 / 約15.7GB)",
+                "filename": "qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors",
+                "folder": "text_encoders",
+                "url": "https://huggingface.co/Comfy-Org/MiniMax-H3/resolve/main/split_files/text_encoders/qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors",
+                "min_bytes": 8_000_000_000,
+            },
+            {
+                "label": "映像VAE (INT8 / 約2.8GB)",
+                "filename": "minimax_h3_video_vae_int8_convrot.safetensors",
+                "folder": "vae",
+                "url": "https://huggingface.co/Comfy-Org/MiniMax-H3/resolve/main/split_files/vae/minimax_h3_video_vae_int8_convrot.safetensors",
+                "min_bytes": 1_000_000_000,
+            },
+            {
+                "label": "音声VAE (FP32 / 約605MB)",
+                "filename": "minimax_h3_audio_vae_fp32.safetensors",
+                "folder": "vae",
+                "url": "https://huggingface.co/Comfy-Org/MiniMax-H3/resolve/main/split_files/vae/minimax_h3_audio_vae_fp32.safetensors",
+                "min_bytes": 200_000_000,
+            },
+        ],
+    },
+}
+
+# 既存の EDIT_MODEL_PACKS 基盤でそのまま DL・進捗管理できるように統合
+EDIT_MODEL_PACKS.update(VIDEO_MODEL_PACKS)
 
 UPDATES_DIR = os.path.join(os.path.dirname(OUTPUTS_DIR), "updates")
 LAST_RELEASE_NOTE_PATH = os.path.join(UPDATES_DIR, "last_release_notes.json")
