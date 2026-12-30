@@ -1012,3 +1012,144 @@ def make_prompt(
     if on_progress:
         on_progress(100, "プロンプト変換完了")
     return {"prompt": eng.strip(), "thinking": thinking}
+def unload_llm_model(base_url: str, model: str) -> None:
+    """Ollama へ keep_alive: 0 を送り、ComfyUI 動画生成前に VRAM を確実に解放する"""
+    if not base_url or not model:
+        return
+    try:
+        requests.post(
+            f"{base_url.rstrip('/')}/api/chat",
+            json={"model": model, "messages": [], "keep_alive": 0},
+            timeout=5,
+        )
+    except Exception:
+        pass
+
+
+def make_video_prompt(
+    base_url: str,
+    model: str,
+    user_text: str,
+    duration_sec: float = 5.0,
+    has_start_image: bool = False,
+    start_image_data_url: str = "",
+    audio_enabled: bool = True,
+    character_info: dict | None = None,
+    think_level: str = "medium",
+    history: list[dict] | None = None,
+    on_progress=None,
+    cancel_event: threading.Event | None = None,
+) -> dict:
+    """
+    日本語の動画指示から MiniMax H3 向けの構造化プロンプトを作成する。
+    完了直後に keep_alive: 0 で VRAM を解放して ComfyUI へ渡す。
+    """
+    _check_cancel(cancel_event)
+    profile = THINK_PROFILES.get(think_level, THINK_PROFILES["medium"])
+    ctx_size = int(profile.get("num_ctx", 8192))
+    budget_hint = _think_budget_hint(think_level)
+
+    vision_b64 = _prepare_vision_b64(start_image_data_url) if (has_start_image and start_image_data_url) else ""
+    char_line = ""
+    if character_info and (character_info.get("prompt_tags") or character_info.get("summary_ja")):
+        char_line = (
+            f"CHARACTER TO KEEP ({character_info.get('name', 'Character')}): "
+            f"{character_info.get('prompt_tags', '')} ({character_info.get('summary_ja', '')}). "
+        )
+
+    audio_rule = (
+        "Include an 'Audio:' section specifying spoken dialogue in the requested language for lip-sync (if any), "
+        "concrete sound effects (SFX), ambient sounds, and fitting background music (BGM)."
+        if audio_enabled
+        else "Keep audio silent / no background music, no speech, minimal silence."
+    )
+    i2v_rule = (
+        "This is an IMAGE-TO-VIDEO (I2V) shot: preserve the exact appearance, art style (keep 2D anime as 2D anime), "
+        "face, hair, outfit, and background layout of the provided starting frame, and focus on natural motion."
+        if has_start_image
+        else "This is a TEXT-TO-VIDEO (T2V) shot: describe the scene, character, lighting, and motion clearly from scratch."
+    )
+
+    system_msg = (
+        "You are an expert director and prompt writer for MiniMax H3 (video + native stereo audio generation). "
+        f"{budget_hint}"
+        f"{i2v_rule} "
+        f"{char_line}"
+        f"Target duration: about {round(float(duration_sec), 1)} seconds. "
+        "Write ONE structured English prompt using this exact layout:\n"
+        "[Scene & Style]: visual style, setting, lighting, character appearance\n"
+        "[Action & Motion]: clear step-by-step motion, facial expressions, physics\n"
+        "[Camera & Cuts]: camera movement (e.g. slow dolly-in, static tripod, pan right) and cut pacing\n"
+        "[Audio]: lip-sync dialogue (if requested), SFX, ambient audio, and BGM\n"
+        f"{audio_rule} "
+        "Output ONLY the structured prompt with no extra commentary."
+    )
+
+    messages = [{"role": "system", "content": system_msg}]
+    for h in (history or [])[-4:]:
+        role = h.get("role")
+        content = h.get("content", "")
+        if role in ("user", "assistant") and content:
+            messages.append({"role": role, "content": content})
+
+    user_msg = {"role": "user", "content": f"Create a MiniMax H3 video prompt for:\n{user_text}"}
+    if vision_b64:
+        user_msg["images"] = [vision_b64]
+    messages.append(user_msg)
+
+    if on_progress:
+        on_progress(6, f"LLM ({model}) で動画プロンプトを構築中…")
+
+    payload = {
+        "model": model,
+        "messages": messages,
+        "stream": True,
+        "keep_alive": 0,  # 動画生成前に VRAM を空ける
+        "options": {
+            "num_predict": profile["num_predict"],
+            "num_ctx": ctx_size,
+            "temperature": 0.45,
+        },
+    }
+    if profile["think"] is not None:
+        payload["think"] = profile["think"]
+
+    try:
+        eng, thinking, status, _ = _stream_ollama_chat(
+            base_url,
+            payload,
+            on_progress=on_progress,
+            phase_label="動画プロンプト作成中",
+            cancel_event=cancel_event,
+        )
+        if status != 200 and vision_b64:
+            payload["messages"] = _strip_images_from_messages(messages)
+            payload.pop("think", None)
+            eng, thinking, _, _ = _stream_ollama_chat(
+                base_url,
+                payload,
+                on_progress=on_progress,
+                phase_label="動画プロンプト作成中",
+                cancel_event=cancel_event,
+            )
+        if not eng:
+            payload["think"] = False
+            payload["options"]["num_predict"] = 768
+            eng, _, _, _ = _stream_ollama_chat(
+                base_url,
+                payload,
+                on_progress=on_progress,
+                phase_label="動画プロンプト作成中",
+                cancel_event=cancel_event,
+            )
+    finally:
+        # 念押しで明示的に VRAM からアンロード
+        unload_llm_model(base_url, model)
+
+    eng = (eng or "").strip()
+    if not eng:
+        raise RuntimeError("動画プロンプトを生成できませんでした。思考レベルを「低」にして再試行してください。")
+
+    if on_progress:
+        on_progress(15, "LLMのVRAM解放完了。ComfyUIへ引き継ぎ中…")
+    return {"prompt": eng, "thinking": thinking}
