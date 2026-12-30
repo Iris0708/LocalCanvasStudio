@@ -106,8 +106,12 @@ from updater import (
     launch_self_update_and_exit,
     get_patch_notes_info,
     get_edit_packs_status,
+    check_model_packs_updates,
     start_edit_pack_download,
     cancel_edit_pack_download,
+    get_comfy_update_state,
+    check_comfy_update,
+    start_comfy_update,
 )
 
 MAX_HISTORY = 20
@@ -355,7 +359,7 @@ class LCSApi:
             save_config(cfg)
         return res
 
-    # ===== アプリ更新・パッチノート・ワンクリックモデルパック API =====
+    # ===== アプリ更新・ComfyUI更新・モデルパック更新確認＆自動適用 API =====
     def get_app_info(self) -> dict:
         cfg = load_config()
         last_seen = str(cfg.get("last_seen_version") or "").strip()
@@ -371,6 +375,7 @@ class LCSApi:
             "github_repo": repo,
             "patch_notes": get_patch_notes_info(last_seen),
             "update": get_update_state(),
+            "comfy_update": get_comfy_update_state(),
             "edit_packs": get_edit_packs_status(),
         }
 
@@ -391,6 +396,50 @@ class LCSApi:
     def apply_app_update(self) -> dict:
         return launch_self_update_and_exit(on_before_exit=_on_window_closed)
 
+    def get_comfy_update(self) -> dict:
+        return {"ok": True, **get_comfy_update_state()}
+
+    def check_comfy_engine_update(self) -> dict:
+        return check_comfy_update()
+
+    def start_comfy_engine_update(self) -> dict:
+        if gen_state.get("busy"):
+            return {"ok": False, "error": "生成処理の実行中は ComfyUI を更新できません。完了または停止してからお試しください。"}
+        cfg = load_config()
+
+        def _before() -> None:
+            try:
+                _trigger_cancel_all(cfg.get("comfy_url", ""))
+            except Exception:
+                pass
+            try:
+                stop_all()
+            except Exception:
+                pass
+
+        def _after() -> None:
+            try:
+                start_ollama(cfg["ollama_url"])
+                start_comfy(cfg["comfy_url"])
+            except Exception:
+                pass
+
+        return start_comfy_update(on_before_update=_before, on_after_update=_after)
+
+    def check_all_updates(self, repo_str: str = "") -> dict:
+        """LCS本体・ComfyUIエンジン・導入済みモデルパックの更新をまとめて確認する"""
+        cfg = load_config()
+        target_repo = (repo_str or "").strip() or cfg.get("github_repo", "")
+        app_res = check_for_update(target_repo)
+        comfy_res = check_comfy_update()
+        packs_res = check_model_packs_updates()
+        return {
+            "ok": True,
+            "update": app_res,
+            "comfy_update": comfy_res,
+            "edit_packs": packs_res,
+        }
+
     def open_url(self, url: str) -> dict:
         target = (url or "").strip()
         if target.startswith(("http://", "https://")):
@@ -401,7 +450,10 @@ class LCSApi:
     def get_edit_packs(self) -> dict:
         return {"ok": True, **get_edit_packs_status()}
 
-    def start_edit_pack_install(self, pack_id: str) -> dict:
+    def check_edit_packs_update(self) -> dict:
+        return check_model_packs_updates()
+
+    def start_edit_pack_install(self, pack_id: str, force_update: bool = False) -> dict:
         cfg = load_config()
 
         def _after_dl(_model_filename: str) -> None:
@@ -411,7 +463,7 @@ class LCSApi:
             except Exception:
                 pass
 
-        return start_edit_pack_download(pack_id, on_complete=_after_dl)
+        return start_edit_pack_download(pack_id, on_complete=_after_dl, force_update=bool(force_update))
 
     def cancel_edit_pack_install(self) -> dict:
         return cancel_edit_pack_download()
@@ -535,7 +587,6 @@ class LCSApi:
         if not llm:
             return {"ok": False, "error": "対話用LLMがありません。セットアップ画面からダウンロードしてください。"}
 
-        # 動画モデル解決（明示指定 → 設定値 → 導入済み MINIMAX_H3 から自動選択）
         v_model = (video_model or "").strip() or (cfg.get("video_model") or "").strip()
         if not v_model:
             for m in comfy_info.get("models", []):
@@ -545,7 +596,7 @@ class LCSApi:
         if not v_model:
             return {
                 "ok": False,
-                "error": "MiniMax H3 動画モデルがまだ導入されていません。「🧩 モデルパック」から MiniMax H3 動画パックを導入してください。",
+                "error": "MiniMax H3 動画モデルがまだ導入されていません。左上のランプ → セットアップ画面から「MiniMax H3 (INT8軽量版)」を導入してください。",
             }
 
         req_w = int(width) if width else int(cfg.get("video_width", 864))
@@ -591,7 +642,6 @@ class LCSApi:
                 eff_start_path = start_image_path or ""
                 is_extension = False
 
-                # 1. 続き生成（末尾フレーム自動抽出）
                 if extend_from_video_path and os.path.isfile(extend_from_video_path) and not eff_start_path and not eff_start_data_url:
                     on_llm(3, "前の動画から最終フレームを抽出中…")
                     ext_png = os.path.join(TMP_VIDEOS_DIR, f"lcs_ext_{int(time.time() * 1000)}.png")
@@ -606,7 +656,6 @@ class LCSApi:
                     except Exception:
                         pass
 
-                # 2. キャラクター情報（必要なら元画像を開始フレームへ流用）
                 char_info = None
                 if (character_id or "").strip():
                     char_info = get_character_by_id(
@@ -619,7 +668,6 @@ class LCSApi:
                 has_start = bool(eff_start_data_url or (eff_start_path and os.path.isfile(eff_start_path)))
                 dur_sec = round(norm_frames / float(max(1, use_fps)), 1)
 
-                # 3. Ollama (Gemma 4) で H3 構造化プロンプト生成 ＋ keep_alive: 0 即時解放
                 prompt_res = make_video_prompt(
                     base_url=cfg["ollama_url"],
                     model=llm,
@@ -647,11 +695,9 @@ class LCSApi:
                 gen_state["llm_pct"] = 100
                 gen_state["llm_msg"] = "完了（VRAM解放済）"
 
-                # VRAM解放が確実に反映されるよう短く待機
                 unload_llm_model(cfg["ollama_url"], llm)
                 time.sleep(0.8)
 
-                # 4. ComfyUI で MiniMax H3 動画生成
                 res = generate_video(
                     base_url=cfg["comfy_url"],
                     model_name=v_model,
@@ -1256,6 +1302,7 @@ class LCSApi:
             "setup": get_setup_state(),
             "cutout": get_cutout_engine_status(),
             "edit_packs": get_edit_packs_status(),
+            "comfy_update": get_comfy_update_state(),
             "update": get_update_state(),
         }
 
