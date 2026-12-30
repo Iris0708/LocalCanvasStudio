@@ -3,9 +3,11 @@ import io
 import json
 import os
 import random
+import subprocess
 import threading
 import time
 import uuid
+from urllib.parse import urlencode
 import requests
 import websocket
 from PIL import Image, ImageDraw, ImageFilter
@@ -17,6 +19,7 @@ from model_inspector import (
     check_lora_compatibility,
     diagnose_error,
     is_edit_family,
+    is_video_family,
 )
 
 _active_ws_lock = threading.Lock()
@@ -118,6 +121,7 @@ def check_comfy(base_url: str) -> dict:
                 "family": fam_fallback,
                 "family_ja": fam_fallback,
                 "is_edit_model": is_edit_family(fam_fallback),
+                "is_video_model": is_video_family(fam_fallback),
                 "size_mb": 0,
                 "description": "ComfyUI側で検出された本体モデルです。",
                 "missing_parts": [],
@@ -131,6 +135,7 @@ def check_comfy(base_url: str) -> dict:
                 "family_ja": info.get("family_ja", ""),
                 "kind_ja": info.get("kind_ja", "本体モデル"),
                 "is_edit_model": bool(info.get("is_edit_model", is_edit_family(fam))),
+                "is_video_model": bool(info.get("is_video_model", is_video_family(fam))),
                 "description": info.get("description", ""),
                 "size_mb": info.get("size_mb", 0),
                 "missing_parts": info.get("missing_parts", []),
@@ -149,6 +154,7 @@ def check_comfy(base_url: str) -> dict:
                 "family": fam_fallback,
                 "family_ja": fam_fallback,
                 "is_edit_model": is_edit_family(fam_fallback),
+                "is_video_model": is_video_family(fam_fallback),
                 "size_mb": 0,
                 "description": "パーツ分離型の本体モデルです。",
                 "missing_parts": [],
@@ -161,6 +167,7 @@ def check_comfy(base_url: str) -> dict:
                 "family_ja": info.get("family_ja", ""),
                 "kind_ja": info.get("kind_ja", "本体モデル（パーツ分離型）"),
                 "is_edit_model": bool(info.get("is_edit_model", is_edit_family(fam))),
+                "is_video_model": bool(info.get("is_video_model", is_video_family(fam))),
                 "description": info.get("description", ""),
                 "size_mb": info.get("size_mb", 0),
                 "missing_parts": info.get("missing_parts", []),
@@ -190,6 +197,8 @@ def check_comfy(base_url: str) -> dict:
 
 def detect_family(filename: str) -> str:
     low = filename.lower()
+    if "minimax_h3" in low or "h3_fl2va" in low:
+        return "MINIMAX_H3"
     if "kontext" in low:
         return "KONTEXT"
     if "qwen" in low and "edit" in low:
@@ -487,7 +496,6 @@ def _prepare_and_upload_edit_image(
         cx1, cy1, cx2, cy2 = crop_box
         work_orig_rgb = orig.crop(crop_box)
         crop_w, crop_h = work_orig_rgb.size
-        # 過剰なぼかしによる半透明化を防ぐため、境界のみ控えめにフェザーする
         blur_r = max(2, min(7, int(min(crop_w, crop_h) * 0.008)))
         stitch_mask = full_mask.crop(crop_box).filter(ImageFilter.GaussianBlur(radius=blur_r))
 
@@ -875,6 +883,7 @@ def build_workflow(
             f"このパーツ分離型モデル（{model_name} / 系統: {family}）の自動配線はまだ未対応です。"
             "Anima / Krea 2 / FLUX / FLUX Kontext / Z-Image / Qwen-Image / Qwen-Image-Edit / Lumina 2 / SD3.5 "
             "または全部入り Checkpoint（SDXL / Illustrious / Pony / SD1.5）をご使用ください。"
+            "（動画モデル MiniMax H3 は「🎬 動画を作成」モードから実行してください。）"
         ), False, False
 
     else:
@@ -1512,3 +1521,435 @@ def generate_image(
 
     diag = diagnose_error("ComfyUI returned no images", model_info, lora_info, vram_gb)
     return {"ok": False, "error": diag["cause"], "diagnosis": diag}
+
+
+# ===== 動画生成（MiniMax H3）＆ 後処理 =====
+def normalize_video_frames(frames: int) -> int:
+    """MiniMax H3 のフレーム制約 (17k + 5 @ 24fps) へ近い値に丸める"""
+    try:
+        n = int(frames)
+    except Exception:
+        n = 124
+    n = max(22, min(362, n))
+    k = max(1, round((n - 5) / 17.0))
+    return min(362, 17 * k + 5)
+
+
+def normalize_video_dim_safe(val: int) -> int:
+    """32の倍数へ丸め（384〜1920）"""
+    try:
+        n = int(val)
+    except Exception:
+        n = 480
+    n = max(384, min(1920, n))
+    return max(384, round(n / 32.0) * 32)
+
+
+def _upload_image_file_to_comfy(base_url: str, image_path: str) -> str:
+    fname = f"lcs_vid_start_{int(time.time())}_{random.randint(1000, 9999)}.png"
+    with open(image_path, "rb") as f:
+        res = requests.post(
+            f"{base_url.rstrip('/')}/upload/image",
+            files={"image": (fname, f.read(), "image/png")},
+            data={"overwrite": "true", "type": "input"},
+            timeout=30,
+        )
+    res.raise_for_status()
+    return res.json().get("name", fname)
+
+
+def _find_video_output(entry: dict) -> dict | None:
+    outputs = entry.get("outputs", {}) or {}
+    for node_out in outputs.values():
+        for key in ("videos", "gifs", "images"):
+            items = node_out.get(key) or []
+            for item in items:
+                fname = str(item.get("filename") or "")
+                if fname.lower().endswith((".mp4", ".webm", ".mov", ".mkv")):
+                    return item
+    return None
+
+
+def build_minimax_h3_workflow(
+    base_url: str,
+    model_name: str,
+    prompt: str,
+    width: int,
+    height: int,
+    frames: int,
+    fps: int = 24,
+    steps: int = 20,
+    uploaded_start_image: str = "",
+    audio_enabled: bool = True,
+) -> tuple[dict | None, str]:
+    parts = resolve_installed_parts("MINIMAX_H3")
+    clip_file = parts.get("qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors", "")
+    v_vae_file = parts.get("minimax_h3_video_vae_int8_convrot.safetensors", "")
+    a_vae_file = parts.get("minimax_h3_audio_vae_fp32.safetensors", "")
+
+    if not clip_file or not v_vae_file:
+        return None, "MiniMax H3 の必要パーツ（Qwen3-VL / 映像VAE）が見つかりません。"
+
+    h3_node_info = _fetch_node_info(base_url, "MiniMaxH3ImageToVideo")
+    if not h3_node_info:
+        return None, "ComfyUI に MiniMaxH3ImageToVideo ノードがありません。ComfyUI を最新版へ更新してください。"
+
+    avail_clip_types = _fetch_cliploader_types(base_url)
+    clip_type = _pick_clip_type(avail_clip_types, ["minimax_h3", "qwen_image"], "qwen_image") or "qwen_image"
+
+    w = normalize_video_dim_safe(width)
+    h = normalize_video_dim_safe(height)
+    f_len = normalize_video_frames(frames)
+    seed = random.randint(1, 2**32 - 1)
+
+    wf = {
+        "1": {"class_type": "UNETLoader", "inputs": {"unet_name": model_name, "weight_dtype": "default"}},
+        "2": {"class_type": "CLIPLoader", "inputs": {"clip_name": clip_file, "type": clip_type}},
+        "3": {"class_type": "VAELoader", "inputs": {"vae_name": v_vae_file}},
+        "5": {"class_type": "CLIPTextEncode", "inputs": {"text": prompt, "clip": ["2", 0]}},
+    }
+
+    h3_keys = set(h3_node_info.get("input", {}).get("required", {}).keys()) | set(
+        h3_node_info.get("input", {}).get("optional", {}).keys()
+    )
+    h3_inputs = {"width": w, "height": h, "length": f_len}
+    if "positive" in h3_keys:
+        h3_inputs["positive"] = ["5", 0]
+    if "vae" in h3_keys:
+        h3_inputs["vae"] = ["3", 0]
+    if uploaded_start_image:
+        wf["6"] = {"class_type": "LoadImage", "inputs": {"image": uploaded_start_image}}
+        if "start_image" in h3_keys:
+            h3_inputs["start_image"] = ["6", 0]
+        elif "image" in h3_keys:
+            h3_inputs["image"] = ["6", 0]
+    if "batch_size" in h3_keys:
+        h3_inputs["batch_size"] = 1
+
+    wf["7"] = {"class_type": "MiniMaxH3ImageToVideo", "inputs": h3_inputs}
+    wf["8"] = {
+        "class_type": "KSampler",
+        "inputs": {
+            "seed": seed,
+            "steps": max(8, min(40, int(steps))),
+            "cfg": 1.0,
+            "sampler_name": "euler",
+            "scheduler": "simple",
+            "denoise": 1.0,
+            "model": ["1", 0],
+            "positive": ["7", 0],
+            "negative": ["7", 1],
+            "latent_image": ["7", 2],
+        },
+    }
+    wf["9"] = {"class_type": "VAEDecode", "inputs": {"samples": ["8", 0], "vae": ["3", 0]}}
+
+    create_inputs = {"images": ["9", 0], "fps": float(fps)}
+    if audio_enabled and a_vae_file and _fetch_node_info(base_url, "VAEDecodeAudio"):
+        wf["4"] = {"class_type": "VAELoader", "inputs": {"vae_name": a_vae_file}}
+        wf["10"] = {"class_type": "VAEDecodeAudio", "inputs": {"samples": ["8", 0], "vae": ["4", 0]}}
+        create_inputs["audio"] = ["10", 0]
+
+    wf["11"] = {"class_type": "CreateVideo", "inputs": create_inputs}
+    wf["12"] = {
+        "class_type": "SaveVideo",
+        "inputs": {
+            "video": ["11", 0],
+            "filename_prefix": "LCS_video",
+            "format": "auto",
+            "codec": "auto",
+        },
+    }
+    return wf, ""
+
+
+def generate_video(
+    base_url: str,
+    model_name: str,
+    prompt: str,
+    width: int,
+    height: int,
+    frames: int,
+    tmp_dir: str,
+    fps: int = 24,
+    steps: int = 20,
+    timeout_sec: int = 1800,
+    start_image_data_url: str = "",
+    start_image_path: str = "",
+    audio_enabled: bool = True,
+    vram_gb: float = 0.0,
+    on_progress=None,
+    cancel_event: threading.Event | None = None,
+) -> dict:
+    if _is_cancelled(cancel_event):
+        return _cancelled_result()
+
+    os.makedirs(tmp_dir, exist_ok=True)
+    local = scan_local_models()
+    model_info = local["diffusion_models"].get(model_name) or local["checkpoints"].get(model_name)
+
+    missing = get_missing_parts(model_info) if model_info else []
+    if missing:
+        diag = diagnose_error("missing required parts", model_info, None, vram_gb)
+        return {"ok": False, "error": diag["cause"], "diagnosis": diag}
+
+    w_t = normalize_video_dim_safe(width)
+    h_t = normalize_video_dim_safe(height)
+    f_t = normalize_video_frames(frames)
+
+    uploaded_start = ""
+    if start_image_path and os.path.isfile(start_image_path):
+        if on_progress:
+            on_progress(18, "開始フレームをComfyUIへ送信中…")
+        uploaded_start = _upload_image_file_to_comfy(base_url, start_image_path)
+    elif start_image_data_url:
+        if on_progress:
+            on_progress(18, "開始フレームをComfyUIへ送信中…")
+        img = Image.open(io.BytesIO(_decode_data_url(start_image_data_url))).convert("RGB")
+        img = img.resize((w_t, h_t), Image.LANCZOS)
+        uploaded_start = _upload_png_to_comfy(base_url, img, prefix="lcs_vid_i2v")
+
+    wf, wf_err = build_minimax_h3_workflow(
+        base_url=base_url,
+        model_name=model_name,
+        prompt=prompt,
+        width=w_t,
+        height=h_t,
+        frames=f_t,
+        fps=fps,
+        steps=steps,
+        uploaded_start_image=uploaded_start,
+        audio_enabled=audio_enabled,
+    )
+    if not wf:
+        diag = diagnose_error(wf_err, model_info, None, vram_gb)
+        return {"ok": False, "error": wf_err, "diagnosis": diag}
+
+    client_id = str(uuid.uuid4())
+    safe_timeout = max(300, min(7200, int(timeout_sec)))
+    deadline = time.time() + safe_timeout
+    ws = websocket.create_connection(_to_ws_url(base_url, client_id), timeout=15)
+    ws.settimeout(1.0)
+    with _active_ws_lock:
+        _active_ws_list.append(ws)
+
+    prompt_id = ""
+    try:
+        res = requests.post(
+            f"{base_url.rstrip('/')}/prompt",
+            json={"prompt": wf, "client_id": client_id},
+            timeout=20,
+        )
+        if res.status_code >= 400:
+            diag = diagnose_error(f"HTTP {res.status_code}: {res.text}", model_info, None, vram_gb)
+            return {"ok": False, "error": diag["cause"], "diagnosis": diag}
+        data = res.json()
+        if data.get("node_errors"):
+            diag = diagnose_error(json.dumps(data["node_errors"], ensure_ascii=False), model_info, None, vram_gb)
+            return {"ok": False, "error": diag["cause"], "diagnosis": diag}
+
+        prompt_id = data["prompt_id"]
+        labels = {
+            "1": "MiniMax H3 本体読み込み中…",
+            "2": "Qwen3-VL 32B 読み込み中…",
+            "3": "映像VAE 読み込み中…",
+            "4": "音声VAE 読み込み中…",
+            "8": f"動画・音声を生成中 ({w_t}×{h_t} / {f_t}f)…",
+            "9": "映像フレームをデコード中…",
+            "10": "音声トラックをデコード中…",
+            "11": "MP4 へ統合中…",
+            "12": "MP4 書き出し中…",
+        }
+
+        while time.time() < deadline:
+            if _is_cancelled(cancel_event):
+                return _cancelled_result()
+            try:
+                raw = ws.recv()
+            except websocket.WebSocketTimeoutException:
+                continue
+            except Exception:
+                # WebSocketが切れても /history ポーリングへフォールバック
+                break
+            if not isinstance(raw, str):
+                continue
+            msg = json.loads(raw)
+            mtype = msg.get("type")
+            mdata = msg.get("data", {})
+
+            if mtype == "execution_interrupted" and (mdata.get("prompt_id") == prompt_id or _is_cancelled(cancel_event)):
+                return _cancelled_result()
+            elif mtype == "executing" and mdata.get("prompt_id") == prompt_id:
+                node = mdata.get("node")
+                if node is None:
+                    break
+                if on_progress:
+                    on_progress(25, labels.get(str(node), f"動画ノード {node} 実行中…"))
+            elif mtype == "progress" and (mdata.get("prompt_id") == prompt_id or not mdata.get("prompt_id")):
+                val = int(mdata.get("value", 0))
+                mx = max(1, int(mdata.get("max", 1)))
+                pct = min(94, int(25 + (val / float(mx)) * 68))
+                if on_progress:
+                    on_progress(pct, f"動画生成ステップ {val} / {mx} ({int(val * 100 / mx)}%)")
+            elif mtype == "execution_error" and mdata.get("prompt_id") == prompt_id:
+                raw_err = f"{mdata.get('node_type', '')}: {mdata.get('exception_message', '')}"
+                diag = diagnose_error(raw_err, model_info, None, vram_gb)
+                return {"ok": False, "error": diag["cause"], "diagnosis": diag}
+    finally:
+        with _active_ws_lock:
+            if ws in _active_ws_list:
+                _active_ws_list.remove(ws)
+        try:
+            ws.close()
+        except Exception:
+            pass
+
+    # /history で完了確認（タイムアウト上限まで待機）
+    entry = {}
+    while time.time() < deadline:
+        if _is_cancelled(cancel_event):
+            return _cancelled_result()
+        try:
+            hist = requests.get(f"{base_url.rstrip('/')}/history/{prompt_id}", timeout=10).json()
+            entry = hist.get(prompt_id, {})
+            if entry:
+                break
+        except Exception:
+            pass
+        time.sleep(2.0)
+
+    if not entry:
+        return {
+            "ok": False,
+            "error": f"動画生成がタイムアウト（{int(safe_timeout / 60)}分）しました。設定からタイムアウト時間を延ばすか、解像度・尺を下げてお試しください。",
+        }
+
+    if entry.get("status", {}).get("status_str") == "error":
+        diag = diagnose_error(_extract_raw_error(entry), model_info, None, vram_gb)
+        return {"ok": False, "error": diag["cause"], "diagnosis": diag}
+
+    vid_item = _find_video_output(entry)
+    if not vid_item:
+        return {"ok": False, "error": "ComfyUI から動画ファイル (.mp4) が返されませんでした。"}
+
+    params = {
+        "filename": vid_item["filename"],
+        "subfolder": vid_item.get("subfolder", ""),
+        "type": vid_item.get("type", "output"),
+    }
+    if on_progress:
+        on_progress(96, "動画ファイルを一時保存中…")
+    video_bytes = requests.get(f"{base_url.rstrip('/')}/view", params=params, timeout=120).content
+    local_mp4 = os.path.join(tmp_dir, f"lcs_vid_{int(time.time())}_{random.randint(100, 999)}.mp4")
+    with open(local_mp4, "wb") as f:
+        f.write(video_bytes)
+
+    free_memory(base_url)
+
+    query_str = urlencode(params)
+    if on_progress:
+        on_progress(100, "動画生成完了")
+    return {
+        "ok": True,
+        "video_path": local_mp4,
+        "view_url": f"{base_url.rstrip('/')}/view?{query_str}",
+        "filename": vid_item["filename"],
+        "width": w_t,
+        "height": h_t,
+        "frames": f_t,
+        "fps": fps,
+        "mode": "i2v" if uploaded_start else "t2v",
+    }
+
+
+def postprocess_video_ffmpeg(
+    input_mp4: str,
+    output_mp4: str,
+    scale: int = 2,
+    target_fps: int = 0,
+    style: str = "anime",
+    on_progress=None,
+    cancel_event: threading.Event | None = None,
+) -> dict:
+    """
+    動画の解像度アップスケール＆フレーム補間（ffmpeg版）。
+    元の音声トラックを維持したまま H.264/AAC で書き出す。
+    """
+    from video_utils import find_ffmpeg
+
+    if _is_cancelled(cancel_event):
+        return _cancelled_result()
+
+    ffmpeg = find_ffmpeg()
+    if not ffmpeg:
+        return {"ok": False, "error": "ffmpeg が見つかりません。PATH または imageio-ffmpeg を確認してください。"}
+    if not input_mp4 or not os.path.isfile(input_mp4):
+        return {"ok": False, "error": f"入力動画が見つかりません: {input_mp4}"}
+
+    filters = []
+    if int(scale) >= 2:
+        s = int(scale)
+        unsharp = "unsharp=5:5:0.5:5:5:0.0" if style == "anime" else "unsharp=5:5:0.35:5:5:0.0"
+        filters.append(f"scale=iw*{s}:ih*{s}:flags=lanczos,{unsharp}")
+    if int(target_fps) > 0:
+        filters.append(f"minterpolate=fps={int(target_fps)}:mi_mode=mci:mc_mode=aobmc:me_mode=bidir:vsbmc=1")
+
+    if not filters:
+        return {"ok": False, "error": "アップスケール倍率または補間FPSを指定してください。"}
+
+    os.makedirs(os.path.dirname(os.path.abspath(output_mp4)), exist_ok=True)
+    if on_progress:
+        on_progress(15, "高画質化・フレーム補間を実行中…")
+
+    cmd = [
+        ffmpeg,
+        "-y",
+        "-i",
+        input_mp4,
+        "-vf",
+        ",".join(filters),
+        "-c:v",
+        "libx264",
+        "-preset",
+        "medium",
+        "-crf",
+        "17",
+        "-pix_fmt",
+        "yuv420p",
+        "-c:a",
+        "copy",
+        "-movflags",
+        "+faststart",
+        output_mp4,
+    ]
+    proc = subprocess.Popen(
+        cmd,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        creationflags=0x08000000 if os.name == "nt" else 0,
+    )
+    deadline = time.time() + 1800
+    while proc.poll() is None:
+        if _is_cancelled(cancel_event):
+            try:
+                proc.terminate()
+            except Exception:
+                pass
+            return _cancelled_result()
+        if time.time() > deadline:
+            try:
+                proc.terminate()
+            except Exception:
+                pass
+            return {"ok": False, "error": "高画質化・補間処理がタイムアウトしました。"}
+        time.sleep(0.5)
+
+    _, stderr_text = proc.communicate()
+    if proc.returncode == 0 and os.path.isfile(output_mp4) and os.path.getsize(output_mp4) > 0:
+        if on_progress:
+            on_progress(100, "高画質化・補間完了")
+        return {"ok": True, "video_path": os.path.abspath(output_mp4)}
+    return {"ok": False, "error": f"後処理に失敗しました: {(stderr_text or '')[-300:]}"}
